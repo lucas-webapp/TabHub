@@ -2213,6 +2213,11 @@ body.avec-pave .dpad-flottant { display: grid; }
 /* ============================================================
    MES MORCEAUX (voir ui/morceaux.js)
    ============================================================ */
+.liste-formats { display: flex; flex-direction: column; gap: 8px; }
+.choix-format { display: flex; flex-direction: column; gap: 2px; min-height: 48px; padding: 9px 12px; text-align: left; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.choix-format strong { font-size: var(--fs-sm); }
+.choix-format span { font-size: var(--fs-xs); color: var(--text-muted); }
+.choix-format:hover, .choix-format:focus-visible { border-color: var(--accent); }
 /* La LISTE défile, pas la fenêtre : la recherche et le tri en haut, « Nouveau morceau » en bas, restent sous la main avec cent morceaux. */
 .fenetre.fenetre-large { width: min(720px, calc(100vw - 24px)); max-width: none; height: min(660px, 86vh); height: min(660px, 86dvh); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
 .fenetre-large > .fenetre-tete, .fenetre-large > .fenetre-pied { flex: none; }

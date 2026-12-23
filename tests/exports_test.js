@@ -88,7 +88,7 @@ const empreinte = (page) => page.evaluate(() => {
         // « Exporter »/« Exporter PDF » vivent désormais dans le popover Fichiers (retour utilisateur :
         // icônes peu claires prises isolément — voir main.js#basculerPopoverFichiers).
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="exporter-json"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="exporter-json"]');
         const telJson = await attenteJson;
         const cheminJson = path.join(dossier, 'temoin.json');
         await telJson.saveAs(cheminJson);
@@ -186,7 +186,7 @@ const empreinte = (page) => page.evaluate(() => {
         // lui-même garantit est éprouvé à part (voir tests/apercu_pdf_test.js) ; ici on ne vérifie
         // que le FICHIER qui en sort.
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="pdf"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="pdf"]');
         await page.waitForSelector('#fenetre-pdf:not([hidden])');
         const attentePdf = page.waitForEvent('download');
         await page.click('#pdf-enregistrer');

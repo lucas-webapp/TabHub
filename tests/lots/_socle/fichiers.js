@@ -2,7 +2,12 @@
 const fs = require('fs'), os = require('os'), path = require('path');
 const { MORCEAUX, CORDES, mesuresDe } = require('./corpus');
 
-const menu = async (page, action) => { await page.locator('#btn-fichiers').click(); await page.locator(`#popover-fichiers [data-action="${action}"]`).click(); };
+/** Une action du menu Fichiers ; les formats sont un cran plus loin, dans la fenêtre « Exporter ». */
+const FORMATS = ['pdf', 'musicxml-exporter', 'midi-exporter', 'exporter-json', 'tout-exporter'];
+const menu = async (page, action) => {
+    const format = FORMATS.includes(action); await page.locator('#btn-fichiers').click(); await page.locator(`#popover-fichiers [data-action="${format ? 'exporter' : action}"]`).click();
+    if (format) await page.locator(`#fenetre-exporter [data-action="${action}"]`).click();
+};
 
 /** Exporte par le menu Fichiers, rend { nom, octets }. `choix` : le bouton de la fenêtre MIDI quand le morceau a des sections. */
 async function exporter(page, action, choix = 'seul') {
@@ -20,7 +25,7 @@ async function repondre(page, ...motifs) {
 }
 /** Donne un fichier au champ d'ouverture, comme le ferait le choix dans la fenêtre du système. */
 async function donner(page, octets, nom, sorte = 'json') {
-    await page.locator(sorte === 'midi' ? '#entree-fichier-midi' : '#entree-fichier').setInputFiles({ name: nom, mimeType: sorte === 'midi' ? 'audio/midi' : 'application/json', buffer: Buffer.from(octets) });
+    await page.locator('#entree-fichier').setInputFiles({ name: nom, mimeType: sorte === 'midi' ? 'audio/midi' : 'application/json', buffer: Buffer.from(octets) });
     await page.waitForTimeout(350);
 }
 

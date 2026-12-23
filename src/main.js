@@ -374,7 +374,6 @@ class TabHubApp {
             position: document.getElementById('info-position'),
             selection: document.getElementById('info-selection'),
             entreeFichier: document.getElementById('entree-fichier'),
-            entreeFichierMidi: document.getElementById('entree-fichier-midi'),
             menuContextuel: document.getElementById('menu-contextuel'),
             btnFichiers: document.getElementById('btn-fichiers'),
             popoverFichiers: document.getElementById('popover-fichiers'),
@@ -2994,8 +2993,33 @@ class TabHubApp {
         }
     }
 
-    /** Importer : ouvrir un fichier .json depuis le disque — l'ancien « Ouvrir ». */
+    /** « Importer… » : morceaux .json, sauvegarde complète ou fichier MIDI — un seul sélecteur, voir importer(). */
     ouvrir() { this.el.entreeFichier.click(); }
+
+    ouvrirExport() {
+        document.getElementById('exporter-titre').textContent = `« ${this.editeur.partition.meta.titre || 'Sans titre'} »`;
+        this.ouvrirFenetre('fenetre-exporter');
+    }
+
+    /**
+     * UN SEUL FICHIER s'ouvre, comme toujours. PLUSIEURS (ou une sauvegarde complète) se RANGENT dans « Mes morceaux » sans s'ouvrir :
+     * trente onglets ne servent à personne. Le MIDI pose des questions fichier par fichier (zone du manche, rythme) : il s'importe seul.
+     */
+    async importer(fichiers) {
+        const estMidi = (f) => /\.midi?$/i.test(f.name) || /midi/i.test(f.type);
+        if (fichiers.length === 1 && estMidi(fichiers[0])) return this.chargerFichierMidi(fichiers[0]);
+        const lus = [], refuses = [];
+        for (const f of fichiers) {
+            if (estMidi(f)) { refuses.push(f.name); continue; }
+            let brut = null;
+            try { brut = JSON.parse(await f.text()); } catch { /* illisible : dit plus bas, ou par chargerFichier */ }
+            if (brut?.format === 'tabhub-sauvegarde' && Array.isArray(brut.morceaux)) lus.push(...brut.morceaux.filter(estUnMorceau).map((m) => normaliser(m)));
+            else if (fichiers.length === 1) return this.chargerFichier(f);
+            else if (estUnMorceau(brut)) lus.push(normaliser(brut));
+            else refuses.push(f.name);
+        }
+        await this.integrerSauvegarde(lus, refuses);
+    }
 
     async chargerFichier(fichier) {
         try {
@@ -3350,8 +3374,6 @@ class TabHubApp {
 
     /** Importer un .mid — dans l'instrument/accordage/capodastre ACTUELS : un fichier MIDI ne dit
      *  rien de la lutherie, ce sont les réglages déjà en place qui décident où poser les notes. */
-    ouvrirMidi() { this.el.entreeFichierMidi.click(); }
-
     /**
      * Un fichier MIDI peut REMPLACER le morceau en cours (comme avant), ou s'y AJOUTER À LA SUITE,
      * comme une nouvelle partie annotée — sans toucher à ce qui existe déjà (retour utilisateur,
@@ -4369,7 +4391,14 @@ class TabHubApp {
         } catch (err) {
             this.message('Le nuage n\'a pas pu être lu (' + (err?.message || 'erreur') + ') : seuls les morceaux ouverts seront exportés.', 5000);
         }
-        for (const p of this.partitionsOuvertes()) if (idNuage(p)) parId.set(idNuage(p), p);
+        // CEUX DE L'APPAREIL, ouverts ou non : sans nuage, c'est là qu'est tout le travail. Une copie d'ici plus vieille que celle du nuage ne
+        // la remplace pas.
+        for (const f of this.bibliotheque.fiches()) {
+            if (f.supprimeLe || (parId.has(f.id) && this._nuagePlusNeuf(f.id))) continue;
+            const p = await this.bibliotheque.lire(f.id);
+            if (p) parId.set(f.id, p);
+        }
+        for (const p of this.partitionsOuvertes()) if (idNuage(p) && (!this.partitionVierge(p) || parId.has(idNuage(p)))) parId.set(idNuage(p), p);
         const morceaux = [...parId.values()];
         const contenu = JSON.stringify({
             format: 'tabhub-sauvegarde', version: 1, exporteLe: new Date().toISOString(), morceaux,
@@ -4391,7 +4420,7 @@ class TabHubApp {
             try {
                 const brut = JSON.parse(await champ.files[0].text());
                 if (brut?.format !== 'tabhub-sauvegarde' || !Array.isArray(brut.morceaux)) {
-                    this.message('Ce fichier n\'est pas une sauvegarde complète TabHub. Pour un seul morceau : Fichiers > Ouvrir.', 5000);
+                    this.message('Ce fichier n\'est pas une sauvegarde complète TabHub. Pour un seul morceau : Fichiers > Importer.', 5000);
                     return;
                 }
                 await this.integrerSauvegarde(brut.morceaux.filter(estUnMorceau).map(m => normaliser(m)));
@@ -4402,13 +4431,16 @@ class TabHubApp {
         champ.click();
     }
 
-    async integrerSauvegarde(partitions) {
+    async integrerSauvegarde(partitions, refuses = []) {
+        await this.rangerOuverts();
+        const ici = this.bibliotheque.disponible();
         const enLigne = !!this.nuage?.etat().connecte;
         const ouverts = new Map(this.partitionsOuvertes().map(p => [idNuage(p), p]));
         let poses = 0, ignores = 0, copies = 0, nonOuverts = 0;
         for (const p of partitions) {
             const id = idNuage(p);
-            const existant = ouverts.get(id) ?? (enLigne ? await this.nuage.lireDistant(id).catch(() => null) : null);
+            const rangee = this.bibliotheque.fiche(id);
+            const existant = ouverts.get(id) ?? (rangee && !rangee.supprimeLe ? await this.bibliotheque.lire(id) : null) ?? (enLigne ? await this.nuage.lireDistant(id).catch(() => null) : null);
             let cible = p;
             if (existant) {
                 if (empreintePourNuage(normaliser(existant)) === empreintePourNuage(p)) { ignores++; continue; }
@@ -4417,18 +4449,22 @@ class TabHubApp {
                 cible.meta.titre = `${p.meta.titre || 'Sans titre'} (sauvegarde du ${new Date().toLocaleDateString('fr-FR')})`.slice(0, 200);
                 copies++;
             }
-            if (enLigne) { await this.nuage.deposer(idNuage(cible), cible.meta.titre, cible); poses++; }
+            if (ici && await this._rangerPartition(cible)) { this.nuage?.oublierSuppression(idNuage(cible)); poses++; if (enLigne) await this.nuage.deposer(idNuage(cible), cible.meta.titre, cible).catch(() => { /* rangé ici : il repartira avec _preparerAttente */ }); }
+            else if (enLigne) { await this.nuage.deposer(idNuage(cible), cible.meta.titre, cible); poses++; }
             else if (this.onglets.length < 8) { this.ouvrirDansNouvelOnglet(cible); poses++; }
             else nonOuverts++;
         }
         const morceaux = (n) => `${n} morceau${n > 1 ? 'x' : ''}`;
         this.message([
-            poses ? `${morceaux(poses)} ${enLigne ? 'remis dans le nuage' : 'ouvert' + (poses > 1 ? 's' : '')}` : '',
+            poses ? `${morceaux(poses)} ${ici ? 'importé' + (poses > 1 ? 's' : '') : enLigne ? 'remis dans le nuage' : 'ouvert' + (poses > 1 ? 's' : '')}` : '',
             ignores ? `${morceaux(ignores)} déjà à jour` : '',
             copies ? `${copies} gardé${copies > 1 ? 's' : ''} à côté (contenu différent)` : '',
+            refuses.length ? `non importé${refuses.length > 1 ? 's' : ''} : ${refuses.slice(0, 3).join(', ')}${refuses.length > 3 ? '…' : ''}` : '',
             nonOuverts ? `${morceaux(nonOuverts)} non ouvert${nonOuverts > 1 ? 's' : ''} : connecte-toi au nuage pour les importer tous` : '',
         ].filter(Boolean).join(' · ') || 'Rien à importer', 6000);
         this.rafraichirListeNuage();
+        this._preparerAttente();
+        if (ici && poses && !this.fenetreOuverte()) this.ouvrirMorceaux();      // on voit tout de suite ce qui vient d'arriver
     }
 
     // ==========================================================================================
@@ -4490,11 +4526,10 @@ class TabHubApp {
         // Popover Fichiers : un seul câblage par délégation plutôt que six `surClic` séparés — les
         // boutons sont fixes (voir index.html), leur `data-action` suffit à les distinguer.
         const actionsFichiers = {
-            nouveau: () => this.nouveau(), ouvrir: () => this.ouvrir(), 'exporter-json': () => this.exporterJson(),
-            pdf: () => this.exporterPdf(), 'midi-ouvrir': () => this.ouvrirMidi(), 'midi-exporter': () => this.exporterMidiFichier(),
+            nouveau: () => this.nouveau(), ouvrir: () => this.ouvrir(), exporter: () => this.ouvrirExport(), 'exporter-json': () => this.exporterJson(),
+            pdf: () => this.exporterPdf(), 'midi-exporter': () => this.exporterMidiFichier(),
             'musicxml-exporter': () => this.exporterMusicXMLFichier(),
-            disque: () => this.ouvrirFichiersDuDisque(),
-            sauvegarde: () => this.ouvrirNuage(),
+            'tout-exporter': () => this.exporterToutesLesTablatures(),
             versions: () => this.ouvrirVersions(),
             morceaux: () => this.ouvrirMorceaux(),
         };
@@ -4506,6 +4541,15 @@ class TabHubApp {
             this.fermerPopoverFichiers();
             actionsFichiers[b.dataset.action]?.();
         });
+        document.getElementById('fenetre-exporter').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-action]');
+            if (!b) return;
+            this.fermerFenetres();
+            actionsFichiers[b.dataset.action]?.();
+        });
+        // Lire un dossier du disque n'existe que sur certains navigateurs d'ordinateur : ailleurs, pas de bouton qui ne mènerait à rien.
+        document.getElementById('morceaux-disque').hidden = !('showDirectoryPicker' in window);
+        surClic('morceaux-disque', () => { this.fermerFenetres(); this.ouvrirFichiersDuDisque(); });
         // L'aide rythmique : ses trois boutons de pied. La fenêtre s'ouvre, elle, depuis le menu
         // contextuel — c'est le geste qui choisit AUSSI l'endroit d'insertion (voir ouvrirAideRythme).
         surClic('btn-rythme-boucle', () => this.basculerBoucleRythme());
@@ -4528,14 +4572,9 @@ class TabHubApp {
         surClic('btn-stop', () => this.arreter());
 
         this.el.entreeFichier.addEventListener('change', (e) => {
-            const f = e.target.files?.[0];
-            if (f) this.chargerFichier(f);
+            const fichiers = [...(e.target.files || [])];
+            if (fichiers.length) this.importer(fichiers);
             e.target.value = '';   // réinitialisé pour que rouvrir LE MÊME fichier redéclenche l'évènement
-        });
-        this.el.entreeFichierMidi.addEventListener('change', (e) => {
-            const f = e.target.files?.[0];
-            if (f) this.chargerFichierMidi(f);
-            e.target.value = '';
         });
 
         // ÉDITION DE L'EN-TÊTE : un clic sur le titre, le sous-titre ou l'artiste gravés ouvre le

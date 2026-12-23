@@ -37,7 +37,7 @@ const { check, exiger, plan, bilan } = creerHarnais('aperçu avant export PDF');
 
         // --- 1. « Exporter PDF » MONTRE avant d'enregistrer ------------------------------------------
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="pdf"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="pdf"]');
         await page.waitForTimeout(500);
         const ouvert = await page.evaluate(() => ({
             visible: !document.getElementById('fenetre-pdf').hidden,
@@ -209,7 +209,7 @@ const { check, exiger, plan, bilan } = creerHarnais('aperçu avant export PDF');
         await page.waitForFunction(() => window.app && window.app.page, null, { timeout: 20000 });
         await page.waitForTimeout(300);
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="pdf"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="pdf"]');
         await page.waitForTimeout(500);
         const retenus = await page.evaluate(() => ({
             mesures: document.getElementById('pdf-mesures-ligne').value,

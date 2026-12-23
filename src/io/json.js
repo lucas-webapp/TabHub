@@ -75,7 +75,7 @@ export async function lireFichierPartition(fichier) {
         throw new Error('Fichier illisible : ce n\'est pas du JSON valide.');
     }
     if (brut?.format === 'tabhub-sauvegarde') {
-        throw new Error('C\'est une sauvegarde complète : elle s\'importe depuis la fenêtre du nuage. Le morceau en cours n\'a pas changé.');
+        throw new Error('C\'est une sauvegarde complète : elle s\'importe par Fichiers > Importer. Le morceau en cours n\'a pas changé.');
     }
     if (!estUnMorceau(brut)) throw new Error('Ce n\'est pas un morceau TabHub. Le morceau en cours n\'a pas changé.');
     return normaliser(brut);

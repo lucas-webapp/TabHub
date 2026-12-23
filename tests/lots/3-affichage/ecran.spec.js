@@ -27,11 +27,12 @@ test('A1 — la page et ses barres tiennent à l\'écran', async ({ appli: page 
     await ouvrirMorceau(page, 'long'); expect(await inspecter(page), 'morceau long').toEqual([]);
 });
 
-const fichier = (a) => async (page) => { await page.locator('#btn-fichiers').click(); await page.locator(`#popover-fichiers [data-action="${a}"]`).click(); };
+const fichier = (a) => (page) => require('../_socle/fichiers').menu(page, a);
 const bouton = (s) => async (page) => { await page.locator(s).first().click(); };
 const FENETRES = {
     Réglages: ['#fenetre-reglages', bouton('#btn-reglages')], Aide: ['#fenetre-aide', bouton('#btn-aide')], Rythme: ['#fenetre-rythme', bouton('[data-action="aideRythme"]')],
-    PDF: ['#fenetre-pdf', fichier('pdf')], Versions: ['#fenetre-versions', fichier('versions')], Sauvegarde: ['#fenetre-nuage', fichier('sauvegarde')],
+    PDF: ['#fenetre-pdf', fichier('pdf')], Versions: ['#fenetre-versions', fichier('versions')], Nuage: ['#fenetre-nuage', (page) => page.evaluate(() => window.app.ouvrirNuage())],
+    Exporter: ['#fenetre-exporter', fichier('exporter')], 'Mes morceaux': ['#fenetre-morceaux', fichier('morceaux')],
     'Nom d\'accord': ['#fenetre-dialogue', bouton('[data-action="accord"]')], Annotation: ['#fenetre-dialogue', bouton('[data-action="annotation"]')],
 };
 for (const [nom, [sel, ouvrir]] of Object.entries(FENETRES)) test.describe(`A2 — fenêtre ${nom}`, () => {

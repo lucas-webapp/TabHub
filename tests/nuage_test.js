@@ -47,10 +47,10 @@ const attendre = (ms) => new Promise(r => setTimeout(r, ms));
 
         // --- 2. Le menu Fichiers ne porte plus le nuage ; la sauvegarde de secours y reste -------------------
         await page.click('#btn-fichiers');
-        const entree = await page.$('#popover-fichiers [data-action="sauvegarde"]');
+        const entrees = await page.$$eval('#popover-fichiers button', (l) => l.map((b) => b.dataset.action).join());
         const ancienne = await page.$('#popover-fichiers [data-action="nuage"], #pastille-nuage, #btn-fichiers .pastille-nuage');
-        exiger(!!entree && !ancienne, 'le menu Fichiers ne porte plus le nuage (ni entrée « Nuage », ni pastille) mais « Sauvegarde de secours… »');
-        await entree.click();
+        exiger(entrees === 'nouveau,morceaux,versions,ouvrir,exporter' && !ancienne, 'le menu Fichiers tient en cinq entrées, sans le nuage (il a son bouton) — ' + entrees);
+        await page.keyboard.press('Escape'); await page.evaluate(() => window.app.ouvrirNuage());
         await page.waitForSelector('#fenetre-nuage:not([hidden])');
         const avantConnexion = await page.evaluate(() => ({
             note: document.getElementById('nuage-note').textContent,
@@ -247,8 +247,8 @@ const attendre = (ms) => new Promise(r => setTimeout(r, ms));
         check(sauvegarde && sauvegarde.format === 'tabhub-sauvegarde' && /tabhub-sauvegarde-\d{4}-\d{2}-\d{2}\.json$/.test(telechargement.suggestedFilename()),
             'le fichier porte un nom daté et un format reconnaissable (tabhub-sauvegarde)');
         const titres = sauvegarde ? sauvegarde.morceaux.map(x => x.meta.titre).sort() : [];
-        check(titres.length === 3 && titres.includes('Morceau A') && titres.includes('Morceau B'),
-            `il contient TOUS les morceaux — le morceau ouvert ET ceux qui ne sont que dans le nuage (${titres.length})`);
+        check(titres.length === 2 && titres.includes('Morceau A') && titres.includes('Morceau B'),
+            `il contient TOUS les morceaux — ceux qui ne sont que dans le nuage compris — mais pas la page blanche ouverte (${titres.length})`);
 
         // --- 9. Tout importer : rien n'est écrasé ---------------------------------------------------------
         const ecrBase = await pg.evaluate(() => window.__backend.ecritures);

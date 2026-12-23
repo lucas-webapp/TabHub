@@ -268,15 +268,15 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
         });
 
         exiger(await page.evaluate(() =>
-            !!document.querySelector('#popover-fichiers [data-action="midi-exporter"]') && !!document.querySelector('#popover-fichiers [data-action="midi-ouvrir"]')),
-            'les deux actions MIDI (import/export) sont bien dans le popover Fichiers');
+            !!document.querySelector('#fenetre-exporter [data-action="midi-exporter"]') && /\.mid/.test(document.querySelector('#entree-fichier').accept)),
+            'le MIDI s\'exporte par la fenêtre Exporter et s\'importe par le sélecteur unique');
 
         const attenteMidi = page.waitForEvent('download');
         // « Exporter en MIDI » vit désormais dans le popover Fichiers (retour utilisateur : icônes
         // MIDI peu claires, prises isolément — voir main.js#basculerPopoverFichiers), plus un bouton
         // à part dans l'en-tête : deux clics au lieu d'un.
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="midi-exporter"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="midi-exporter"]');
         const telMidi = await attenteMidi;
         const cheminMidi = path.join(dossier, 'temoin.mid');
         await telMidi.saveAs(cheminMidi);
@@ -294,7 +294,7 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
         // plus haut le cas dédié « la même hauteur MIDI se doigte différemment selon l'instrument »).
         await page.evaluate(() => window.app.editeur.nouveau('guitare'));
         await page.waitForTimeout(150);
-        await page.setInputFiles('#entree-fichier-midi', cheminMidi);
+        await page.setInputFiles('#entree-fichier', cheminMidi);
         await page.waitForTimeout(300);
         await passerZoneSiPresente();
         exiger(await page.locator('#fenetre-choix-import-midi').isVisible(), 'importer un .mid demande TOUJOURS s\'il remplace le morceau ou s\'y ajoute — jamais deviné en silence');
@@ -307,7 +307,7 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
 
         // « Annuler » (croix) : rien ne change, comme si le fichier n'avait jamais été choisi.
         const avantAnnulerImport = await page.evaluate(() => JSON.stringify(window.app.editeur.partition.mesures));
-        await page.setInputFiles('#entree-fichier-midi', cheminMidi);
+        await page.setInputFiles('#entree-fichier', cheminMidi);
         await page.waitForTimeout(200);
         await passerZoneSiPresente();
         await page.click('#fenetre-choix-import-midi [data-fermer]');
@@ -328,7 +328,7 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
             ed.prevenir('document');
         });
         const avantSuite = await page.evaluate(() => JSON.stringify(window.app.editeur.partition.mesures.map(mm => mm.voix[0].evenements[0].notes[0]?.frette)));
-        await page.setInputFiles('#entree-fichier-midi', cheminMidi);
+        await page.setInputFiles('#entree-fichier', cheminMidi);
         await page.waitForTimeout(200);
         await passerZoneSiPresente();
         await page.click('#fenetre-choix-import-midi [data-choix="suite"]');
@@ -361,13 +361,13 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
         });
         const attenteZone = page.waitForEvent('download');
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="midi-exporter"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="midi-exporter"]');
         const telZone = await attenteZone;
         const cheminZone = path.join(dossier, 'zone.mid');
         await telZone.saveAs(cheminZone);
 
         await page.evaluate(() => window.app.editeur.nouveau('guitare'));
-        await page.setInputFiles('#entree-fichier-midi', cheminZone);
+        await page.setInputFiles('#entree-fichier', cheminZone);
         await page.waitForTimeout(300);
         exiger(await page.locator('#fenetre-zone-manche').isVisible(), 'plusieurs zones pertinentes : la fenêtre de zone de manche apparaît AVANT celle du mode d\'import');
         check((await page.locator('#liste-zones-manche [data-choix]').count()) === 5, 'une zone candidate par tranche de 5 cases sur un manche de 24 cases (sillet-5, 5-10, 10-15, 15-20, 20-24)');
@@ -391,7 +391,7 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
 
         // « Manche entier » : reproduit le comportement d'avant cette fonctionnalité, sans contrainte.
         await page.evaluate(() => window.app.editeur.nouveau('guitare'));
-        await page.setInputFiles('#entree-fichier-midi', cheminZone);
+        await page.setInputFiles('#entree-fichier', cheminZone);
         await page.waitForTimeout(300);
         await page.click('#fenetre-zone-manche [data-choix="tout"]');
         await page.waitForTimeout(150);
@@ -410,7 +410,7 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
             ed.prevenir('document');
         });
         const avantAnnulerZone = await page.evaluate(() => JSON.stringify(window.app.editeur.partition.mesures));
-        await page.setInputFiles('#entree-fichier-midi', cheminZone);
+        await page.setInputFiles('#entree-fichier', cheminZone);
         await page.waitForTimeout(300);
         await page.click('#fenetre-zone-manche [data-fermer]');
         await page.waitForTimeout(200);
@@ -428,13 +428,13 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
         });
         const attenteSeule = page.waitForEvent('download');
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="midi-exporter"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="midi-exporter"]');
         const telSeule = await attenteSeule;
         const cheminSeule = path.join(dossier, 'zone-unique.mid');
         await telSeule.saveAs(cheminSeule);
 
         await page.evaluate(() => window.app.editeur.nouveau('guitare'));
-        await page.setInputFiles('#entree-fichier-midi', cheminSeule);
+        await page.setInputFiles('#entree-fichier', cheminSeule);
         await page.waitForTimeout(300);
         check(!(await page.locator('#fenetre-zone-manche').isVisible()), 'une seule zone pertinente : rien à choisir, la fenêtre de zone est SAUTÉE');
         exiger(await page.locator('#fenetre-choix-import-midi').isVisible(), 'et l\'import passe directement au choix du mode d\'import');
@@ -443,7 +443,7 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
 
         // Piano : pas de manche, donc jamais de fenêtre de zone, quel que soit le fichier.
         await page.evaluate(() => window.app.editeur.nouveau('piano'));
-        await page.setInputFiles('#entree-fichier-midi', cheminZone);
+        await page.setInputFiles('#entree-fichier', cheminZone);
         await page.waitForTimeout(300);
         check(!(await page.locator('#fenetre-zone-manche').isVisible()), 'au piano (pas de manche), la fenêtre de zone n\'apparaît JAMAIS, même pour un fichier qui la déclencherait ailleurs');
         exiger(await page.locator('#fenetre-choix-import-midi').isVisible(), 'et l\'import passe directement au choix du mode d\'import');
@@ -461,7 +461,7 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
         });
         const attenteDirecte = page.waitForEvent('download');
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="midi-exporter"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="midi-exporter"]');
         await attenteDirecte;
         check(!(await page.locator('#fenetre-choix-export-midi').isVisible()), 'un morceau à UNE seule section (aucune annotation) exporte directement, sans rien demander');
 
@@ -472,7 +472,7 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
             ed.prevenir('document');
         });
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="midi-exporter"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="midi-exporter"]');
         await page.waitForTimeout(200);
         exiger(await page.locator('#fenetre-choix-export-midi').isVisible(), 'deux sections proposent bien le choix « un seul fichier / un fichier par partie »');
         const telechargementsPartie = [];
@@ -581,7 +581,7 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
         const avantCorrompu = await page.evaluate(() => window.app.editeur.partition.meta.titre);
         const cheminAbime = path.join(dossier, 'abime.mid');
         fs.writeFileSync(cheminAbime, 'ceci n\'est pas un fichier MIDI');
-        await page.setInputFiles('#entree-fichier-midi', cheminAbime);
+        await page.setInputFiles('#entree-fichier', cheminAbime);
         await page.waitForTimeout(300);
         const messageAbime = await page.textContent('#message');
         check(/illisible|MIDI/i.test(messageAbime || ''), 'un .mid corrompu affiche un message clair au lieu de planter');

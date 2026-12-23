@@ -16,7 +16,7 @@ const saisie = async (page, texte) => { await page.fill('#fenetre-dialogue input
 const onglets = (page) => page.evaluate(() => window.app.titresOnglets());
 
 (async () => {
-    plan(52);
+    plan(59);
     // ===== 1. LE RANGEMENT PAR DOSSIERS ET LA LISTE (pur) =====================================================================
     globalThis.localStorage = { m: {}, getItem(k) { return this.m[k] ?? null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
     const B = await import('../src/io/bibliotheque.js');
@@ -133,6 +133,33 @@ const onglets = (page) => page.evaluate(() => window.app.titresOnglets());
             check(m.defile && m.menu >= 40, 'la liste défile, et « ⋯ » est assez large pour le doigt');
         } finally { await T.fermer(); }
     }
+
+    // ===== 2 ter. IMPORTER ET EXPORTER : une seule entrée chacun ================================================================
+    const I = await ouvrirApp();
+    try {
+        const p = I.page, fs = require('fs'), lu = async (t) => JSON.parse(fs.readFileSync(await (await t).path(), 'utf8'));
+        const exporter = async (a) => { const t = p.waitForEvent('download'); await p.click('#btn-fichiers'); await p.click('#popover-fichiers [data-action="exporter"]'); await p.click(`#fenetre-exporter [data-action="${a}"]`); return lu(t); };
+        const donner = async (...l) => { await p.setInputFiles('#entree-fichier', l.map(([name, c]) => ({ name, mimeType: 'application/json', buffer: Buffer.from(typeof c === 'string' ? c : JSON.stringify(c)) }))); await p.waitForTimeout(500); };
+        const message = () => p.evaluate(() => document.body.innerText);
+        await p.evaluate(() => window.app._bibliothequePrete); await ecrire(p, 'Un', [5]);
+        const un = await exporter('exporter-json');
+        check(un.meta.titre === 'Un' && await p.evaluate(() => document.getElementById('fenetre-exporter').hidden), 'exporter le morceau en .json, et la fenêtre se referme');
+        await p.evaluate(() => window.app.nouvelOnglet()); await ecrire(p, 'Deux', [7]); await p.evaluate(async () => { await window.app.rangerOuverts(); await window.app.fermerOnglet(0); });
+        const tout = await exporter('tout-exporter');
+        check(tout.morceaux.map((m) => m.meta.titre).sort().join() === 'Deux,Un', 'la sauvegarde complète contient aussi les morceaux FERMÉS, sans nuage — ' + tout.morceaux.map((m) => m.meta.titre));
+        const copie = (titre, n, tempo) => { const c = JSON.parse(JSON.stringify(un)); c.meta.titre = titre; if (n) c.meta.creeLe = `2025-01-0${n}T00:00:00.000Z`; if (tempo) c.meta.tempo = tempo; return c; };
+        await donner(['a.json', copie('Trois', 3)], ['b.json', copie('Quatre', 4)], ['c.json', 'pas du json'], ['d.mid', 'MThd']);
+        const n = await onglets(p), l = await lignes(p);
+        check(n.length === 1 && l.includes('Trois') && l.includes('Quatre') && l.length === 4, 'plusieurs fichiers d\'un coup : rangés dans Mes morceaux, qui s\'ouvre, sans ouvrir d\'onglets — ' + l);
+        check(/c\.json, d\.mid/.test(await message()), 'et ceux qu\'on n\'a pas pu prendre sont nommés');
+        await p.keyboard.press('Escape'); await donner(['s.json', { ...tout, morceaux: [copie('Un', 0, 77), copie('Trois', 3)] }]);
+        const un2 = await p.evaluate((id) => window.app.bibliotheque.lire(id), un.meta.creeLe), l2 = await lignes(p);
+        check(un2.meta.tempo === un.meta.tempo && l2.length === 5 && l2.some((t) => /^Un \(sauvegarde du/.test(t)), 'une sauvegarde se relit par la même entrée : un contenu différent arrive À CÔTÉ, l\'identique n\'est pas doublé — ' + l2);
+        await p.keyboard.press('Escape'); await p.evaluate(async (id) => { await window.app.bibliotheque.noter(id, { supprimeLe: Date.now() }); }, '2025-01-03T00:00:00.000Z');
+        await donner(['a.json', copie('Trois', 3)], ['b.json', copie('Quatre', 4)]);
+        check((await lignes(p)).includes('Trois'), 'réimporter un morceau mis à la corbeille le fait revenir');
+        check(I.erreurs.length === 0, 'aucune erreur JavaScript à l\'import et à l\'export' + (I.erreurs.length ? ' — ' + I.erreurs.join(' | ') : ''));
+    } finally { await I.fermer(); }
 
     // ===== 3. AVEC LE NUAGE ====================================================================================================
     const N = await ouvrirApp({ avant: avecFauxFirebase() });

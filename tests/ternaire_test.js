@@ -422,7 +422,7 @@ const PPQ_MIDI = 480;   // voir io/midi.js — divisible par 3, donc les tiers d
         await page.evaluate(() => window.app.editeur.basculerTernaire());
         await page.waitForTimeout(200);
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="pdf"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="pdf"]');
         await page.waitForTimeout(500);
         exiger(!(await page.evaluate(() => document.getElementById('fenetre-pdf').hidden)),
             'la fenêtre d\'aperçu PDF s\'ouvre');

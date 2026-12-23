@@ -407,17 +407,17 @@ const { check, exiger, plan, bilan } = creerHarnais('export MusicXML');
         await page.click('#btn-fichiers');
         await page.waitForTimeout(120);
         const entree = await page.evaluate(() => {
-            const b = document.querySelector('#popover-fichiers [data-action="musicxml-exporter"]');
+            const b = document.querySelector('#fenetre-exporter [data-action="musicxml-exporter"]');
             if (!b) return null;
-            const midi = document.querySelector('#popover-fichiers [data-action="midi-exporter"]');
-            return { libelle: b.textContent.trim(), apresLeMidi: !!(midi && midi.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) };
+            const midi = document.querySelector('#fenetre-exporter [data-action="midi-exporter"]');
+            return { libelle: b.textContent.trim(), ditSonRole: !!midi && b.querySelector('span')?.textContent.includes('MuseScore') };
         });
-        exiger(!!entree, 'l\'export a son entrée dans le menu Fichiers — un module que rien n\'appelle n\'existe pas pour l\'utilisateur');
-        check(entree.libelle.includes('MusicXML') && entree.apresLeMidi,
-            `libellée avec son extension et placée SOUS le MIDI : le MIDI porte ce que le morceau sonne, MusicXML ce qu'il est écrit — c'est ce dernier qu'on envoie à un professeur ou qu'on ouvre dans MuseScore (lu : « ${entree.libelle} »)`);
+        exiger(!!entree, 'l\'export a son entrée dans la fenêtre Exporter — un module que rien n\'appelle n\'existe pas pour l\'utilisateur');
+        check(entree.libelle.includes('MusicXML') && entree.ditSonRole,
+            `nommée, et son rôle dit en toutes lettres : le MIDI porte ce que le morceau sonne, MusicXML ce qu'il est écrit — c'est ce dernier qu'on envoie à un professeur ou qu'on ouvre dans MuseScore (lu : « ${entree.libelle} »)`);
         const telechargement = await (async () => {
             const attente = page.waitForEvent('download', { timeout: 8000 }).catch(() => null);
-            await page.click('#popover-fichiers [data-action="musicxml-exporter"]');
+            await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="musicxml-exporter"]');
             const d = await attente;
             return d ? d.suggestedFilename() : null;
         })();

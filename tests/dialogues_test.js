@@ -123,7 +123,7 @@ const { check, exiger, plan, bilan } = creerHarnais('dialogues maison et garde-f
         // passe sans rien demander.
         const att = page.waitForEvent('download');
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="exporter-json"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="exporter-json"]');
         await att;
         await page.waitForTimeout(250);
         await page.click('#btn-fichiers');
@@ -178,7 +178,7 @@ const { check, exiger, plan, bilan } = creerHarnais('dialogues maison et garde-f
             'une modification non exportée, et la fermeture demande confirmation');
         const att3 = page.waitForEvent('download');
         await page.click('#btn-fichiers');
-        await page.click('#popover-fichiers [data-action="exporter-json"]');
+        await page.click('#popover-fichiers [data-action="exporter"]'); await page.click('#fenetre-exporter [data-action="exporter-json"]');
         await att3;
         await page.waitForTimeout(250);
         check((await sonderFermeture()) === false,

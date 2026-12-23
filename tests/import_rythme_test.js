@@ -222,7 +222,7 @@ const DOUBLES = Array.from({ length: 16 }, (_, i) => ({ debut: i * 0.25, duree: 
 
         /** Ouvre la fenêtre d'import pour ce fichier, en franchissant la zone de manche si besoin. */
         const ouvrirFenetre = async (chemin) => {
-            await page.setInputFiles('#entree-fichier-midi', chemin);
+            await page.setInputFiles('#entree-fichier', chemin);
             await page.waitForTimeout(400);
             if (await page.locator('#fenetre-zone-manche').isVisible()) {
                 await page.click('#fenetre-zone-manche [data-choix="tout"]');
