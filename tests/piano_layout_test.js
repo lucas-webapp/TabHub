@@ -43,12 +43,12 @@ const { check, exiger, plan, bilan } = creerHarnais('piano — mise en page');
                 const mesures1 = page1.ancrages.mesures;
                 const accoladeOk = page1.primitives.some(p =>
                     p.t === 'ligne' && Math.abs(p.x1 - sys0.xDebut) < 0.01 && Math.abs(p.x2 - sys0.xDebut) < 0.01
-                    && Math.abs(p.y1 - sys0.yPortee) < 0.01 && Math.abs(p.y2 - sys0.yBas) < 0.01);
+                    && Math.abs(p.y1 - sys0.yPortee) < 0.01 && Math.abs(p.y2 - sys0.yPorteeFa - page1.geo.hauteurPortee) < 0.01);
                 sortie.cas1 = {
                     ok: true,
                     grandPortee: page1.geo.grandPortee === true,
                     ordreStaves: sys0.yPortee < sys0.yPorteeFa,
-                    yBasExact: Math.abs(sys0.yBas - (sys0.yPorteeFa + page1.geo.hauteurPortee)) < 0.001,
+                    yBasExact: sys0.yBas - (sys0.yPorteeFa + page1.geo.hauteurPortee) >= 1.5 * 8 && sys0.yBas + 1.9 * 8 <= page1.hauteur,
                     nCleSol: compter(page1.primitives, G.CLE_SOL.nom),
                     nCleFa: compter(page1.primitives, G.CLE_FA.nom),
                     nSilenceRonde: compter(page1.primitives, G.SILENCES[1].nom),
@@ -83,7 +83,7 @@ const { check, exiger, plan, bilan } = creerHarnais('piano — mise en page');
                     const sys = systemes[a.systeme];
                     return page2.primitives.some(p => p.t === 'ligne'
                         && Math.abs(p.x1 - a.xFin) < 0.01 && Math.abs(p.x2 - a.xFin) < 0.01
-                        && Math.abs(p.y1 - sys.yPortee) < 0.01 && Math.abs(p.y2 - sys.yBas) < 0.01);
+                        && Math.abs(p.y1 - sys.yPortee) < 0.01 && Math.abs(p.y2 - sys.yPorteeFa - page2.geo.hauteurPortee) < 0.01);
                 };
                 sortie.cas2 = {
                     ok: true,
@@ -138,7 +138,7 @@ const { check, exiger, plan, bilan } = creerHarnais('piano — mise en page');
         if (r.cas1.ok) {
             check(r.cas1.grandPortee, 'mettreEnPage aiguille vers le chemin grand-portée (geo.grandPortee)');
             check(r.cas1.ordreStaves, 'la portée de fa est bien SOUS la portée de sol');
-            check(r.cas1.yBasExact, '`yBas` (générique, lu par la bande de boucle) vaut exactement le bas de la portée de fa');
+            check(r.cas1.yBasExact, '`yBas` (là où commence la piste de boucle) laisse sous la portée de fa la place d\'écrire mi2, ré2 et do2, et la piste tient dans la page');
             check(r.cas1.nCleSol === 1 && r.cas1.nCleFa === 1, 'les DEUX clés Bravura sont posées, chacune une fois (un seul système)');
             check(r.cas1.nSilenceRonde === r.cas1.nMesures * 2, 'un silence de RONDE par portée et par mesure vide (jamais le découpage réel en figures)');
             check(r.cas1.accoladeOk, 'une accolade relie les deux portées, du haut de la portée de sol au bas de celle de fa');

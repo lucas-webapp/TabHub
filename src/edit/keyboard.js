@@ -24,6 +24,20 @@ function dansUnChamp(cible) {
  */
 export function brancherClavier(editeur, actions = {}) {
     const surTouche = (e) => {
+        // UNE FENÊTRE EST OUVERTE (Réglages, Aide, Rythme, PDF…) : la partition est derrière, on ne la voit pas, donc on n'y
+        // écrit pas. Sans cette garde, taper 7 ou Suppr dans l'aide-mémoire modifiait le morceau caché.
+        //   • Échap ferme la fenêtre, comme partout ailleurs ;
+        //   • une touche tapée DANS la fenêtre garde son effet ordinaire (Tab, Entrée sur un bouton, les flèches de la grille) ;
+        //   • une touche tapée AILLEURS (le focus est resté sur un bouton de la barre d'outils, dessous) est retenue ;
+        //   • Ctrl+S enregistre quand même : c'est sans risque, et le laisser au navigateur ouvrirait « Enregistrer la page ».
+        const fenetre = actions.fenetreOuverte?.();
+        if (fenetre) {
+            const raccourci = e.ctrlKey || e.metaKey;
+            if (e.key === 'Escape') { e.preventDefault(); actions.fermerFenetre?.(); }
+            else if (raccourci && /^[sop]$/i.test(e.key)) { e.preventDefault(); if (/^s$/i.test(e.key) && !e.shiftKey) actions.enregistrer?.(); }
+            else if (!fenetre.contains(e.target) && !raccourci && e.key !== 'Tab') e.preventDefault();
+            return;
+        }
         if (dansUnChamp(e.target)) {
             // Échap rend la main au document depuis n'importe quel champ : la seule exception, parce
             // qu'un utilisateur bloqué dans un champ n'a sinon plus de sortie au clavier.
@@ -69,10 +83,13 @@ export function brancherClavier(editeur, actions = {}) {
         if (sig === '?' || sig === 'shift+?') { e.preventDefault(); actions.aide?.(); return; }
         // ONGLETS — Alt+chiffre va DIRECTEMENT au Nième morceau ouvert, Alt+←/→ au voisin.
         //
+        // SAUF SI LA TABLE DES ACTIONS EMPLOIE CE CHIFFRE : Alt+3 est le TRIOLET, annoncé par son bouton, et ce bloc le lui
+        // prenait. Avec Maj en plus, c'est toujours l'onglet : Alt+Maj+3 va au troisième.
+        //
         // POURQUOI ALT ET NON CTRL+TAB, le réflexe qu'on aurait eu : Ctrl+Tab est capté par le
         // navigateur lui-même (il change d'onglet DU NAVIGATEUR) et ne parvient pas à la page. Alt+N
         // est la convention des applications qui vivent dans un onglet, et Alt seul ne sert à rien
-        // d'autre ici — la table des actions n'emploie Alt qu'avec des lettres (alt+m, alt+r, alt+3).
+        // d'autre ici — la table des actions n'emploie Alt qu'avec des lettres (alt+m, alt+r) et le 3.
         //
         // `preventDefault` même quand il n'y a pas d'onglet à ce numéro : sur plusieurs navigateurs
         // Alt+chiffre atteint un menu ou un signet, et une touche qui agit UNE FOIS SUR DEUX selon le
@@ -82,9 +99,11 @@ export function brancherClavier(editeur, actions = {}) {
         // encore selon le système. `signatureTouche` lit `e.key` (ce qu'il faut pour toutes les autres
         // touches, qui sont des lettres), mais ici c'est la POSITION physique qu'on veut — Digit1 est
         // Digit1 sur tous les claviers du monde.
-        if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-9]$/.test(e.code)) {
+        const chiffre = e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-9]$/.test(e.code) ? e.code.slice(5) : null;
+        const reserve = chiffre && !e.shiftKey ? PAR_TOUCHE.get('alt+' + chiffre) : null;
+        if (chiffre && !reserve) {
             e.preventDefault();
-            actions.allerOnglet?.(Number(e.code.slice(5)) - 1);
+            actions.allerOnglet?.(Number(chiffre) - 1);
             return;
         }
         if (sig === 'alt+arrowright') { e.preventDefault(); actions.ongletVoisin?.(1); return; }
@@ -113,7 +132,7 @@ export function brancherClavier(editeur, actions = {}) {
         }
 
         // 3. Table des actions.
-        const action = PAR_TOUCHE.get(sig);
+        const action = reserve || PAR_TOUCHE.get(sig);
         if (action) {
             e.preventDefault();
             // Voir Editeur.derniereErreur : une commande refusée (pas assez de place dans la

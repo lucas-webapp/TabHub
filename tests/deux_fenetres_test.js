@@ -182,7 +182,7 @@ const { check, exiger, plan, bilan } = creerHarnais('deux fenêtres');
 
         // ─────────── LE MÊME MORCEAU dans deux fenêtres (défaut M4-1) ───────────
         await b.close();
-        await a.evaluate(() => { clearTimeout(window.app._minuterieBrouillon); localStorage.removeItem('tabhub.brouillon'); });
+        await a.evaluate(() => { window.app._oublierMinuterie(); localStorage.removeItem('tabhub.brouillon'); });
         await a.evaluate(() => {
             const ap = window.app; ap.onglets = [{ etat: null }]; ap.ongletActif = 0; ap.editeur.nouveau('guitare');
             ap.editeur.partition.meta.titre = 'Duo'; ap._ecrireBrouillon();
@@ -199,7 +199,7 @@ const { check, exiger, plan, bilan } = creerHarnais('deux fenêtres');
         await a.waitForTimeout(300);
         check((await a.evaluate(() => window.app.editeur.peutAnnuler())), 'et A garde son historique : sa propre version, revenue par B, ne compte pas comme un changement');
         // 2. Les deux ont changé quelque chose AVANT que l'une des deux n'écrive.
-        await a.evaluate(() => { clearTimeout(window.app._minuterieBrouillon); window.app.editeur.definirTempo(88); clearTimeout(window.app._minuterieBrouillon); });
+        await a.evaluate(() => { window.app._oublierMinuterie(); window.app.editeur.definirTempo(88); window.app._oublierMinuterie(); });
         await b2.evaluate(() => { window.app.editeur.definirTempo(99); window.app._ecrireBrouillon(); });
         await a.waitForTimeout(200);
         check((await lire(a)).tempo === 88, 'A, qui a un changement en cours, ne le perd pas quand B écrit');

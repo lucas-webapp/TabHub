@@ -1147,7 +1147,7 @@ input.champ[type="number"] { width: 54px; text-align: center; }
 /* Le focus peut être posé sur la FENÊTRE elle-même (dialogue.js, option `sansFocus` : la question du garde-fou du
    nuage surgit pendant qu'on tape, et ne doit pas mettre le focus sur un bouton). Un conteneur non interactif n'a
    pas à porter d'anneau de focus — il se lisait comme un liseré blanc autour de la fenêtre. Les boutons gardent le leur. */
-.fenetre-dialogue:focus { outline: none; }
+.fenetre:focus { outline: none; }
 #fenetre-dialogue { z-index: 80; }
 .dialogue-texte { margin: 0; font-size: var(--fs-base); color: var(--text-main); line-height: 1.5; }
 /* Les boutons passent à la ligne plutôt que de déborder : sur un téléphone étroit, trois libellés en

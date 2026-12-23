@@ -14,27 +14,27 @@ Un accord n'en garde qu'une. Passe par `normaliser` (`src/model/score.js`, `norm
 même « corde » sont réduites à une. Tout ce qui rouvre un morceau y passe : rechargement, `.json`, versions, nuage. Le `.json` exporté, lui, contient encore les bonnes notes (vérifié au lot 4), mais le rouvrir les perd aussi. Un MIDI importé au piano de même.
 
 ## E8-1 — Une fenêtre ouverte n'arrête pas le clavier : on écrit derrière elle
-**Gênant** (modifie le morceau sans qu'on le voie). Ouvert. Clavier.
+**Gênant** (modifie le morceau sans qu'on le voie). **Corrigé le 23/12.** Clavier.
 Étapes : ouvrir Rythme, Réglages ou Aide, taper 7, 3 ou Suppr. Attendu : rien. Observé : notes écrites ou effacées dans la partition cachée.
 
 ## E2-1 — Alt+3 ne fait pas de triolet
-**Gênant.** Ouvert. Clavier. Le bouton annonce « Triolet (Alt+3) ». Observé : rien. `edit/keyboard.js` prend Alt+chiffre pour changer d'onglet, avant la table des actions.
+**Gênant.** **Corrigé le 23/12.** Clavier. Le bouton annonce « Triolet (Alt+3) ». Observé : rien. `edit/keyboard.js` prend Alt+chiffre pour changer d'onglet, avant la table des actions.
 
 ## E6-1 — Supprimer la première mesure perd la signature et la tonalité
-**Gênant.** Ouvert. Étapes : morceau en 3/4 et ré majeur, supprimer la mesure 1. Attendu : la suivante hérite de 3/4 et ré. Observé : 4/4 et do.
+**Gênant.** **Corrigé le 23/12.** Étapes : morceau en 3/4 et ré majeur, supprimer la mesure 1. Attendu : la suivante hérite de 3/4 et ré. Observé : 4/4 et do.
 Le commentaire de `supprimerMesure` annonce l'héritage, le code écrit 4/4 et 0.
 
 ## E6-2 — Une mesure collée garde l'identifiant de l'original : la boucle se déplace
-**Gênant.** Ouvert. Étapes : boucler la mesure 1, la copier, la coller en mesure 3. Attendu : la boucle reste sur la 1. Observé : elle saute sur la 3 (`collerMesures` clone les identifiants).
+**Gênant.** **Corrigé le 23/12.** Étapes : boucler la mesure 1, la copier, la coller en mesure 3. Attendu : la boucle reste sur la 1. Observé : elle saute sur la 3 (`collerMesures` clone les identifiants).
 
 ## E3-1 — Au piano, un clic juste sous la clé de fa n'écrit rien
-**Gênant.** Ouvert. Souris (à vérifier au doigt). Du mi2 au ré2, le clic tombe dans la piste de boucle, posée trop près de la portée : il manque deux ou trois notes graves au clic.
+**Gênant.** **Corrigé le 23/12.** Souris (à vérifier au doigt). Du mi2 au ré2, le clic tombe dans la piste de boucle, posée trop près de la portée : il manque deux ou trois notes graves au clic.
 
 ## E5-1 — Palm mute sur un silence : le signe est dessiné à une hauteur infinie
-**Mineur.** Ouvert. Étapes : curseur sur un silence, M. Observé : « P.M. » invisible et erreur dans la console (`y = Infinity`).
+**Mineur.** **Corrigé le 23/12.** Étapes : curseur sur un silence, M. Observé : « P.M. » invisible et erreur dans la console (`y = Infinity`).
 
 ## E2-2 — Triple-croche pointée : la mesure déborde ou se creuse
-**Mineur** (rare). Ouvert. Étapes : note seule dans une mesure vide, triple-croche, point. Attendu : 4 temps. Observé : 4,94 temps ; retirer un point peut laisser 3,875 temps.
+**Mineur** (rare). **Corrigé le 23/12.** Étapes : note seule dans une mesure vide, triple-croche, point. Attendu : 4 temps. Observé : 4,94 temps ; retirer un point peut laisser 3,875 temps.
 Le silence restant demanderait une quadruple-croche, que l'appli n'a pas.
 
 # Lot 2 — son
@@ -64,7 +64,7 @@ invisibles. La hauteur de la feuille ne compte pas ce qui descend sous la clé d
 **Gênant.** Ouvert. Tous les écrans. Étapes : mesure de seize doubles-croches, cases 12, 13, 14, 15. Observé : « 1:1:1‹15 », les chiffres se recouvrent. La mesure ne s'élargit pas assez. Vu à l'œil.
 
 ## A2-1 — Échap ne ferme pas les fenêtres
-**Gênant.** Ouvert. Clavier. Réglages, Aide, Rythme, PDF, Versions et Sauvegarde restent ouvertes ; la croix et le clic à côté marchent. Même famille que E8-1.
+**Gênant.** **Corrigé le 23/12.** Clavier. Réglages, Aide, Rythme, PDF, Versions et Sauvegarde restent ouvertes ; la croix et le clic à côté marchent. Même famille que E8-1.
 
 ## A7-1 — Un titre long est coupé des deux côtés au lieu de passer à la ligne
 **Gênant.** Ouvert. Dès environ 65 lettres sur téléphone, 120 sur ordinateur ; l'artiste et le sous-titre aussi.
@@ -107,13 +107,13 @@ Le nuage (simulé) a tout passé : hors ligne, conflit, réception pendant la fr
 Deux morceaux différents, eux, survivent.
 
 ## M1-1 — La dernière frappe se perd si on recharge ou ferme dans les 0,7 seconde
-**Gênant.** Ouvert. Le brouillon s'écrit 700 ms après la frappe et rien ne le force au départ. Attention : l'écrire sur `visibilitychange` a déjà cassé autre chose (voir le commentaire en bas de `src/main.js`).
+**Gênant.** **Corrigé le 23/12.** Le brouillon s'écrit 700 ms après la frappe et rien ne le force au départ. Attention : l'écrire sur `visibilitychange` a déjà cassé autre chose (voir le commentaire en bas de `src/main.js`).
 
 ## M5-1 — Mémoire du navigateur pleine : rien ne le dit pendant qu'on écrit
-**Gênant.** Ouvert. L'enregistrement automatique échoue sans message ; seul Réglages affiche « indisponible ». Ctrl+S, lui, le dit.
+**Gênant.** **Corrigé le 23/12.** L'enregistrement automatique échoue sans message ; seul Réglages affiche « indisponible ». Ctrl+S, lui, le dit.
 
 ## M5-2 — Une fois la place revenue, Réglages affiche toujours « indisponible »
-**Mineur.** Ouvert. `_brouillonEnEchec` n'est jamais remis à faux.
+**Mineur.** **Corrigé le 23/12.** `_brouillonEnEchec` n'est jamais remis à faux.
 
 # Lot 6 — tactile
 
@@ -139,7 +139,7 @@ Toucher simulé sur Chromium : **à confirmer sur un vrai téléphone**. Le banc
 Dix marches au hasard de 200 gestes : rien d'autre que E5-1 et E6-2, déjà notés. Frappe : 60 ms sur 200 mesures, fluide.
 
 ## R3-1 — Stockage interdit par le navigateur : l'application ne démarre pas
-**Mineur** (rare : cookies bloqués). Ouvert. Écran noir, barre vide, aucun message.
+**Mineur** (rare : cookies bloqués). **Corrigé le 23/12.** Écran noir, barre vide, aucun message.
 
 ## R3-2 — Un brouillon illisible est effacé par le suivant
-**Mineur** (rare). Ouvert. L'application s'ouvre bien, mais n'en dit rien et écrit par-dessus : plus aucune chance de le récupérer.
+**Mineur** (rare). **Corrigé le 23/12.** L'application s'ouvre bien, mais n'en dit rien et écrit par-dessus : plus aucune chance de le récupérer.

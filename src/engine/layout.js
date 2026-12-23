@@ -863,6 +863,9 @@ export function mettreEnPage(partition, options = {}) {
 // guitare/basse depuis le début aurait fini par rendre LES DEUX plus difficiles à lire.
 // ---------------------------------------------------------------------------------------------
 
+/** Au piano, la hauteur (en S) laissée aux notes sous la portée de fa : jusqu'à do2, deux lignes supplémentaires. */
+const NOTES_SOUS_LA_FA = 2.3;
+
 function mettreEnPagePiano(partition, geo) {
     const S = geo.S;
     const clefSol = CLEFS.sol, clefFa = CLEFS.fa;
@@ -871,7 +874,10 @@ function mettreEnPagePiano(partition, geo) {
     // PROPRE portée les affiche, jamais partagés — la convention de gravure d'un grand-portée) s'y
     // tiennent sans jamais toucher la portée de sol au-dessus.
     const ecartPortees = 7 * S;
-    const hauteurSysteme = geo.margeHaut * S + hauteurPortee + ecartPortees + hauteurPortee + geo.margeBas * S;
+    // SOUS LA CLÉ DE FA, la place des notes graves AVANT celle de la piste de boucle. Collée à la portée comme sous une
+    // tablature, la piste prenait le clic : mi2, ré2 et do2 ne s'écrivaient pas.
+    const margeBas = Math.max(geo.margeBas, NOTES_SOUS_LA_FA + 2.4);
+    const hauteurSysteme = geo.margeHaut * S + hauteurPortee + ecartPortees + hauteurPortee + margeBas * S;
     const largeurUtile = geo.largeurPage - geo.margeGauche - geo.margeDroite;
 
     // --- 1. Mesurer : la largeur d'une mesure ne dépend QUE de sa capacité (LARGEUR_PAR_NOIRE,
@@ -997,9 +1003,9 @@ function mettreEnPagePiano(partition, geo) {
 
         ancrages.systemes.push({
             index: iSys, y, hauteur: hauteurSysteme, yPortee, yPorteeFa, xDebut, xFin,
-            // Pendant de guitare/basse (voir l'autre ancrages.systemes.push) : bas de la portée de fa,
-            // pas de TAB à cette échelle.
-            yBas: yPorteeFa + hauteurPortee,
+            // Pendant de guitare/basse (voir l'autre ancrages.systemes.push) : c'est là que commence la piste de boucle, donc
+            // sous la place laissée aux notes graves (voir NOTES_SOUS_LA_FA).
+            yBas: yPorteeFa + hauteurPortee + NOTES_SOUS_LA_FA * S,
             debutPrimitives, finPrimitives: primitives.length,
             premiereMesure: sys.mesures[0].index, derniereMesure: sys.mesures[sys.mesures.length - 1].index,
         });
@@ -1806,7 +1812,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
         poserHampes(out, poses, groupes, S);
         poserArticulations(out, poses, S);
         poserNolets(out, poses, groupes, S, yPortee, m.signature);
-        poserLiaisons(out, poses, S, ST);
+        poserLiaisons(out, poses, S, ST, yTab);
         // LA LIAISON QUI FRANCHIT LA BARRE — refermée ici si la mesure précédente en a laissé une,
         // reportée à la suivante si celle-ci en laisse une (voir reporterLiaison).
         reporterLiaison(out, ctx, iVoix, m.index, poses, S, ST, !!ctx.coupeApres);
@@ -2687,7 +2693,7 @@ function reporterLiaison(out, ctx, iVoix, iMesure, poses, S, ST, coupe) {
     attentes.set(iVoix, { mesure: iMesure, iSys: ctx.iSys, pose: derniere, na });
 }
 
-function poserLiaisons(out, poses, S, ST) {
+function poserLiaisons(out, poses, S, ST, yTab) {
     for (let i = 0; i < poses.length - 1; i++) {
         const a = poses[i], b = poses[i + 1];
         for (const na of a.notes) {
@@ -2708,7 +2714,10 @@ function poserLiaisons(out, poses, S, ST) {
         if (actif && debut === null) debut = i;
         if (!actif && debut !== null) {
             const a = poses[debut], b = poses[i - 1];
-            const yPM = Math.min(...poses.slice(debut, i).map(p => p.notes.length ? Math.min(...p.notes.map(n => n.yTab)) : Infinity)) - ST * 0.85;
+            // Une plage faite QUE de silences n'a aucune note pour dire à quelle hauteur écrire : la première corde sert de repli.
+            // Sans lui le signe partait à une hauteur infinie, invisible, avec une erreur dans la console.
+            const yNotes = poses.slice(debut, i).flatMap(p => p.notes.map(n => n.yTab));
+            const yPM = (yNotes.length ? Math.min(...yNotes) : yTab) - ST * 0.85;
             out.push(texte(a.x - 0.4 * S, yPM, 'P.M.', { taille: S * 1.05, police: 'serif', italique: true, poids: '600', ancre: 'debut' }));
             if (b.x > a.x + 2 * S) out.push({ ...ligne(a.x + 2.4 * S, yPM - S * 0.3, b.x + 0.6 * S, yPM - S * 0.3, G.EPAISSEURS.liaison * S), pointille: [2.2, 2.2] });
             debut = null;

@@ -68,6 +68,13 @@ function nouvelId(prefixe) {
     return `${prefixe}${compteurId.toString(36)}`;
 }
 
+/** Donne à une mesure (déjà clonée) et à tout ce qu'elle porte des identifiants neufs. Rend la mesure. */
+export function renouvelerIds(mesure) {
+    mesure.id = nouvelId('m');
+    for (const v of mesure.voix) for (const e of v.evenements) { e.id = nouvelId('e'); for (const n of e.notes) n.id = nouvelId('n'); }
+    return mesure;
+}
+
 /** Note vierge sur une corde/case donnée. */
 export function creerNote(corde, frette, extra = {}) {
     return {
@@ -224,6 +231,13 @@ export function figuresSilencePour(noires, depuis = 0) {
             sortie.push({ valeur, points: 0 });
             reste -= d; pos += d; posee = true;
             break;
+        }
+        // SEULE EXCEPTION AU « PAS DE SILENCE POINTÉ » : après une TRIPLE-CROCHE POINTÉE, on est décalé d'un soixante-quatrième,
+        // et aucune figure nue de l'application n'y ramène. Un quart de soupir et demi (triple pointée) retombe sur la grille.
+        const trp = dureeEnNoires({ valeur: 32, points: 1 });
+        if (!posee && trp <= reste + EPS && Math.abs((pos + trp) / 0.125 - Math.round((pos + trp) / 0.125)) < 1e-6) {
+            sortie.push({ valeur: 32, points: 1 });
+            reste -= trp; pos += trp; posee = true;
         }
         if (!posee) break;   // reste plus court qu'une triple-croche, ou position inalignable
     }

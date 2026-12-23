@@ -23,10 +23,10 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
       clair, sans toucher au morceau ouvert. **Les anciens fichiers et brouillons TabHub doivent rester lisibles.**
     - **T2-1** appui long au téléphone : `ouvrirMenuContextuel` / `_positionnerPanneau` / `_fermerAuClicAilleurs` (`src/main.js`). Le lever du doigt qui a ouvert le menu ne doit rien choisir ; le geste suivant, si.
       Le banc `tactile` envoie le lever à `window` et ne voit pas le défaut : le compléter.
-  - [ ] **2. Clavier et écriture** : E8-1 et A2-1 ensemble (fenêtre ouverte : le clavier n'écrit plus, Échap ferme ; `fermerFenetres` arrête déjà la boucle du rythme) ; E2-1 (`src/edit/keyboard.js` prend
+  - [x] **2. Clavier et écriture** : E8-1 et A2-1 ensemble (fenêtre ouverte : le clavier n'écrit plus, Échap ferme ; `fermerFenetres` arrête déjà la boucle du rythme) ; E2-1 (`src/edit/keyboard.js` prend
     Alt+1…9 pour les onglets avant la table des actions : Alt+3 doit faire le triolet annoncé, garder un autre moyen d'aller au 3e onglet et accorder les infobulles) ; E6-1 (`supprimerMesure`,
     `src/edit/commands.js` : lire signature et armure **avant** le `splice`) ; E6-2 (`collerMesures` : identifiants neufs) ; E3-1 ; E5-1 ; E2-2.
-  - [ ] **3. Enregistrement** : M1-1 (**piège** : écrire sur `visibilitychange` a déjà cassé autre chose, lire le commentaire en bas de `src/main.js`) ; M5-1 (prévenir une fois, pas à chaque frappe) ;
+  - [x] **3. Enregistrement** : M1-1 (**piège** : écrire sur `visibilitychange` a déjà cassé autre chose, lire le commentaire en bas de `src/main.js`) ; M5-1 (prévenir une fois, pas à chaque frappe) ;
     M5-2 (`_brouillonEnEchec` à remettre à faux après une écriture réussie) ; R3-1 ; R3-2 (mettre le brouillon illisible de côté avant d'écrire).
   - [ ] **4. Affichage** (`src/engine/layout.js`, regarder les captures à l'œil) : A3-1, A5-1, A3-2, A7-1 avec F3-1 (même cause), A7-2, A3-3, A6-1.
   - [ ] **5. Son** (`src/audio/player.js`) : S8-1 (limiteur sans changer le volume des passages calmes ni l'instant des notes) ; S10-1 (tenir compte du `lookAhead` de 0,1 s) ; S7-1.

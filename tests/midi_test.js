@@ -27,7 +27,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('MIDI');
 
 (async () => {
-    plan(66);
+    plan(70);
     const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'tabhub-midi-'));
     const { page, erreurs, fermer } = await ouvrirApp();
     try {
@@ -586,6 +586,30 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
         const messageAbime = await page.textContent('#message');
         check(/illisible|MIDI/i.test(messageAbime || ''), 'un .mid corrompu affiche un message clair au lieu de planter');
         check((await page.evaluate(() => window.app.editeur.partition.meta.titre)) === avantCorrompu, 'et laisse la partition en cours intacte');
+
+        // --- AU PIANO : aucune corde où poser les notes, et l'import les perdait TOUTES (défaut F1-1) ---
+        const rPiano = await page.evaluate(async () => {
+            const m = await import('/src/model/score.js');
+            const midi = await import('/src/io/midi.js');
+            const note = (pitch, d, f) => ({ pitch, debutNoires: d, finNoires: f });
+            const lire = (notes) => midi.construirePartitionDepuisMidi({
+                division: 480, tempo: 120, titre: null, signatures: [{ noires: 0, battements: 4, unite: 4 }], notes,
+            }, 'piano');
+            const sonnees = (p) => m.aplatir(p).filter(e => !e.ref.silence)
+                .map(e => `${e.debut}+${e.duree}:${e.ref.notes.map(n => m.hauteurDeNote(p, n)).sort((a, b) => a - b).join('.')}`).sort();
+            // Basse tenue quatre temps sous un accord puis trois notes, et la même hauteur donnée deux fois.
+            const deux = lire([note(48, 0, 4), note(60, 0, 1), note(64, 0, 1), note(64, 0, 1), note(67, 1, 2), note(72, 2, 4)]);
+            const droite = lire([note(60, 0, 1)]);
+            const longue = lire([note(40, 0, 8), note(76, 0, 4)]);   // la main droite se tait une mesure avant la gauche
+            const cap = (p) => p.mesures.map(x => x.voix.map((v, i) => m.dureeEcrite(x, i)));
+            return { deux: sonnees(deux.partition), abandonnees: deux.abandonnees, voixDroite: droite.partition.mesures[0].voix.length,
+                     capLongue: JSON.stringify(cap(longue.partition)), longue: sonnees(longue.partition) };
+        });
+        exiger(JSON.stringify(rPiano.deux) === JSON.stringify(['0+1:60.64', '0+4:48', '1+1:67', '2+2:72']) && rPiano.abandonnees === 0,
+            'AU PIANO, chaque note arrive, basse TENUE comprise, sans doublon ni note abandonnée — ' + rPiano.deux.join(' '));
+        check(rPiano.voixDroite === 1, 'une main droite seule n\'écrit pas de seconde voix vide');
+        check(rPiano.capLongue === '[[4,4],[4,4]]', 'une main plus courte que l\'autre est complétée de silences — ' + rPiano.capLongue);
+        check(rPiano.longue.length === 3, 'et la note grave tenue franchit la barre — ' + rPiano.longue.join(' '));
 
         check(erreurs.length === 0, 'aucune erreur JavaScript' + (erreurs.length ? ' — ' + erreurs.join(' | ') : ''));
     } finally {

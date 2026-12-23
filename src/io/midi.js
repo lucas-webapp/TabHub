@@ -11,7 +11,7 @@
 // FORMAT 0 (une seule piste) : TabHub ne connaît qu'un instrument par fichier — inutile d'écrire
 // plusieurs pistes que rien, ici, ne distingue.
 
-import { aplatir, hauteurDeNote, positionDebutMesure, signatureEffective, sectionsDe, creerPartition, creerMesure, creerEvenement, creerNote, normaliser,
+import { aplatir, hauteurDeNote, positionDebutMesure, signatureEffective, sectionsDe, creerPartition, creerMesure, creerVoix, creerEvenement, creerNote, normaliser,
          grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne } from '../model/score.js';
 import { grilleDesTemps, deduireSubdivisions, callerSurGrille, bordSuivant, figuresSurGrille,
          detecterSwing } from '../model/rythme.js';
@@ -461,6 +461,8 @@ export function analyserZonesManche(analyse, instrumentId, accordage, capo = 0) 
     const accord = accordage || accordageParDefaut(fiche);
     const casesMax = INSTRUMENTS[fiche].casesMax;
     const pitches = analyse.notes.map(n => n.pitch);
+    // Le piano n'a pas de manche : aucune zone à choisir, et aucune hauteur MIDI ne lui échappe.
+    if (!accord.cordes.length) return { totalNotes: pitches.length, tropGraves: 0, tropAigues: 0, zones: [] };
     const cordesOuvertes = accord.cordes.map(c => c + capo);
     const absMin = Math.min(...cordesOuvertes);
     const absMax = Math.max(...cordesOuvertes) + casesMax;
@@ -591,6 +593,32 @@ export function construirePartitionDepuisMidi(analyse, instrumentId = 'guitare',
     // doubles jouées un peu tard).
     deduireSubdivisions(temps, notesEcrites.map(n => n.debut));
 
+    // AU PIANO, UNE VOIX PAR MAIN : le do central et au-dessus sur la clé de sol, le reste sur la clé de fa. Une seule voix
+    // couperait la basse tenue à chaque note de la mélodie, et écrirait tout sur la même portée.
+    const auPiano = !accord.cordes.length;
+    let abandonnees = 0;
+    const mesures = [];
+    const mains = auPiano ? [notesEcrites.filter(n => n.pitch >= 60), notesEcrites.filter(n => n.pitch < 60)] : [notesEcrites];
+    const voixDesMains = mains.map(notes => ecrireVoix(notes));
+    const nMesures = Math.max(...voixDesMains.map(v => v.length));
+    let debutMesure = 0, signaturePrecedente = null;
+    for (let i = 0; i < nMesures; i++) {
+        const sig = signatureA(debutMesure);
+        // Une main qui se tait plus tôt que l'autre : silence. La main gauche absente du morceau ne crée pas de seconde voix.
+        const voix = voixDesMains.filter((v, k) => k === 0 || v.length)
+            .map(v => ({ evenements: v[i] || creerVoix(noiresParMesure(sig)).evenements }));
+        const mesure = creerMesure({ voix });
+        if (!signaturePrecedente || sig.battements !== signaturePrecedente.battements || sig.unite !== signaturePrecedente.unite) {
+            mesure.signature = { battements: sig.battements, unite: sig.unite };
+            signaturePrecedente = sig;
+        }
+        mesures.push(mesure);
+        debutMesure += noiresParMesure(sig);
+    }
+
+    /** Les évènements d'UNE voix, mesure par mesure. */
+    function ecrireVoix(notesEcrites) {
+    const lignes = [];
     // --- Regroupement en « colonnes » (accords) : même départ quantifié = une seule attaque --------
     const parDebut = new Map();
     for (const n of notesEcrites) {
@@ -612,12 +640,9 @@ export function construirePartitionDepuisMidi(analyse, instrumentId = 'guitare',
     // ici : mieux qu'une incohérence de curseur qui déciderait ensuite n'importe quoi.
     for (let k = 0; k < groupes.length - 1; k++) groupes[k].fin = Math.min(groupes[k].fin, groupes[k + 1].debut);
 
-    const mesures = [];
     let positionMesure = 0;
     let groupeIdx = 0;
     let continuation = null;   // { pitches, reste } : une attaque déjà commencée qui déborde encore
-    let signaturePrecedente = null;
-    let abandonnees = 0;
 
     // Tant qu'il reste un groupe à placer OU une continuation à écouler, une mesure de plus.
     while (groupeIdx < groupes.length || continuation) {
@@ -660,6 +685,10 @@ export function construirePartitionDepuisMidi(analyse, instrumentId = 'guitare',
             const cordesUtilisees = new Set();
             const notesAssignees = [];
             for (const pitch of g.pitches) {
+                if (auPiano) {      // la « case » est la hauteur même, voir instruments.js#hauteurDeCase
+                    if (!notesAssignees.some(n => n.frette === pitch - capo)) notesAssignees.push({ corde: 0, frette: pitch - capo });
+                    continue;
+                }
                 const pos = meilleurePositionPour(pitch, accord, capo, casesMax, cordesUtilisees, zone);
                 if (!pos) { abandonnees++; continue; }
                 cordesUtilisees.add(pos.corde);
@@ -678,13 +707,10 @@ export function construirePartitionDepuisMidi(analyse, instrumentId = 'guitare',
 
         if (curseur < finMesure - EPS) poserSilence(curseur, finMesure);
 
-        const mesure = creerMesure({ voix: [{ evenements }] });
-        if (!signaturePrecedente || sig.battements !== signaturePrecedente.battements || sig.unite !== signaturePrecedente.unite) {
-            mesure.signature = { battements: sig.battements, unite: sig.unite };
-            signaturePrecedente = sig;
-        }
-        mesures.push(mesure);
+        lignes.push(evenements);
         positionMesure = finMesure;
+    }
+    return lignes;
     }
 
     const partition = creerPartition(fiche);

@@ -18,8 +18,8 @@
 // corruption silencieuse du document, découverte trois annulations plus tard.
 
 import {
-    creerPartition, creerMesure, creerEvenement, creerNote, creerVoix, cloner, normaliser,
-    signatureEffective, armureEffective, nbCordes, dureeEcrite, capaciteMesure, REPERES,
+    creerPartition, creerMesure, renouvelerIds, creerEvenement, creerNote, creerVoix, cloner, normaliser,
+    signatureEffective, armureEffective, modeEffectif, nbCordes, dureeEcrite, capaciteMesure, REPERES,
     decouperEnEvenements, figuresSilencePour, MAX_VOIX, aplatir, LIENS,
 } from '../model/score.js';
 import { dureeEnNoires, noiresParMesure, uniteDeGroupement, VALEURS_FIGURES } from '../model/duration.js';
@@ -1041,7 +1041,11 @@ export class Editeur {
     _silences(voix, debut, duree, iMesure = this.curseur.mesure) {
         if (!(duree > 1e-9)) return [];
         const sig = signatureEffective(this.partition, iMesure);
-        return silencesAlignes(sig, voix?.evenements || [], debut, duree) || decouperEnEvenements(duree);
+        const alignes = silencesAlignes(sig, voix?.evenements || [], debut, duree);
+        if (alignes) return alignes;
+        const figures = figuresSilencePour(duree, debut);
+        const juste = Math.abs(figures.reduce((t, f) => t + dureeEnNoires(f), 0) - duree) < 1e-6;
+        return juste ? figures.map(f => creerEvenement(f, [], { silence: true })) : decouperEnEvenements(duree);
     }
 
     /**
@@ -1264,6 +1268,17 @@ export class Editeur {
         const delta = nouvelle - ancienne;
         const estSilence = (e) => e.silence || !e.notes.length;
 
+        // UN RESTE QU'AUCUN SILENCE NE SAIT ÉCRIRE (un soixante-quatrième, sous la triple-croche pointée) SE REFUSE. Il était
+        // arrondi sans rien dire : la mesure débordait de presque un temps, ou restait creuse, et rien ne la réparait.
+        const avant = { duree: evenement.duree, evenements: voix.evenements.slice(), total: dureeEcrite({ voix: [voix] }) };
+        const refuserSiFaux = (total) => {
+            if (Math.abs(dureeEcrite({ voix: [voix] }) - total) < 1e-6) return false;
+            evenement.duree = avant.duree;
+            voix.evenements = avant.evenements;
+            if (!dejaMemorise) this.passe.pop();
+            this.derniereErreur = 'Il resterait un silence plus court qu\'une triple-croche, que TabHub ne sait pas écrire.';
+            return true;
+        };
         if (!dejaMemorise) this.memoriser();
         evenement.duree = nouvelleDuree;
 
@@ -1289,10 +1304,19 @@ export class Editeur {
                 const d = dureeEnNoires(evts[i].duree);
                 if (d <= besoin + 1e-9) { evts.splice(i, 1); besoin -= d; continue; }
                 // Silence entamé à moitié : le reliquat garde sa place et se réécrit sur la grille.
+                // S'il ne s'écrit pas seul (un soixante-quatrième, après une triple-croche pointée), il se réécrit AVEC les
+                // silences qui le suivent : la place existe, elle est seulement découpée autrement.
                 const pos = positionDe(voix, i);
-                evts.splice(i, 1, ...this._silences(voix, pos, d - besoin));
+                let reste = d - besoin, k = i + 1, silences = this._silences(voix, pos, reste);
+                const sommeDe = (l) => l.reduce((t, e) => t + dureeEnNoires(e.duree), 0);
+                while (Math.abs(sommeDe(silences) - reste) > 1e-6 && k < evts.length && estSilence(evts[k])) {
+                    reste += dureeEnNoires(evts[k++].duree);
+                    silences = this._silences(voix, pos, reste);
+                }
+                evts.splice(i, k - i, ...silences);
                 besoin = 0;
             }
+            if (refuserSiFaux(avant.total + Math.max(0, besoin))) return false;
             // Ce qui n'a pas pu être payé en silence est la DETTE : la mesure est plus longue que sa
             // capacité, elle le dit (voir engine/layout.js), et deux gestes la règlent.
             const dette = this.ecartMesure(this.curseur.mesure, this.curseur.voix);
@@ -1307,6 +1331,7 @@ export class Editeur {
             }
             voix.evenements.splice(iEvt + 1, k - (iEvt + 1),
                 ...this._silences(voix, positionDe(voix, iEvt + 1), libere));
+            if (refuserSiFaux(avant.total)) return false;
         }
         // PAS DE FUSION DES SILENCES ICI, et c'est un choix que j'ai dû corriger.
         //
@@ -2227,7 +2252,9 @@ export class Editeur {
     collerMesures(at = this.curseur.mesure, { inserer = false } = {}) {
         if (!this.peutCollerMesures()) { this.derniereErreur = 'Aucune mesure copiée.'; return null; }
         const cordesCibles = nbCordes(this.partition);
-        const bloc = this.presseMesures.mesures.map(cloner);
+        // DES IDENTIFIANTS NEUFS : la boucle de lecture s'accroche à celui de sa mesure, et une copie qui portait le même la
+        // faisait sauter sur elle.
+        const bloc = this.presseMesures.mesures.map(m => renouvelerIds(cloner(m)));
         // LA LEVÉE NE VOYAGE PAS AVEC LES NOTES. Elle dit « ici commence le morceau, et cette mesure
         // est volontairement courte » — c'est une propriété de la PLACE, comme la signature qu'on
         // rend plus bas à ce qui suit, pas du contenu qu'on transporte. La laisser voyager planterait
@@ -2240,7 +2267,10 @@ export class Editeur {
             for (const voix of copie.voix) {
                 for (const e of voix.evenements) {
                     const avant = e.notes.length;
-                    e.notes = e.notes.filter(n => n.corde < cordesCibles);
+                    // LE PIANO N'A PAS DE CORDES (`cordesCibles` vaut 0) : filtrer par corde y effaçait TOUTES les notes collées.
+                    // D'un instrument à l'autre, « case » et « hauteur » ne se traduisent pas : là, on le dit (abandonnées).
+                    e.notes = (cordesCibles === 0) !== (this.presseMesures.cordes === 0) ? []
+                        : cordesCibles === 0 ? e.notes : e.notes.filter(n => n.corde < cordesCibles);
                     abandonnees += avant - e.notes.length;
                     if (!e.notes.length) e.silence = true;
                 }
@@ -2309,13 +2339,18 @@ export class Editeur {
     supprimerMesure() {
         if (this.partition.mesures.length <= 1) return false;
         this.memoriser();
-        this.partition.mesures.splice(this.curseur.mesure, 1);
-        // La toute première mesure porte signature et armure de départ : si on l'efface, la suivante
-        // en hérite explicitement, sans quoi la partition perdrait son 3/8 et repartirait en 4/4.
-        if (this.curseur.mesure === 0) {
-            const nouvelle = this.partition.mesures[0];
-            if (!nouvelle.signature) nouvelle.signature = { battements: 4, unite: 4 };
-            if (nouvelle.armure === null || nouvelle.armure === undefined) nouvelle.armure = 0;
+        const i = this.curseur.mesure;
+        // CE QUE LA MESURE DÉCLARAIT REVIENT À CELLE QUI PREND SA PLACE : une signature ou une tonalité vaut pour tout ce qui
+        // suit, pas pour sa seule mesure. Effacer la première faisait repartir le morceau en 4/4 et en do ; effacer celle où
+        // un changement commence l'annulait pour toute la suite. Lu AVANT le splice : après, il n'y a plus rien à lire.
+        const signature = { ...signatureEffective(this.partition, i) };
+        const armure = armureEffective(this.partition, i), mode = modeEffectif(this.partition, i);
+        const [partie] = this.partition.mesures.splice(i, 1);
+        const suivante = this.partition.mesures[i];
+        if (suivante) {
+            if (!suivante.signature && (partie.signature || i === 0)) suivante.signature = signature;
+            const sansArmure = suivante.armure === null || suivante.armure === undefined;
+            if (sansArmure && (i === 0 || (partie.armure !== null && partie.armure !== undefined))) Object.assign(suivante, { armure, mode });
         }
         this.corrigerCurseur();
         this.prevenir('edition');

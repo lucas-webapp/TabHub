@@ -19,6 +19,7 @@
 //     dépendre de la longueur du morceau. Une partition de 150 mesures se redessine alors aussi vite
 //     qu'une de dix, et c'est la seule des trois approches qui tienne quand le morceau s'allonge.
 
+import { stockageInterdit } from './io/stockage.js';      // EN PREMIER : voir l'en-tête de ce module
 import { Editeur } from './edit/commands.js';
 import { brancherClavier } from './edit/keyboard.js';
 import { ACTIONS, toucheDe } from './edit/raccourcis.js';
@@ -131,6 +132,8 @@ const PRISE_POIGNEE_BOUCLE_TACTILE = 2.4;   // × S — au doigt
 function prisePoigneeBoucle() { return (appareilTactile() ? PRISE_POIGNEE_BOUCLE_TACTILE : PRISE_POIGNEE_BOUCLE); }
 
 const CLE_BROUILLON = 'tabhub.brouillon';
+/** Le dernier brouillon qu'on n'a pas su lire, mis de côté tel quel (voir _mettreBrouillonDeCote). */
+const CLE_BROUILLON_ABIME = 'tabhub.brouillon.illisible';
 
 /**
  * L'IDENTITÉ D'UN MORCEAU DANS LE NUAGE : sa date de création, exactement comme pour le brouillon
@@ -471,7 +474,15 @@ class TabHubApp {
                 this.dessiner();
                 return true;
             },
-            aide: () => this.ouvrirFenetre('fenetre-aide'),
+            // `remplirAide` d'abord, comme le bouton : ouverte par « ? » avant tout clic, l'aide était vide.
+            aide: () => { this.remplirAide(); this.ouvrirFenetre('fenetre-aide'); },
+            fenetreOuverte: () => this.fenetreOuverte(),
+            // PAR LE MÊME CHEMIN QUE LE CLIC À CÔTÉ, qui marche pour toutes les fenêtres, y compris celles qui attendent une
+            // réponse (voir choisirDans) : une fenêtre qu'on cacherait sans répondre laisserait l'export suspendu.
+            fermerFenetre: () => {
+                document.activeElement?.blur?.();       // un champ en cours de saisie valide d'abord ce qu'il contient
+                this.fenetreOuverte()?.dispatchEvent(new PointerEvent('pointerdown'));
+            },
             // ONGLETS AU CLAVIER (voir edit/keyboard.js). `allerOnglet` ignore un numéro qui ne
             // correspond à rien : Alt+7 sur trois onglets ne doit RIEN faire, pas sauter au dernier —
             // une touche qui agit « au plus proche » se trompe en silence.
@@ -1885,7 +1896,7 @@ class TabHubApp {
      * confirme par un message : le geste de HarmoHub, transposé à une appli sans serveur.
      */
     async enregistrer() {
-        clearTimeout(this._minuterieBrouillon);
+        this._oublierMinuterie();
         const err = this._ecrireBrouillon();
         // AVANT le message, et seulement si le brouillon a réussi : annoncer « Enregistré » alors que
         // rien n'a pu s'écrire serait le pire des deux mondes. Une version qui échoue, elle, reste
@@ -2893,6 +2904,8 @@ class TabHubApp {
 
     _ecrireBrouillon() {
         try {
+            // Le stockage de secours accepte tout et ne garde rien : annoncer « Enregistré » serait faux.
+            if (stockageInterdit) throw new Error('ce navigateur interdit l\'enregistrement');
             // TOUS LES ONGLETS DANS LE BROUILLON, pas seulement celui qu'on regarde : rouvrir
             // l'application avec un seul des trois morceaux sur lesquels on travaillait serait une
             // perte silencieuse, et c'est exactement ce que le brouillon existe pour éviter.
@@ -2914,6 +2927,7 @@ class TabHubApp {
             }));
             this._vusAuBrouillon.clear();
             for (const p of miens) this._noterVu(p);
+            this._brouillonEnEchec = false;
             this._brouillonEcritLe = new Date();
             this.rafraichirEtatBrouillon();
             return null;
@@ -2939,7 +2953,7 @@ class TabHubApp {
     rafraichirEtatBrouillon() {
         const el = document.getElementById('etat-brouillon');
         if (!el) return;
-        if (this._brouillonEnEchec) { el.textContent = 'indisponible'; el.classList.add('valeur-etat-alerte'); return; }
+        if (this._brouillonEnEchec || stockageInterdit) { el.textContent = 'indisponible'; el.classList.add('valeur-etat-alerte'); return; }
         el.classList.remove('valeur-etat-alerte');
         if (!this._brouillonEcritLe) { el.textContent = 'activé'; return; }
         // L'heure, pas un « il y a 3 minutes » : un compte relatif se périme dès qu'on le lit, et il
@@ -3176,12 +3190,14 @@ class TabHubApp {
     choisirDans(idFenetre) {
         const fenetre = document.getElementById(idFenetre);
         fenetre.hidden = false;
+        this._focusDansLaFenetre(fenetre);
         return new Promise((resolve) => {
             let repondu = false;
             const finir = (valeur) => {
                 if (repondu) return;
                 repondu = true;
                 fenetre.hidden = true;
+                this.el.zone.focus();
                 resolve(valeur);
             };
             for (const b of fenetre.querySelectorAll('[data-choix]')) b.onclick = () => finir(b.dataset.choix);
@@ -3520,7 +3536,49 @@ class TabHubApp {
      */
     planifierBrouillon() {
         clearTimeout(this._minuterieBrouillon);
-        this._minuterieBrouillon = setTimeout(() => this._ecrireBrouillon(), 700);
+        this._minuterieBrouillon = setTimeout(() => {
+            this._minuterieBrouillon = null;
+            const enEchecAvant = this._brouillonEnEchec;
+            // UNE SEULE FOIS par panne : l'échec se répète à chaque frappe, et un message à chaque frappe empêcherait d'écrire.
+            // Mais se taire laissait travailler une heure sur un morceau que plus rien n'enregistrait.
+            if (this._ecrireBrouillon() && !enEchecAvant) this.message(stockageInterdit
+                ? 'Ce navigateur interdit l\'enregistrement : rien ne sera gardé à la fermeture. Fichiers > Exporter pour garder ton travail.'
+                : 'Le navigateur n\'a plus de place : ton travail n\'est PLUS enregistré tout seul. Fichiers > Exporter pour le garder.', 12000);
+        }, 700);
+    }
+
+    _oublierMinuterie() { clearTimeout(this._minuterieBrouillon); this._minuterieBrouillon = null; }
+
+    /**
+     * ON S'EN VA : écrire maintenant ce qui attendait la minuterie, sinon la dernière frappe est perdue. SEULEMENT si elle
+     * attendait — sans changement en attente, la page qui part ne doit rien écrire (voir la note en bas de ce fichier).
+     */
+    ecrireAvantDePartir() {
+        if (this._minuterieBrouillon == null || !this._brouillonLu) return;
+        this._oublierMinuterie();
+        this._ecrireBrouillon();
+    }
+
+    /** Un brouillon illisible est DÉPLACÉ, pas recopié : deux exemplaires ne tiendraient pas toujours dans le stockage. */
+    _mettreBrouillonDeCote() {
+        let brut = null;
+        try {
+            brut = localStorage.getItem(CLE_BROUILLON);
+            if (!brut) return;
+            localStorage.removeItem(CLE_BROUILLON);
+            localStorage.setItem(CLE_BROUILLON_ABIME, brut);
+        } catch (e) {
+            try { if (brut) localStorage.setItem(CLE_BROUILLON, brut); } catch (e2) { /* plus rien à tenter */ }
+            return;
+        }
+        this._messageDepart = 'Ton dernier travail n\'a pas pu être relu. Il est mis de côté : Réglages > Fichiers pour le télécharger.';
+    }
+
+    /** La ligne « Travail illisible mis de côté » n'existe que s'il y en a un. */
+    rafraichirBrouillonAbime() {
+        let present = false;
+        try { present = !!localStorage.getItem(CLE_BROUILLON_ABIME); } catch (e) { /* stockage refusé */ }
+        document.getElementById('ligne-brouillon-abime').hidden = !present;
     }
 
     restaurerBrouillon() {
@@ -3570,6 +3628,8 @@ class TabHubApp {
             // portent rien.
             this.onglets = [{ etat: null }];
             this.ongletActif = 0;
+            // …et le texte illisible est GARDÉ : la première frappe écrivait par-dessus, sans aucune chance de le récupérer.
+            this._mettreBrouillonDeCote();
         }
     }
 
@@ -4199,6 +4259,10 @@ class TabHubApp {
                 document.getElementById('grille-rythme'), this._rythme.etat,
                 { surChangement: () => this.rafraichirApercuRythme() });
             this.rafraichirApercuRythme();
+        });
+        surClic('btn-brouillon-abime', () => {
+            const brut = localStorage.getItem(CLE_BROUILLON_ABIME);
+            if (brut) telecharger(brut, `tabhub-travail-illisible-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
         });
         surClic('btn-reglages', () => { this.remplirReglages(); this.ouvrirFenetre('fenetre-reglages'); });
         surClic('btn-aide', () => { this.remplirAide(); this.ouvrirFenetre('fenetre-aide'); });
@@ -6163,7 +6227,17 @@ class TabHubApp {
         this.editeur.effacerNotes(refs);
     }
 
-    ouvrirFenetre(id) { document.getElementById(id).hidden = false; }
+    ouvrirFenetre(id) { const voile = document.getElementById(id); voile.hidden = false; this._focusDansLaFenetre(voile); }
+
+    /** Le voile de la fenêtre ouverte (la dernière, s'il y en a deux), ou `null`. */
+    fenetreOuverte() { return [...document.querySelectorAll('.voile:not([hidden])')].pop() || null; }
+
+    /** Le clavier entre dans la fenêtre : resté sur la partition, Tab parcourrait la barre d'outils, dessous. */
+    _focusDansLaFenetre(voile) {
+        const fenetre = voile.querySelector('.fenetre');
+        if (fenetre) { fenetre.tabIndex = -1; fenetre.focus({ preventScroll: true }); }
+    }
+
     fermerFenetres() {
         // LA BOUCLE DU SÉQUENCEUR S'ARRÊTE AVEC SA FENÊTRE. Sans ça, fermer l'aide rythmique laissait
         // tourner un rythme jetable en boucle, avec sa tête de lecture abonnée au transport pour
@@ -6387,6 +6461,7 @@ class TabHubApp {
         // laissait sans réponse « mon travail est-il gardé quelque part ? », et un panneau de réglages
         // est l'endroit où l'on va la poser. Repartir de zéro reste à un clic : Fichiers → Nouveau.
         this.rafraichirEtatBrouillon();
+        this.rafraichirBrouillonAbime();
     }
 
     /** L'aide-mémoire se GÉNÈRE depuis la table des actions : elle ne peut pas mentir sur les touches. */
@@ -6395,7 +6470,7 @@ class TabHubApp {
         const lignes = [
             ['<kbd>0</kbd> … <kbd>9</kbd>', 'Poser une case (deux chiffres rapides = case 10 à 24)'],
             ['<kbd>Espace</kbd>', 'Lecture / pause, depuis le curseur'],
-            ['<kbd>Échap</kbd>', 'Arrêter la lecture'],
+            ['<kbd>Échap</kbd>', 'Arrêter la lecture, ou fermer la fenêtre ouverte'],
             ['<kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>', 'Annuler / rétablir'],
             ['<kbd>Ctrl</kbd>+<kbd>S</kbd>', 'Enregistrer en .json'],
             ['<kbd>Ctrl</kbd>+<kbd>O</kbd>', 'Ouvrir un .json'],
@@ -6403,6 +6478,7 @@ class TabHubApp {
             // ONGLETS — listés ici et non dans la table des actions : celle-ci ne connaît que
             // l'ÉDITION (voir edit/raccourcis.js), et changer de morceau n'en est pas.
             ['<kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>9</kbd>', 'Aller au Nième onglet (ordinateur)'],
+            ['<kbd>Alt</kbd>+<kbd>Maj</kbd>+<kbd>3</kbd>', 'Aller au 3e onglet (Alt+3 fait un triolet)'],
             ['<kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd>', 'Onglet précédent / suivant'],
             ...ACTIONS.filter(a => a.touches?.length).map(a => [
                 a.touches.map(t => `<kbd>${escapeHtml(toucheDeSig(t))}</kbd>`).join(' ou '),
@@ -6579,16 +6655,17 @@ setTimeout(() => window.app.verifierFraicheur(), 1200);
 // iOS, où l'on ne ferme pas un onglet mais où l'on passe à autre chose. Un repère qui ne serait posé
 // qu'à la fermeture ne le serait jamais là où il compte le plus.
 document.addEventListener('visibilitychange', () => {
-    // LE BROUILLON EST ÉCRIT AVANT DE PARTIR, sans attendre la minuterie de 700 ms : sur iOS, passer
-    // à une autre application peut geler celle-ci, et les 700 ms n'arriveraient jamais.
-    // ON POSE UN REPÈRE, ON N'ÉCRIT PAS LE BROUILLON. La distinction n'est pas un détail : j'avais
-    // d'abord écrit le brouillon ici, et le banc des onglets l'a fait tomber. Un rechargement fait
-    // passer la page par `hidden`, donc l'ancienne page écrivait son état PAR-DESSUS le brouillon que
-    // la nouvelle s'apprêtait à relire — un brouillon d'avant les onglets était détruit au premier
-    // rechargement, en silence, et c'est précisément le travail que ce mécanisme existe pour sauver.
-    // Le repère, lui, ne peut rien écraser : c'est une date, lue au démarrage suivant. Le brouillon
-    // garde sa minuterie de 700 ms (voir planifierBrouillon), qui suffit à tout ce qu'on écrit.
+    // LE BROUILLON N'EST ÉCRIT ICI QUE SI UN CHANGEMENT ATTENDAIT ENCORE sa minuterie de 700 ms (voir ecrireAvantDePartir) :
+    // sans lui, la dernière frappe avant de recharger, de fermer ou de changer d'application (iOS gèle la page) était perdue.
+    // SANS CHANGEMENT EN ATTENTE, ON N'ÉCRIT RIEN, et la nuance n'est pas un détail : écrire à tous les coups avait fait tomber
+    // le banc des onglets. Un rechargement fait passer la page par `hidden`, et l'ancienne page écrivait son état PAR-DESSUS
+    // le brouillon que la nouvelle s'apprêtait à relire. Le repère de séance, lui, ne peut rien écraser : c'est une date.
     if (document.visibilityState === 'hidden') {
+        window.app.ecrireAvantDePartir();
         try { localStorage.setItem(CLE_DERNIERE_SEANCE, String(Date.now())); } catch (e) {}
     }
 });
+// `pagehide` EN PLUS : à la fermeture d'une fenêtre, certains navigateurs n'envoient que lui.
+window.addEventListener('pagehide', () => window.app.ecrireAvantDePartir());
+if (stockageInterdit) window.app.message('Ce navigateur interdit l\'enregistrement : rien ne sera gardé à la fermeture. Fichiers > Exporter pour garder ton travail.', 12000);
+else if (window.app._messageDepart) window.app.message(window.app._messageDepart, 12000);
