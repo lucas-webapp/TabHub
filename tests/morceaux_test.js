@@ -16,7 +16,7 @@ const saisie = async (page, texte) => { await page.fill('#fenetre-dialogue input
 const onglets = (page) => page.evaluate(() => window.app.titresOnglets());
 
 (async () => {
-    plan(51);
+    plan(52);
     // ===== 1. LE RANGEMENT PAR DOSSIERS ET LA LISTE (pur) =====================================================================
     globalThis.localStorage = { m: {}, getItem(k) { return this.m[k] ?? null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
     const B = await import('../src/io/bibliotheque.js');
@@ -37,6 +37,8 @@ const onglets = (page) => page.evaluate(() => window.app.titresOnglets());
         const r1 = { dossiers: [], ou: { i: { d: 'A', t: 5 } } }, r2 = { dossiers: [], ou: { i: { d: 'B', t: 5 } } };
         check(JSON.stringify(B.fusionnerRangements(r1, r2)) === JSON.stringify(B.fusionnerRangements(r2, r1)), 'même à date égale (sinon ils se corrigeraient sans fin)');
         check(B.fusionnerRangements({ dossiers: 3, ou: [null] }, 'x').dossiers.length === 0, 'un rangement illisible ne casse rien');
+        const s = neuf(); s.creer('Vu'); s.deplacer(['z'], 'Vu'); s.recevoir({ rangement: { dossiers: [{ n: 'Vu', t: Date.now() + 9999, x: true }], ou: {} } });
+        check(s.dossierDe('z') === '' && !s.dossiers().length, 'un dossier retiré sur un autre appareil : ses morceaux d\'ici reviennent « Sans dossier », ils ne disparaissent pas');
         check(neuf().exporter() === null, 'rien n\'est envoyé au nuage tant qu\'on n\'a rien rangé');
         const l = [{ id: '1', titre: 'Été 10', maj: 1 }, { id: '2', titre: 'été 2', maj: 3 }, { id: '3', titre: 'Zoo', artiste: 'Éric', maj: 2 }];
         check(B.trier(l, { critere: 'nom', sens: 'asc' }).map((e) => e.id).join('') === '213' && B.trier(l, { critere: 'date', sens: 'desc' }).map((e) => e.id).join('') === '231', 'le tri par nom suit les nombres (2 avant 10), celui par date met les récents d\'abord');
@@ -106,6 +108,7 @@ const onglets = (page) => page.evaluate(() => window.app.titresOnglets());
         // --- un vieux fichier du même morceau
         const vieux = await page.evaluate(async () => {
             const a = window.app, p = JSON.parse(JSON.stringify(a.editeur.partition)); await a.rangerOuverts(); a.activerOnglet(0); const k = a.titresOnglets().indexOf('Alpha'); if (k > 0) await a.fermerOnglet(k);
+            (await import('/src/io/versions.js')).viderVersions();      // fermer l'onglet l'a peut-être déjà archivé : ce n'est pas ce qu'on éprouve
             p.mesures[0].voix[0].evenements[1].notes = []; a._rangesIci.clear(); a.ouvrirDansNouvelOnglet(p); await a.rangerOuverts();
             const V = await import('/src/io/versions.js'); return V.lireVersions().some((v) => v.titre === 'Alpha' && v.partition.mesures[0].voix[0].evenements[1].notes[0]?.frette === 7);
         });
