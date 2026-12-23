@@ -674,6 +674,7 @@ l'app. S'il y a une application web par site, c'est une ligne à changer dans ch
   `main.js` : tous attrapés après avoir comblé six trous (réouverture de la fenêtre, page blanche déjà connue du nuage,
   titre seul, effacement d'un morceau connu, fermeture après restauration, bouton qui reste grisé).
 - `css_equilibre_test.js` — les feuilles de style, sans navigateur : aucune accolade en trop.
+- `message_test.js` — le message éphémère du bas tient dans son cadre, et le cadre dans l'écran, du téléphone à l'ordinateur.
 
 **Aucun de ces bancs ne parle au vrai Firebase** : il faudrait un compte Google. Ils éprouvent la logique
 de synchro et l'interface, pas la configuration du projet — d'où la liste ci-dessus.

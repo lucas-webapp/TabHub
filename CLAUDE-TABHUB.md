@@ -8,12 +8,10 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 ## Suite à faire (lue par `/reprise` — à réécrire à la fin de CHAQUE demande)
 
-- **ATTEND UNE RÉPONSE DE L'UTILISATEUR — message éphémère `.message` (`style.css`)** : corrigé et testé en novembre, mais le commit n'avait pas été poussé et a disparu avec
-  le conteneur (constat du 23/12). Il avait donné son accord pour pousser sur la branche de travail **et** sur `main` ; lui demander seulement s'il veut qu'on le refasse. Défaut
-  (mesuré) : boîte en `left: 50%` sans largeur, donc plafonnée à la moitié de la fenêtre (195 px sur un téléphone de 390) ; un nom de fichier sans espace sort de l'écran. Ce n'est
-  PAS un rayon de pilule (10 px ici). Recette : `width: max-content; max-width: min(92vw, 480px); text-align: center; line-height: 1.35; overflow-wrap: break-word; overflow-wrap: anywhere;`
-  dans `.message` (bloc identique sur les deux branches), plus un banc `message_test` à 1320, 1024 et 390 px et ses sabotages. TrainHub est déjà corrigé (v283).
-- **Rien d'autre de prévu** : demander à l'utilisateur ce qui vient ensuite.
+- **Rien de prévu : demander à l'utilisateur ce qui vient ensuite.**
+- **FAIT LE 23/12 — message éphémère `.message`** (« des fois le texte dépasse de l'encadré »), sur la branche de travail **et** sur `main` (accord de l'utilisateur) : le cadre
+  prend jusqu'à 480 px (92 % de l'écran au téléphone), texte centré, un nom de fichier sans espace est coupé au lieu de sortir de l'écran. Banc `message` (34), 8 sabotages attrapés.
+  **À lui faire valider** sur Safari et iPhone (vérifié sur Chromium seulement). TrainHub et HarmoHub étaient déjà corrigés.
 - **Idées et décisions en attente, à ne proposer que si la conversation s'y prête** :
   - tests de bout en bout `@playwright/test` (7 navigateurs, émulateurs Firebase, CI), comme HarmoHub et TrainHub : TabHub n'a que ses bancs. Gros chantier, non demandé ;
     leçons de méthode déjà écrites dans `CLAUDE-TRAINHUB.md` (« Leçons de méthode des tests e2e ») ;
@@ -56,8 +54,9 @@ Dépôts dans le conteneur (éphémère, à recloner au besoin) : `/home/user/ta
 - **Sur `main`, poussé à la demande de l'utilisateur (`106e495`)** : garde-fou qui empêche le brouillon de `main` d'écraser un document qui porte `docs`
   (`estIndexDeMorceaux` dans `src/io/synchro.js`). Banc `synchro_cloud_test` : 109 vérifications, 6 sabotages tous détectés.
 - **`main` a avancé depuis (`0c65b62`, 25/11, depuis la session HarmoHub)** : `compte-cloud.js` v2 et `synchro-cloud.js` v3. La branche de travail n'est pas concernée.
-- **Ligne de base du balayage : AUCUN rouge** (23/12, 87 bancs, branche de travail à `c3b2113`). `disque`, `garde_fous_fichiers` et `rangement_fichiers`, longtemps notés
+- **Ligne de base du balayage : AUCUN rouge** (23/12, 88 bancs, branche de travail, message éphémère compris). `disque`, `garde_fous_fichiers` et `rangement_fichiers`, longtemps notés
   « rouges d'avant », sont verts dans le conteneur actuel : leur échec venait de l'environnement. S'ils rougissent de nouveau, les rejouer sur le commit d'avant avant de conclure.
+  **Sur `main`** (39 bancs, 23/12) : un rouge, `barre_outils` (« à la largeur d'essai, la barre déborde bien »), identique sur `0c65b62` sans le correctif du message. Non traité.
 
 ## Git
 
@@ -97,7 +96,7 @@ ne rien réinstaller. Sans accès à un vrai Firebase : les bancs utilisent des 
   Moteur sans navigateur : `creerBackend` / `creerFirebase` (`tests/_firebase_factice.js` : `retardInstantane`, `sansEcho`, `listages`, `echec`, `horsLigne`).
 - De vrais gestes pour ce que fait l'utilisateur ; `window.app` sert à relire l'état. Un banc qui cliquait sur un élément disparu est **réécrit**, jamais supprimé.
 - Ne pas écrire de vérification conditionnelle (`if (x) { check(...) }` sans `else`) : une vérification qui disparaît en silence compte comme une couverture qu'on n'a pas.
-- Un banc sensible au temps dérive quand plusieurs navigateurs tournent en parallèle : les sabotages et la mesure d'un banc douteux se jouent **un par un** (`LOTS=1`). En trois lots, les 87 sont passés sans dérive (4 cœurs).
+- Un banc sensible au temps dérive quand plusieurs navigateurs tournent en parallèle : les sabotages et la mesure d'un banc douteux se jouent **un par un** (`LOTS=1`). En trois lots, tous sont passés sans dérive (4 cœurs).
 
 ## Le nuage de la branche de travail (`src/io/nuage.js`)
 
