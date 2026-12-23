@@ -1886,6 +1886,20 @@ Trente-cinq défauts trouvés en déroulant `tests/PLAN.md`, tous corrigés ; é
 - **Au doigt** : « 1 » puis « 0 » en moins d'une demi-seconde écrivent la case 10 (le clavier, lui, ne change pas) ; toucher deux fois
   une note de l'autre voix y passe ; téléphone couché, le pavé tient sur une ligne et les outils aussi.
 
+## Mes morceaux : la bibliothèque de l'appareil (23/12)
+
+**Fichiers > Mes morceaux** (ou l'icône dossier de la barre du haut) réunit tout ce qu'on a écrit : ce que l'appareil a gardé et ce que le
+nuage contient. Dossiers et sous-dossiers, recherche, tri par date ou par nom, renommer, dupliquer, sélection multiple, corbeille.
+
+- **Tout morceau ouvert se range tout seul** dans IndexedDB (`src/io/bibliotheque.js`). Fermer un onglet ou créer une nouvelle tablature ne
+  pose donc plus de question : rien n'est perdu. La question ne revient que si le navigateur refuse ce rangement.
+- **Une seule identité**, `meta.creeLe`, et **une seule empreinte**, celle du nuage : c'est ce qui permet de savoir, morceau fermé compris, s'il
+  reste une version à envoyer (`_preparerAttente` dans `main.js`). Ce qui est écrit hors ligne puis fermé part à la connexion suivante.
+- **Ranger n'est pas modifier.** Les dossiers vivent à part (`creerRangement`), chaque geste est daté, et deux appareils se réunissent en gardant
+  pour chaque morceau le plus récent. Ils passent par le champ `meta` de l'index du nuage.
+- **Rouvrir une vieille copie** d'un morceau rangé n'écrase pas la récente en silence : celle-ci passe d'abord dans les versions précédentes.
+- **Supprimer** met dans « Supprimés », en bas de la fenêtre. Rien n'y est effacé.
+
 ## Mesurer la précision de la lecture
 
 Si le son paraît décalé par rapport à ce qui est écrit, **Réglages > Précision de la lecture > Lancer le test** joue le morceau

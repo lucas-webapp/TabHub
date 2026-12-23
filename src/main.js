@@ -27,6 +27,8 @@ import { construireBarreOutils, flecheOutilsSvg, ajusterFleches } from './ui/too
 import { rendreOnglets, titreOnglet } from './ui/onglets.js';
 import { construirePave, construireDpadFlottant } from './ui/pave.js';
 import { demander, saisir, fermerDialogue } from './ui/dialogue.js';
+import { creerBibliotheque, creerRangement } from './io/bibliotheque.js';
+import { creerFenetreMorceaux } from './ui/morceaux.js';
 import * as Rythme from './ui/rythme.js';
 // La grille d'une mesure, déduite de ce qu'elle porte — la MÊME que celle sur laquelle l'éditeur
 // écrit ses silences (voir model/rythme.js). Un clic se cale donc exactement là où une figure
@@ -417,6 +419,12 @@ class TabHubApp {
 
         this.restaurerBrouillon();
         if (this.versionsActives) reprendreSecours();
+        this.bibliotheque = creerBibliotheque();
+        this.rangement = creerRangement();
+        this._attente = new Map();        // morceaux FERMÉS dont la dernière version n'est pas encore au nuage (voir _preparerAttente)
+        this._rangesIci = new Set();      // morceaux déjà rangés par cette fenêtre (voir _rangerPartition)
+        // Le premier rangement attend la lecture des fiches : sans elles, chaque morceau paraîtrait nouveau et changerait de date.
+        this._bibliothequePrete = this.bibliotheque.charger().then(async (ok) => { if (ok) { await this.rangerOuverts(); this._preparerAttente(); } return ok; });
         this.demarrerNuage();
         this.poserIcones();
         const crochetsUi = {
@@ -3455,11 +3463,13 @@ class TabHubApp {
         // ON ARCHIVE QUAND MÊME au passage : « rien à perdre » veut dire « le fichier existe »,
         // pas « ce morceau n'intéresse plus personne » — et retrouver un état dans la liste des
         // versions coûte moins qu'aller rechercher le .json dans un dossier de téléchargements.
+        // RANGÉ DANS « MES MORCEAUX » : rien n'est perdu, donc rien à demander. La question ci-dessous ne reste que là où ce rangement est
+        // impossible (navigation privée, stockage refusé) — un avertissement qui sort quand tout va bien s'apprend à cliquer sans lire.
         // `etapesDocument()` ET NON `peutAnnuler()` : depuis que la bande de boucle est annulable,
         // l'historique peut contenir des étapes qui n'ont touché à AUCUNE note (voir
         // Editeur.memoriserAnnexe). Poser une barre orange ne doit pas faire réclamer un
         // enregistrement — elle n'est même pas enregistrée dans le fichier.
-        if (this.editeur.etapesDocument() === 0 || this.travailExporte || this.nuageAJour()) {
+        if (this.editeur.etapesDocument() === 0 || this.travailExporte || this.nuageAJour() || await this.rangerOuverts()) {
             return this._archiverAvantRemplacement(demanderVersion);
         }
         const choix = await demander({
@@ -3545,6 +3555,7 @@ class TabHubApp {
             const enEchecAvant = this._brouillonEnEchec;
             // UNE SEULE FOIS par panne : l'échec se répète à chaque frappe, et un message à chaque frappe empêcherait d'écrire.
             // Mais se taire laissait travailler une heure sur un morceau que plus rien n'enregistrait.
+            this.rangerOuverts();
             if (this._ecrireBrouillon() && !enEchecAvant) this.message(stockageInterdit
                 ? 'Ce navigateur interdit l\'enregistrement : rien ne sera gardé à la fermeture. Fichiers > Exporter pour garder ton travail.'
                 : 'Le navigateur n\'a plus de place : ton travail n\'est PLUS enregistré tout seul. Fichiers > Exporter pour le garder.', 12000);
@@ -3561,6 +3572,7 @@ class TabHubApp {
         if (this._minuterieBrouillon == null || !this._brouillonLu) return;
         this._oublierMinuterie();
         this._ecrireBrouillon();
+        this.rangerOuverts();      // peut ne pas aboutir si la page se ferme : le brouillon, lui, est écrit, et le rangement se refait à l'ouverture
     }
 
     /** Un brouillon illisible est DÉPLACÉ, pas recopié : deux exemplaires ne tiendraient pas toujours dans le stockage. */
@@ -3771,6 +3783,207 @@ class TabHubApp {
     }
 
     // ==========================================================================================
+    // Mes morceaux — la bibliothèque (io/bibliotheque.js) et sa fenêtre (ui/morceaux.js)
+    // ==========================================================================================
+
+    _empreinteMorceau(p) { return globalThis.Nuage ? globalThis.Nuage.empreinteTexte(empreintePourNuage(p)) : empreintePourNuage(p); }
+
+    /**
+     * Range UN morceau dans la bibliothèque, s'il a changé. MÊME EMPREINTE QUE LE NUAGE : c'est ce qui dit, morceau fermé compris, si
+     * la dernière version y est déjà (voir _preparerAttente).
+     * @returns {Promise<boolean>} vrai s'il est en sécurité (rangé à l'instant, ou déjà rangé à l'identique).
+     */
+    async _rangerPartition(p) {
+        const id = idNuage(p), avant = this.bibliotheque.fiche(id);
+        if (!this.bibliotheque.disponible() || !id) return false;
+        if (this.partitionVierge(p) && !avant) return true;           // une page blanche n'est pas un morceau : rien à garder, rien à perdre
+        const h = this._empreinteMorceau(p);
+        if (avant && avant.h === h && !avant.supprimeLe) { this._rangesIci.add(id); return true; }
+        // UN AUTRE CONTENU, VENU D'AILLEURS (un vieux .json rouvert, par exemple) : celui de la bibliothèque passe dans les versions précédentes.
+        if (avant && avant.h !== h && !this._rangesIci.has(id) && this.versionsActives) { const vieux = await this.bibliotheque.lire(id); if (vieux) archiver(vieux); }
+        this._rangesIci.add(id);
+        let notes = 0; for (const e of aplatir(p)) notes += e.ref.silence ? 0 : e.ref.notes.length;
+        return this.bibliotheque.ranger({ id, titre: p.meta.titre || 'Sans titre', artiste: p.meta.artiste || '', instrument: p.piste.instrument,
+            mesures: p.mesures.length, notes, maj: avant?.h === h ? avant.maj : Date.now(), h, supprimeLe: null }, p);
+    }
+
+    /** Range tous les morceaux ouverts. Vrai seulement si TOUS sont en sécurité. */
+    async rangerOuverts() {
+        if (!this.bibliotheque?.disponible()) return false;
+        const faits = await Promise.all(this.partitionsOuvertes().map((p) => this._rangerPartition(p)));
+        this.fenetreMorceaux?.rafraichir();
+        return faits.every(Boolean);
+    }
+
+    /** Ce morceau rangé ici a-t-il une version que le nuage n'a pas ? */
+    _pasEncoreAuNuage(fiche) { return this.nuage?.connu(fiche.id)?.h !== fiche.h; }
+
+    /**
+     * LES MORCEAUX FERMÉS AVANT D'AVOIR PU PARTIR (écrits hors ligne, renommés sans être ouverts…). Le moteur du nuage ne regarde que ce
+     * qu'on lui liste, sans attendre : leur contenu est donc lu d'avance, ici, et seulement pour ceux-là.
+     */
+    async _preparerAttente() {
+        if (!this.nuage?.etat().connecte || !this.bibliotheque.disponible()) return;
+        const ouverts = new Set(this.partitionsOuvertes().map(idNuage));
+        for (const f of this.bibliotheque.fiches()) {
+            if (f.supprimeLe || ouverts.has(f.id) || !this._pasEncoreAuNuage(f)) { this._attente.delete(f.id); continue; }
+            const p = await this.bibliotheque.lire(f.id);
+            if (p) this._attente.set(f.id, p);
+        }
+        if (this._attente.size) this.nuage.changement();
+    }
+
+    _fermesEnAttente() {
+        const ouverts = new Set(this.partitionsOuvertes().map(idNuage)), liste = [];
+        for (const [id, p] of this._attente) {
+            const f = this.bibliotheque.fiche(id);
+            if (ouverts.has(id) || !f || f.supprimeLe || !this._pasEncoreAuNuage(f)) { this._attente.delete(id); continue; }
+            liste.push({ id, titre: p.meta.titre || 'Sans titre', donnees: p });
+        }
+        return liste;
+    }
+
+    /** Tout ce que la fenêtre montre : ce que l'appareil a rangé, ce que le nuage contient, ce qui est ouvert. */
+    morceauxConnus() {
+        const parId = new Map();
+        for (const f of this.bibliotheque.fiches()) parId.set(f.id, { ...f, local: true, supprime: !!f.supprimeLe, maj: f.supprimeLe || f.maj });
+        for (const c of (this.nuage?.etat().connecte ? this.nuage.catalogue() : [])) {
+            const ici = parId.get(c.id);
+            if (!ici) { parId.set(c.id, { id: c.id, titre: c.titre || 'Sans titre', maj: c.maj, local: false, supprime: c.supprime }); continue; }
+            if (this._pasEncoreAuNuage(this.bibliotheque.fiche(c.id))) continue;          // la version d'ici est la plus neuve
+            if (c.maj !== this.nuage.connu(c.id).base) { ici.titre = c.titre || ici.titre; ici.maj = c.maj; }
+            ici.supprime = ici.supprime || c.supprime;
+        }
+        for (const p of this.partitionsOuvertes()) {
+            const id = idNuage(p), deja = parId.get(id);
+            if (!deja && this.partitionVierge(p)) continue;
+            parId.set(id, { ...(deja || { id, maj: Date.now() }), titre: p.meta.titre || 'Sans titre', artiste: p.meta.artiste, instrument: p.piste.instrument,
+                mesures: p.mesures.length, local: true, supprime: false, ouvert: true });
+        }
+        return [...parId.values()].map((e) => ({ ...e, dossier: this.rangement.dossierDe(e.id) }));
+    }
+
+    async ouvrirMorceaux() {
+        this.ouvrirFenetre('fenetre-morceaux');
+        this.fenetreMorceaux.ouvrir();
+        await this.bibliotheque.charger();        // une autre fenêtre de l'application a pu y ranger quelque chose
+        await this.rangerOuverts();
+        this.fenetreMorceaux.rafraichir();
+    }
+
+    /** Le contenu d'un morceau, le plus récent des deux : celui du nuage s'il a changé ailleurs, sinon celui de l'appareil. */
+    async _contenuMorceau(id) {
+        const ouvert = this.partitionsOuvertes().find((p) => idNuage(p) === id);
+        if (ouvert) return ouvert;
+        if (this._nuagePlusNeuf(id)) { try { const d = await this.nuage.lireDistant(id); if (d) return normaliser(d); } catch (e) { /* réseau : la copie d'ici fera l'affaire */ } }
+        const ici = await this.bibliotheque.lire(id);
+        return ici ? normaliser(ici) : null;
+    }
+
+    _nuagePlusNeuf(id) {
+        if (!this.nuage?.etat().connecte) return false;
+        const c = this.nuage.catalogue().find((x) => x.id === id), f = this.bibliotheque.fiche(id);
+        if (!c || c.supprime) return false;
+        return !f || (!this._pasEncoreAuNuage(f) && c.maj !== this.nuage.connu(id).base);
+    }
+
+    async ouvrirMorceau(id) {
+        const k = this.partitionsParOnglet().findIndex((p) => idNuage(p) === id);
+        if (k >= 0) { this.fermerFenetres(); this.activerOnglet(k); return; }
+        // Une page blanche n'a pas à rester derrière : le morceau prend sa place.
+        const blanche = this.partitionVierge(this.editeur.partition) && !this.bibliotheque.fiche(idNuage(this.editeur.partition)) ? idNuage(this.editeur.partition) : null;
+        try {
+            let fait = false;
+            if (this._nuagePlusNeuf(id)) {
+                try { this._attente.delete(id); await this.nuage.ouvrirDistant(id); fait = true; } catch (e) { if (!this.bibliotheque.fiche(id)) throw e; }
+            }
+            if (!fait) {
+                const p = await this.bibliotheque.lire(id);
+                if (!p) throw new Error('Ce morceau n\'est pas sur cet appareil : connecte-toi au nuage pour l\'ouvrir.');
+                this._rangesIci.add(id);
+                this.ouvrirDansNouvelOnglet(normaliser(p));
+            }
+        } catch (e) { this.message(e.message || 'Impossible d\'ouvrir ce morceau', 5000); return; }
+        this.fermerFenetres();
+        const b = blanche ? this.partitionsParOnglet().findIndex((p) => idNuage(p) === blanche) : -1;
+        if (b >= 0 && this.onglets.length > 1) this._fermerSansDemander(b);
+        this.planifierBrouillon();
+    }
+
+    async renommerMorceau(id, titre) {
+        titre = titre.slice(0, 200);
+        const k = this.partitionsParOnglet().findIndex((p) => idNuage(p) === id);
+        if (k === this.ongletActif) { this.editeur.definirMeta('titre', titre); await this.rangerOuverts(); return; }
+        if (k >= 0) { this.partitionsParOnglet()[k].meta.titre = titre; this.rafraichirOnglets(); this.planifierBrouillon(); await this.rangerOuverts(); this.nuage?.changement(); return; }
+        const p = await this._contenuMorceau(id);
+        if (!p) { this.message('Ce morceau n\'est pas joignable pour l\'instant'); return; }
+        p.meta.titre = titre;
+        this._rangesIci.add(id);
+        if (!(await this._rangerPartition(p))) this.message('Impossible de renommer : l\'appareil refuse l\'enregistrement', 5000);
+        this._preparerAttente();
+    }
+
+    async dupliquerMorceau(id) {
+        const p = await this._contenuMorceau(id);
+        if (!p) { this.message('Ce morceau n\'est pas joignable pour l\'instant'); return; }
+        const copie = JSON.parse(JSON.stringify(p));
+        copie.meta.creeLe = new Date().toISOString();
+        copie.meta.titre = `${copie.meta.titre || 'Sans titre'} (copie)`.slice(0, 200);
+        if (!(await this._rangerPartition(copie))) { this.message('Impossible de dupliquer : l\'appareil refuse l\'enregistrement', 5000); return; }
+        const d = this.rangement.dossierDe(id);
+        if (d) this.rangement.deplacer([copie.meta.creeLe], d);
+        this._preparerAttente();
+        this.message(`« ${copie.meta.titre} » créé`);
+    }
+
+    async supprimerMorceaux(liste) {
+        this.arreter();
+        await this.rangerOuverts();       // la corbeille garde la toute dernière version, y compris d'un morceau ouvert
+        for (const e of liste) {
+            // L'ONGLET D'ABORD : encore ouvert, l'enregistrement automatique le ressortirait aussitôt de la corbeille.
+            const k = this.partitionsParOnglet().findIndex((p) => idNuage(p) === e.id);
+            if (k >= 0) this._fermerSansDemander(k);
+            this._attente.delete(e.id);
+            await this.bibliotheque.noter(e.id, { supprimeLe: Date.now() });      // sans effet s'il n'est qu'au nuage : sa suppression s'y note
+            if (this.nuage) { try { await this.nuage.supprimer(e.id, e.titre); } catch (err) { this.message(err.message || 'Le nuage n\'a pas répondu', 5000); } }
+        }
+        this.planifierBrouillon();
+        this.message(liste.length > 1 ? `${liste.length} morceaux supprimés` : `« ${liste[0].titre} » supprimé`);
+    }
+
+    async restaurerMorceau(e) {
+        try {
+            if (this.nuage?.etat().connecte && this.nuage.catalogue().some((c) => c.id === e.id && c.supprime)) await this.nuage.restaurer(e.id);
+            else this.nuage?.oublierSuppression(e.id);
+            await this.bibliotheque.noter(e.id, { supprimeLe: null });
+            this._preparerAttente();
+            this.message(`« ${e.titre} » restauré`);
+        } catch (err) { this.message(err.message || 'Restauration impossible', 5000); }
+    }
+
+    brancherMorceaux() {
+        const range = (fn) => (...a) => { const r = fn(...a); this.nuage?.changement(); return r; };      // le rangement part au nuage avec le reste
+        this.fenetreMorceaux = creerFenetreMorceaux(document.getElementById('fenetre-morceaux'), {
+            entrees: () => this.morceauxConnus(),
+            dossiers: () => this.rangement.dossiers(),
+            note: () => (this.bibliotheque.disponible() ? '' : 'Ce navigateur interdit l\'enregistrement sur l\'appareil : seuls les morceaux ouverts et ceux du nuage sont listés.'),
+            positionner: (panneau, ancre) => this._positionnerPanneau(panneau, ancre),
+            ouvrir: (e) => this.ouvrirMorceau(e.id),
+            nouveau: () => { this.fermerFenetres(); if (!this.partitionVierge(this.editeur.partition)) this.nouvelOnglet(); },
+            importer: () => { this.fermerFenetres(); this.ouvrir(); },
+            renommer: (e, titre) => this.renommerMorceau(e.id, titre),
+            dupliquer: (e) => this.dupliquerMorceau(e.id),
+            exporter: async (e) => { const p = await this._contenuMorceau(e.id); if (p) this.message(messageEnregistrement(await enregistrerPartition(p), 'Morceau')); else this.message('Ce morceau n\'est pas joignable pour l\'instant'); },
+            supprimer: (liste) => this.supprimerMorceaux(liste),
+            restaurer: (e) => this.restaurerMorceau(e),
+            deplacer: range((ids, d) => this.rangement.deplacer(ids, d)),
+            creerDossier: range((n) => this.rangement.creer(n)),
+            renommerDossier: range((a, n) => { if (!this.rangement.renommer(a, n) && n.trim() && n.trim() !== a) this.message('Ce nom ne convient pas'); }),
+            retirerDossier: range((n) => this.rangement.retirer(n)),
+        });
+    }
+
+    // ==========================================================================================
     // Le nuage (Firebase) — voir io/nuage.js pour le moteur, ici seulement ce qui est propre à TabHub
     // ==========================================================================================
 
@@ -3814,9 +4027,11 @@ class TabHubApp {
                 // au nuage y laissait des « Sans titre » à chaque ouverture, et la liste des morceaux à retrouver s'en
                 // remplissait. On n'envoie un morceau VIERGE que s'il est déjà dans le nuage (on l'a vidé : ça doit se savoir).
                 lister: () => this.partitionsOuvertes().filter(p => idNuage(p) && !(this.partitionVierge(p) && !this.nuageConnait(idNuage(p))))
-                    .map(p => ({ id: idNuage(p), titre: p.meta.titre || 'Sans titre', donnees: p })),
-                lire: (id) => this.partitionsOuvertes().find(p => idNuage(p) === id) ?? null,
+                    .map(p => ({ id: idNuage(p), titre: p.meta.titre || 'Sans titre', donnees: p })).concat(this._fermesEnAttente()),
+                lire: (id) => this.partitionsOuvertes().find(p => idNuage(p) === id) ?? this._attente.get(id) ?? null,
                 ecrire: (id, donnees) => this.recevoirDuNuage(id, donnees),
+                metaLire: () => this.rangement.exporter(),
+                metaAppliquer: (meta) => { if (this.rangement.recevoir(meta)) this.fenetreMorceaux?.rafraichir(); },
                 retirer: (id) => this.retirerDuNuage(id),
                 empreinte: empreintePourNuage,
                 identifier: (p) => ({ id: idNuage(p), titre: p?.meta?.titre || 'Sans titre' }),
@@ -3830,7 +4045,7 @@ class TabHubApp {
                 },
             },
             surEtat: (mode, message) => this.afficherEtatNuage(mode, message),
-            surCompte: (utilisateur) => this.afficherCompteNuage(utilisateur),
+            surCompte: (utilisateur) => { this.afficherCompteNuage(utilisateur); if (utilisateur) this._preparerAttente(); },
             surCatalogue: () => this.surCatalogueNuage(),
             surRetrouves: (r) => this.apresRetrouves(r),
             // Le bouton de la barre du haut suit tout ce qui le concerne : qui est connecté, l'état, la fenêtre Google.
@@ -3910,6 +4125,8 @@ class TabHubApp {
     recevoirDuNuage(id, donnees) {
         const partition = normaliser(donnees);
         const i = this.onglets.findIndex((o, k) => idNuage(k === this.ongletActif ? this.editeur.partition : o.etat?.partition) === id);
+        // UN MORCEAU FERMÉ que la synchro met à jour se range ; il ne s'ouvre pas tout seul sous les yeux de l'utilisateur.
+        if (i < 0 && this._attente.has(id)) { this._attente.set(id, partition); this._rangerPartition(partition); return; }
         if (i < 0) {
             this.ouvrirDansNouvelOnglet(partition);
             this.message(`« ${partition.meta.titre} » ouvert depuis le nuage`);
@@ -3940,7 +4157,16 @@ class TabHubApp {
     /** Un morceau a été supprimé ailleurs : on ferme son onglet (une sauvegarde de secours a déjà été faite). */
     retirerDuNuage(id) {
         const i = this.onglets.findIndex((o, k) => idNuage(k === this.ongletActif ? this.editeur.partition : o.etat?.partition) === id);
+        this._attente.delete(id);
+        this.bibliotheque.noter(id, { supprimeLe: Date.now() }).then(() => this.fenetreMorceaux?.rafraichir());
         if (i < 0) return;
+        this._fermerSansDemander(i);
+        this.message('Un morceau supprimé depuis un autre appareil a été fermé');
+        this.planifierBrouillon();
+    }
+
+    /** Retire l'onglet `i`, sans question : son morceau est déjà rangé ou supprimé. Le dernier onglet laisse place à une page blanche. */
+    _fermerSansDemander(i) {
         if (this.onglets.length <= 1) {
             this.editeur.remplacer(creerPartition(this.editeur.partition.piste.instrument));
         } else if (i === this.ongletActif) {
@@ -3951,8 +4177,6 @@ class TabHubApp {
             if (i < this.ongletActif) this.ongletActif--;
             this.rafraichirOnglets();
         }
-        this.message('Un morceau supprimé depuis un autre appareil a été fermé');
-        this.planifierBrouillon();
     }
 
     afficherEtatNuage(mode, message) {
@@ -4021,7 +4245,7 @@ class TabHubApp {
             ouvrir.addEventListener('click', async () => {
                 this.fermerFenetres();
                 if (dejaOuvert) { this.activerOnglet(ouverts.get(e.id)); return; }
-                try { await this.nuage.ouvrirDistant(e.id); } catch (err) { this.message(err.message || 'Impossible d\'ouvrir ce morceau'); }
+                await this.ouvrirMorceau(e.id);
             });
             const suppr = document.createElement('button');
             suppr.type = 'button'; suppr.className = 'btn-neutre';
@@ -4082,11 +4306,13 @@ class TabHubApp {
      */
     surCatalogueNuage() {
         this.rafraichirListeNuage();
+        this.fenetreMorceaux?.rafraichir();
         if (this._listeNuageProposee || !this.nuage?.etat().connecte) return;
         // Des morceaux qui NE SONT PAS déjà ouverts ici : la page blanche de cet appareil est elle-même envoyée au nuage dès
         // la connexion, et ne doit pas faire croire qu'il y a quelque chose à retrouver.
         const ouverts = new Set(this.onglets.map((o, k) => idNuage(k === this.ongletActif ? this.editeur.partition : o.etat?.partition)));
-        if (!this.nuage.catalogue().some(e => !e.supprime && !ouverts.has(e.id))) return;   // pas encore arrivé, ou rien d'autre
+        if (!this.nuage.catalogue().some(e => !e.supprime && !ouverts.has(e.id) && !this.bibliotheque.fiche(e.id))) return;   // pas encore arrivé, ou rien qui ne soit déjà ici
+        if (this.fenetreOuverte()) return;       // jamais par-dessus une fenêtre que l'utilisateur regarde
         this._listeNuageProposee = true;
         if (this.onglets.length > 1 || !this.partitionVierge(this.editeur.partition)) return;
         this.ouvrirNuage(true);
@@ -4214,7 +4440,7 @@ class TabHubApp {
         // regroupement dans le popover Fichiers (voir #btn-fichiers, un simple libellé texte) —
         // retirés d'ici plutôt que laissés en entrées mortes.
         const paires = {
-            'btn-annuler': 'annuler', 'btn-retablir': 'retablir', 'btn-enregistrer': 'enregistrer',
+            'btn-morceaux': 'dossier', 'btn-annuler': 'annuler', 'btn-retablir': 'retablir', 'btn-enregistrer': 'enregistrer',
             'btn-reglages': 'reglages', 'btn-aide': 'aide', 'btn-stop': 'stop',
         };
         for (const [id, nom] of Object.entries(paires)) {
@@ -4270,7 +4496,10 @@ class TabHubApp {
             disque: () => this.ouvrirFichiersDuDisque(),
             sauvegarde: () => this.ouvrirNuage(),
             versions: () => this.ouvrirVersions(),
+            morceaux: () => this.ouvrirMorceaux(),
         };
+        surClic('btn-morceaux', () => this.ouvrirMorceaux());
+        this.brancherMorceaux();
         this.el.popoverFichiers.addEventListener('click', (e) => {
             const b = e.target.closest('[data-action]');
             if (!b) return;

@@ -27,7 +27,7 @@ const { check, exiger, plan, bilan } = creerHarnais('historique des versions');
 
 (async () => {
     plan(51);
-    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 1320, height: 900 } });
+    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 1320, height: 900 }, sansBibliotheque: true });
     try {
         const versions = () => page.evaluate(() => {
             let brut = [];

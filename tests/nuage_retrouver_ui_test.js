@@ -57,9 +57,9 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
             check(e.onglets === 1, 'sans en ouvrir un seul d\'office : on choisit');
             // en ouvrir un
             await A.page.evaluate(() => [...document.querySelectorAll('#nuage-liste .nuage-ligne')].find((l) => l.textContent.includes('Deuxième riff')).querySelector('button').click());
-            await A.page.waitForFunction(() => window.app.onglets.length === 2, null, { timeout: 5000 }).catch(() => {});
+            await A.page.waitForFunction(() => window.app.editeur.partition.meta.titre === 'Deuxième riff', null, { timeout: 5000 }).catch(() => {});
             const o = await A.page.evaluate(() => ({ n: window.app.onglets.length, titre: window.app.editeur.partition.meta.titre, fermee: document.getElementById('fenetre-nuage').hidden }));
-            check(o.n === 2 && o.titre === 'Deuxième riff' && o.fermee, 'un clic sur « Ouvrir » ouvre le morceau dans un onglet et referme la fenêtre : plus aucun fichier à importer');
+            check(o.n === 1 && o.titre === 'Deuxième riff' && o.fermee, 'un clic sur « Ouvrir » ouvre le morceau à la place de la page blanche et referme la fenêtre : plus aucun fichier à importer');
             // rouverte à la main : plus de mot d'accueil
             await A.page.evaluate(() => window.app.ouvrirNuage());
             check(!(await etat(A.page)).accueil, 'rouverte à la main plus tard, la fenêtre ne refait pas le mot d\'accueil');

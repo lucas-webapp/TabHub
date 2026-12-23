@@ -607,6 +607,7 @@
             if (!adaptateur.metaLire || !refIndex) return;
             try {
                 var meta = adaptateur.metaLire();
+                if (!meta) return;                       // rien à dire : ne pas écrire un rangement vide par-dessus un vrai
                 var h = empreinteTexte(JSON.stringify(meta));
                 if (etatLocal.metaH === h) return;
                 refIndex.set({ meta: meta }, { merge: true }).then(function () {
@@ -862,6 +863,10 @@
                 var rec = etatLocal.docs[id];
                 return l !== undefined && l !== null && !!rec && rec.h === empreinteDe(l);
             },
+            /** Ce que cet appareil sait avoir en commun avec le nuage pour ce morceau : `h` son empreinte, `base` sa date là-bas. Ou null. */
+            connu: function (id) { var rec = etatLocal.docs[id]; return rec ? { h: rec.h, base: rec.base } : null; },
+            /** Restauré ici avant que sa suppression n'ait pu partir : elle ne doit plus partir du tout. */
+            oublierSuppression: function (id) { delete etatLocal.supprimes[id]; ecrireEtatLocal(); },
             toutEstSynchro: function () {
                 if (!utilisateur || !indexPret) return false;
                 return adaptateur.lister().every(function (l) {

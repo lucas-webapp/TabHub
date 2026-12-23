@@ -41,6 +41,9 @@ async function ouvrirApp(options = {}) {
     // compte Google (voir avecFauxFirebase). Le CDN de Google est alors COUPÉ : sur une machine qui a
     // du réseau, le vrai SDK se chargerait après l'injection et l'écraserait, et le banc éprouverait
     // Firebase au lieu de l'application.
+    // `sansBibliotheque` : un navigateur qui refuse la base de la bibliothèque. Rien ne peut alors se ranger dans « Mes morceaux », et les questions « travail
+    // non exporté » reviennent — c'est le seul cas où elles existent encore, donc là qu'on les éprouve.
+    if (options.sansBibliotheque) await contexte.addInitScript("{ const o = IDBFactory.prototype.open; IDBFactory.prototype.open = function (n, ...a) { if (n === 'tabhub_bibliotheque') throw new Error('refusé'); return o.call(this, n, ...a); }; }");
     for (const contenu of options.avant || []) await contexte.addInitScript({ content: contenu });
     if (options.avant) await contexte.route(/gstatic\.com\/firebasejs/, (r) => r.abort());
     const page = await contexte.newPage();

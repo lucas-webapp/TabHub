@@ -30,7 +30,7 @@ const attendre = (ms) => new Promise(r => setTimeout(r, ms));
     plan(88);
 
     // ===== A. AVEC UN NUAGE ======================================================================
-    const { page, erreurs, fermer } = await ouvrirApp({ avant: avecFauxFirebase() });
+    const { page, erreurs, fermer } = await ouvrirApp({ avant: avecFauxFirebase(), sansBibliotheque: true });
     try {
         const etatPastille = () => page.evaluate(() => {
             const b = document.getElementById('btn-nuage');
@@ -289,7 +289,7 @@ const attendre = (ms) => new Promise(r => setTimeout(r, ms));
         await pg.evaluate(() => {
             [...document.querySelectorAll('#nuage-liste .nuage-ligne')].find(l => l.textContent.includes('Morceau B')).querySelectorAll('button')[0].click();
         });
-        await pg.waitForFunction(() => window.app.onglets.length === 2, null, { timeout: 4000 }).catch(() => {});
+        await pg.waitForFunction(() => window.app.editeur.partition.meta.titre === 'Morceau B', null, { timeout: 4000 }).catch(() => {});      // il prend la place de la page blanche
         await pg.evaluate(() => { window.app.ouvrirNuage(); });
         await pg.evaluate(() => {
             [...document.querySelectorAll('#nuage-liste .nuage-ligne')].find(l => l.textContent.includes('Morceau B')).querySelectorAll('button')[1].click();
@@ -301,7 +301,7 @@ const attendre = (ms) => new Promise(r => setTimeout(r, ms));
         await pg.evaluate(() => { [...document.querySelectorAll('#fenetre-dialogue .dialogue-actions button')].find(b => /Annuler/.test(b.textContent)).click(); });
         await attendre(400);
         check(await pg.evaluate(() => window.__backend.docs['users/u1/apps/tabhub'].docs['2026-02-02T00-00-00-000Z'].d) === false
-            && await pg.evaluate(() => window.app.onglets.length) === 2,
+            && await pg.evaluate(() => window.app.editeur.partition.meta.titre) === 'Morceau B',
             'annuler la suppression ne supprime RIEN (le morceau est toujours dans le nuage, son onglet toujours ouvert)');
         await pg.evaluate(() => { window.app.ouvrirNuage(); });
         await pg.evaluate(() => {

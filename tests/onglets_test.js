@@ -28,7 +28,7 @@ const { check, exiger, plan, bilan } = creerHarnais('onglets');
 
 (async () => {
     plan(38);
-    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 1320, height: 900 } });
+    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 1320, height: 900 }, sansBibliotheque: true });
     try {
         const noms = () => page.evaluate(() => [...document.querySelectorAll('#barre-onglets .onglet')].map(o =>
             (o.classList.contains('actif') ? '*' : '') + o.querySelector('.onglet-nom').textContent));

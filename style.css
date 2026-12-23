@@ -2209,3 +2209,46 @@ body.avec-pave .dpad-flottant { display: grid; }
 .nuage-ligne-date { margin-left: auto; font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; }
 .nuage-ligne-ouvert { font-size: var(--fs-xs); color: var(--accent); white-space: nowrap; }
 #nuage-liste:empty::after { content: 'Rien dans le nuage pour l\'instant.'; color: var(--text-muted); font-size: var(--fs-xs); }
+
+/* ============================================================
+   MES MORCEAUX (voir ui/morceaux.js)
+   ============================================================ */
+/* La LISTE défile, pas la fenêtre : la recherche et le tri en haut, « Nouveau morceau » en bas, restent sous la main avec cent morceaux. */
+.fenetre.fenetre-large { width: min(720px, calc(100vw - 24px)); max-width: none; height: min(660px, 86vh); height: min(660px, 86dvh); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
+.fenetre-large > .fenetre-tete, .fenetre-large > .fenetre-pied { flex: none; }
+.fenetre-corps.morceaux-corps { flex: 1 1 auto; min-height: 0; gap: 10px; }
+.morceaux-barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.morceaux-barre > .champ { flex: 1 1 130px; min-width: 0; }
+.morceaux-tri { display: flex; gap: 4px; }
+.morceaux-tri .actif { border-color: var(--btn-green-border); color: var(--text-main); }
+.morceaux-choix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text-main); font-weight: 700; }
+.morceaux-choix[hidden] { display: none; }
+@media (max-width: 720px) { #btn-morceaux { display: none; } .morceaux-barre > .btn-neutre { flex: 1 1 auto; } }
+.morceaux-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.morceaux-liste > * { flex: none; }
+.morceaux-groupe { margin-left: calc(var(--niveau, 0) * 18px); border-radius: 10px; border: 1px solid transparent; }
+.morceaux-groupe.cible { border-color: var(--accent); background: var(--fond-bouton-sombre); }
+.morceaux-groupe > summary { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 6px; cursor: pointer; list-style: none; color: var(--text-main); font-weight: 700; font-size: var(--fs-sm); }
+.morceaux-groupe > summary::-webkit-details-marker { display: none; }
+.morceaux-groupe > summary::before { content: '›'; width: 10px; color: var(--text-muted); transition: transform .12s; }
+.morceaux-groupe[open] > summary::before { transform: rotate(90deg); }
+.dossier-nom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dossier-nombre { color: var(--text-muted); font-weight: 600; font-size: var(--fs-xs); }
+.morceaux-groupe > summary > .morceau-menu { margin-left: auto; }
+.morceaux-groupe > .morceau-ligne { margin: 0 0 4px 18px; }
+.morceaux-groupe > .liste-vide { margin: 0 0 6px 24px; }
+.morceaux-groupe.corbeille { margin-top: 10px; border-top: 1px solid var(--border); border-radius: 0; }
+.morceau-ligne { display: flex; align-items: center; gap: 6px; padding-right: 6px; border: 1px solid var(--border-groupe); border-radius: 9px; background: var(--fond-bouton-sombre); }
+.morceau-ligne:hover { border-color: var(--btn-neutral-border-hover); }
+.morceau-ligne.ouvert, .morceau-ligne.choisi { border-color: var(--btn-green-border); }
+.morceau-ouvrir { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; background: none; border: none; text-align: left; font: inherit; color: inherit; }
+button.morceau-ouvrir { cursor: pointer; }
+.morceau-titre { font-weight: 700; font-size: var(--fs-sm); color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.morceau-detail { font-size: var(--fs-xs); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.morceau-marque { flex: none; font-size: var(--fs-xs); color: var(--accent); }
+.morceau-marque.nuage { color: var(--text-muted); }
+.morceau-coche { flex: none; width: 18px; height: 18px; margin: 0 0 0 10px; accent-color: var(--accent); }
+.morceau-menu { flex: none; font-size: 18px; line-height: 1; }
+#menu-morceau { z-index: 75; max-height: 60vh; overflow-y: auto; }   /* au-dessus de la fenêtre, sous les dialogues */
+#menu-morceau .menu-danger { color: #ff8f8f; }
+@media (pointer: coarse) { .morceau-menu { width: 40px; height: 40px; } .morceaux-groupe > summary { min-height: 44px; } }

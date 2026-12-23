@@ -28,7 +28,7 @@ const { check, exiger, plan, bilan } = creerHarnais('dialogues maison et garde-f
 
 (async () => {
     plan(20);
-    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 1320, height: 900 } });
+    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 1320, height: 900 }, sansBibliotheque: true });
     try {
         // LES PIÈGES, posés avant tout le reste. Ils REMPLACENT les fonctions natives : si un chemin
         // les appelle encore, le banc le sait, et la page ne se bloque pas sur une boîte modale que
