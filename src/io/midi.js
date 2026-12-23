@@ -625,7 +625,7 @@ export function construirePartitionDepuisMidi(analyse, instrumentId = 'guitare',
     //
     // C'EST L'INVERSE EXACT DE L'EXPORT, et c'est ce qui rend l'aller-retour de TabHub avec lui-même
     // sans perte : ce qu'on exporte swingué se réimporte en croches droites plus l'indication.
-    const grilleSwing = ternaire ? temps.map(t => ({ debut: t.debut, fin: t.debut + t.duree, unite: t.duree })) : null;
+    const grilleSwing = ternaire ? temps.map(t => ({ debut: t.debut, fin: t.debut + t.duree, unite: Math.abs(t.duree - 1) < 1e-9 ? 1 : 0 })) : null;
     const versEcrit = (x) => (grilleSwing ? ecritDepuisSonne(grilleSwing, x) : x);
     const notesEcrites = analyse.notes.map(n => ({
         pitch: n.pitch, debut: versEcrit(n.debutNoires), fin: versEcrit(n.finNoires),

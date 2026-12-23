@@ -1886,6 +1886,18 @@ Trente-cinq défauts trouvés en déroulant `tests/PLAN.md`, tous corrigés ; é
 - **Au doigt** : « 1 » puis « 0 » en moins d'une demi-seconde écrivent la case 10 (le clavier, lui, ne change pas) ; toucher deux fois
   une note de l'autre voix y passe ; téléphone couché, le pavé tient sur une ligne et les outils aussi.
 
+## Toutes les signatures rythmiques (24/12)
+
+- **La liste** est rangée en Simples, Composées, Irrégulières ; « Autre… » accepte `11/8`, `3+2+2/8` ou `7/8 (3+2+2)`.
+- **Les paquets commandent tout** (`src/model/duration.js`) : ligatures, silences, accents du métronome, bornes de boucle. D'usage : 5 = 3+2, 7 = 2+2+3, 8 = 3+3+2,
+  10 = 3+3+2+2, 11 = 3+3+3+2. Un autre découpage se garde dans `signature.groupes`, au fichier aussi.
+- **Une mesure neuve porte une seule pause**, centrée, et **a la taille de sa signature** : elle naissait toujours longue de quatre noires.
+- **N-olets** (clic droit > N-olet) : quintolet, sextolet, septolet ; en mesure composée, le bouton « 3 » fait un duolet, seul découpage qui y a un sens.
+- **L'unité du tempo** (clic sur « Tempo ») : noire, noire pointée, croche, blanche. Le fichier garde toujours le tempo à la noire : un ancien TabHub le joue juste.
+- **Deux chiffres séparés par un autre geste** (flèche, figure) sont deux notes, même tapés vite ; enchaînés, ils font toujours une case à deux chiffres.
+- **L'import MIDI en mesure composée** divise chaque temps en 3, 6 ou 12 et ne le prend plus pour du swing : une gigue exportée puis relue est la même.
+- **Raccourcir une note règle d'abord une mesure qui déborde** ; le reste seulement devient du silence.
+
 ## Mes morceaux : la bibliothèque de l'appareil (23/12)
 
 **Fichiers > Mes morceaux** (ou l'icône dossier de la barre du haut) réunit tout ce qu'on a écrit : ce que l'appareil a gardé et ce que le

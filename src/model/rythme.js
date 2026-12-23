@@ -941,10 +941,13 @@ const MARGE_FINESSE = 0.5;
  * séquenceur — la question ne devient intéressante que sur du jeu réel.
  *
  * @param {number[]} attaques positions absolues, en noires, des attaques tombant dans ce temps.
- * @returns {number} 2, 3, 4 ou 8.
+ * @returns {number} 2, 3, 4 ou 8 ; 3, 6 ou 12 pour un temps pointé.
  */
 export function subdivisionPour(attaques, debut, duree) {
-    if (!(duree > 0) || !attaques.length) return 2;
+    // UN TEMPS POINTÉ SE DIVISE EN TROIS croches, six doubles, douze triples. Cherchées sur une grille en 2, 3, 4 ou 8, les doubles d'une
+    // gigue tombaient à côté, et l'import changeait le rythme. Le plus fin ne se retient que s'il explique deux fois mieux.
+    const pointe = Math.abs(duree - 1.5) < 1e-9;
+    if (!(duree > 0) || !attaques.length) return pointe ? 3 : 2;
     const erreurDe = (sub) => {
         const cellule = duree / sub;
         return attaques.reduce((total, x) => {
@@ -952,6 +955,7 @@ export function subdivisionPour(attaques, debut, duree) {
             return total + Math.abs(phase - Math.round(phase / cellule) * cellule) / duree;
         }, 0) / attaques.length;
     };
+    if (pointe) return [6, 12].reduce((s, fin) => (erreurDe(fin) < erreurDe(s) * MARGE_FINESSE - 1e-12 ? fin : s), 3);
     const erreurs = new Map(PREFERENCE_SUB.map(sub => [sub, erreurDe(sub)]));
     // La plus simple des deux grilles binaires ordinaires qui tombe aussi juste que l'autre.
     let binaire = erreurs.get(2) <= erreurs.get(4) + 1e-9 ? 2 : 4;
@@ -1146,7 +1150,7 @@ export function grilleDesTemps(mesures) {
         // score.js#figuresSilencePour) — la règle de gravure se compte depuis la barre de mesure,
         // pas depuis le début du morceau.
         for (let t = 0; t < n; t++) {
-            temps.push({ debut: m.debut + t * duree, debutDansMesure: t * duree, duree, mesure: i, sub: 2 });
+            temps.push({ debut: m.debut + t * duree, debutDansMesure: t * duree, duree, mesure: i, sub: Math.abs(duree - 1.5) < 1e-9 ? 3 : 2 });
         }
     });
     return temps;
@@ -1241,6 +1245,9 @@ export function detecterSwing(temps, attaques) {
     for (const x of attaques) {
         const i = tempsA(temps, x);
         const t = temps[i];
+        // SEULS LES TEMPS D'UNE NOIRE SWINGUENT. En 6/8, une noire puis une croche tombent aux deux tiers du temps parce que c'est écrit
+        // ainsi : une gigue importée était prise pour du swing, et tout son rythme changeait.
+        if (Math.abs(t.duree - 1) > 1e-9) continue;
         const phase = (x - t.debut) / t.duree;
         if (phase < TOLERANCE_PHASE || phase > 1 - TOLERANCE_PHASE) continue;   // sur le temps : muet
         if (!parTemps.has(i)) parTemps.set(i, []);

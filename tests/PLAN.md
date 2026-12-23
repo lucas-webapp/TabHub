@@ -55,6 +55,9 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **E6** Mesures : ajouter, supprimer, copier, coller, insérer ; changer de signature et de tonalité au milieu d'un morceau (la tonalité ne change aucune hauteur).
 - **E7** Transposer de +12 puis −12 rend le morceau de départ ; changer d'accordage ou de capodastre ne perd aucune note.
 - **E8** Écrire au milieu : dans un silence, dans une mesure pleine, en fin de morceau, sans rien effacer d'autre que ce qui est annoncé.
+- **E9 à E14** (`signatures.spec.js`, 24/12) : un vrai morceau par famille de mesure (`PAR_SIGNATURE` dans le corpus : 2/4, 3/4, 5/4, 7/4, 2/2, 3/2, 3/8, 6/8, 9/8, 12/8,
+  5/8, 7/8, 8/8, 11/8) tapé au clavier ; ligatures par paquets dans 20 signatures ; « Autre… » ; n-olets posés et défaits ; unité du tempo ; mesure répétée ;
+  numéro de mesure lisible ; mesures neuves à la bonne taille. Ces morceaux passent aussi tout seuls dans les lots 2, 3, 4 et 5.
 
 ### 2. Son
 - **S1** Tout le corpus, avec le son de secours puis avec le piano : chaque note à l'heure (±30 ms), à la bonne hauteur, ni manquante ni en trop.
@@ -81,6 +84,7 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **A7** Titre, artiste, section et accord très longs ; titre vide ; accents et emoji.
 - **A8** Le curseur reste visible quand on écrit loin, et la lecture fait défiler la partition.
 - **A9** Messages, aperçu PDF et barre du haut lisibles sur les cinq écrans.
+- **A10, A11** (`reglages.spec.js`) : Réglages > Nouveau, unité du tempo, boutons du téléphone, de 320 à 430 px.
 
 ### 4. Fichiers
 - **F1** Tout le corpus : `.json` exporté puis rouvert = le même morceau, exactement.
@@ -88,6 +92,7 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **F3** PDF : ouvert, bon nombre de pages, titre présent, rien hors de la page, quels que soient le format et les marges.
 - **F4** Fichiers abîmés (vide, coupé, autre `.json`, MIDI tronqué) : message clair et **le morceau en cours est intact**.
 - **F5** Noms de fichiers : accents, caractères interdits, morceau sans titre.
+- **F7, F8** (`ranger.spec.js`) : fichiers lâchés sur la fenêtre ; dossier ou sélection exportés ; les dossiers reviennent sur un ordinateur vide.
 
 ### 5. Morceaux et nuage
 - **M1** Écrire, recharger : tout est là, pour chaque morceau du corpus. Recharger juste après la dernière frappe aussi.

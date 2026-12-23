@@ -18,6 +18,16 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
      doit d'abord cliquer `.reglages-onglet[data-page="…"]`.
   5. **FAIT (24/12) : « Annuler » dans le message d'une suppression** (`message(texte, durée, {libelle, faire})`) et **clic droit** sur onglets, dossiers, vide de la
      liste, partition (« Lire à partir d'ici », boucle). Menus communs : `ui/menu.js`. Tenus par `tests/menus_onglets_test.js`.
+- **FAIT (24/12, à sa demande) : toutes les signatures.** `signature.groupes` (`[3,2,2]`, absent = usage : 5=3+2, 7=2+2+3, 8=3+3+2, 11=3+3+3+2) commande ligatures,
+  silences, métronome, décompte et boucle (`model/duration.js#departsDeGroupes`). `meta.tempo` reste **à la noire** ; `meta.uniteTempo` ne change que l'affichage.
+  Liste en trois familles + « Autre… » (« 3+2+2/8 »). N-olets 5, 6, 7 et duolet. Clics hors tête de paquet : discrets.
+  Défauts trouvés en écrivant de vrais morceaux au clavier : « 2 », flèche, « 4 » faisait une case 24 (`_chiffreClos`) ; toute mesure ajoutée naissait en 4/4
+  (`_ajouterVides`, seul chemin désormais) ; raccourcir une note laissait la mesure déborder ; numéro de mesure caché derrière une note aiguë (`degagerNumero`).
+  Un MIDI en 6/8 était pris pour du swing et ses doubles perdaient leur place : temps pointés divisés en 3, 6 ou 12 (`subdivisionPour`), jamais swingués.
+- **FAIT (24/12) : boutons, réglages, fichiers.** Réglages > Nouveau (`tabhub.nouveau`), décompte de 1 ou 2 mesures, « −½ / +½ » au lieu de ♭/♯, « Ternaire » masqué là où il ne
+  fait rien, Ctrl+D répète la mesure ; au téléphone « Mes morceaux » remplace « Enregistrer » (passé dans Fichiers) ; fichiers lâchés sur la fenêtre ; export d'une
+  sélection ou d'un dossier ; la sauvegarde complète garde les dossiers.
+  Idées non faites : tempo tapé en rythme, un seul bouton pour « mesures par ligne ».
 - **Audit du son du 23/12** : 15 défauts corrigés, tenus par `tests/lots/2-son/pieges.spec.js`. À retenir : la tête va de NOTE en NOTE (`surLesNotes`), la bande de
   boucle garde les bords de case ; tout instant donné au transport est en temps SONNÉ ; `_retardDeSortie` lit `outputLatency` sur le contexte NATIF (Tone le cache).
   Non vérifié ici : le vrai retard d'un casque Bluetooth, et tout Safari.

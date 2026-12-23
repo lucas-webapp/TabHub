@@ -2306,6 +2306,7 @@ button.morceau-ouvrir { cursor: pointer; }
 
 /* LE NOM DU TEMPO EST UN BOUTON : il montre la figure qui bat (♩, ♩.) et permet d'en changer. */
 button.etiquette-tempo { background: none; border: 1px solid transparent; border-radius: 7px; padding: 4px 6px; font-family: inherit; cursor: pointer; white-space: nowrap; }
+@media (pointer: coarse) { button.etiquette-tempo { min-height: 44px; } }
 button.etiquette-tempo:hover { border-color: var(--border); color: var(--text-main); }
 /* On peut lâcher ses fichiers n'importe où : le cadre le dit pendant qu'on les tient. */
 body.depot::after { content: 'Lâche tes fichiers pour les importer'; position: fixed; inset: 10px; z-index: 90; display: grid; place-items: center; pointer-events: none;
