@@ -1,5 +1,5 @@
 // LOT 1 — ÉCRITURE, première partie : ce qu'on tape au clavier (ou clique sur la portée) est-il ce qui s'écrit ? (E1, E2, E3, E4, E8)
-const { test, expect, taper, cases, controler, lieu, contenu } = require('../_socle/appli');
+const { test, expect, taper, taperPose, cases, controler, lieu, contenu } = require('../_socle/appli');
 const { MORCEAUX, mesuresDe, ouvrirMorceau } = require('../_socle/corpus');
 
 const sain = async (page, ou, o) => expect(await controler(page, o), ou).toEqual([]);
@@ -15,11 +15,16 @@ test.describe('E1 — la case tapée est la case écrite', () => {
         test(`${instrument}, corde ${corde + 1}, cases 0 à 24 @unique`, async ({ appli: page }) => {
             await neuf(page, instrument);
             await taper(page, Array(corde).fill('ArrowDown'));
-            for (let f = 0; f <= 24; f++) await taper(page, touches(f));
+            await taperPose(page, Array.from({ length: 25 }, (_, f) => touches(f)).flat());
             expect(await notes(page)).toEqual(Array.from({ length: 25 }, (_, f) => `${corde}/${f}`));
             await sain(page, 'après 25 cases');
         });
     }
+    test('avance allumée : deux chiffres enchaînés au clavier font les cases 10 à 24 @unique', async ({ appli: page }) => {
+        for (let f = 10; f <= 24; f++) await taper(page, ...String(f));
+        expect(await notes(page)).toEqual(Array.from({ length: 15 }, (_, i) => '0/' + (i + 10)));
+        await sain(page, 'cases 10 à 24 enchaînées');
+    });
     test('avance automatique éteinte : deux chiffres de suite font une case, et 25 n\'existe pas @unique', async ({ appli: page }) => {
         await page.evaluate(() => { window.app.editeur.avanceAuto = false; });
         await taper(page, '1', '7'); expect((await notes(page))).toEqual(['0/17']);
@@ -74,7 +79,7 @@ test.describe('E3 — accords, deux voix, piano', () => {
         await sain(page, 'accords');
     });
     test('deux voix : chacune garde son rythme @unique', async ({ appli: page }) => {
-        await outil(page, 'duree4').click(); await taper(page, '1', '2', '3', '4');
+        await outil(page, 'duree4').click(); await taperPose(page, '1', '2', '3', '4');
         await taper(page, 'Control+Home', 'Alt+v');
         expect(await page.evaluate(() => window.app.editeur.curseur)).toMatchObject({ mesure: 0, voix: 1, evenement: 0 });
         await outil(page, 'duree2').click(); await taper(page, ...Array(5).fill('ArrowDown'), '0', '3');
@@ -149,7 +154,7 @@ test.describe('E8 — écrire au milieu', () => {
     });
     test('écrire au bout du morceau l\'allonge sans rien réécrire @unique', async ({ appli: page }) => {
         await outil(page, 'duree4').click();
-        const suite = Array.from({ length: 24 }, (_, i) => String(i % 10)); await taper(page, suite);
+        const suite = Array.from({ length: 24 }, (_, i) => String(i % 10)); await taperPose(page, suite);
         expect(await notes(page)).toEqual(suite.map((f) => '0/' + f)); await sain(page, '24 noires');
     });
     test('effacer une note ne touche pas aux autres @unique', async ({ appli: page }) => {

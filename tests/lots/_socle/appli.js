@@ -43,6 +43,15 @@ async function avecNuage(page, docs = {}) {
     }, docs);
 }
 
+/** Comme `taper`, mais en laissant passer la demi-seconde après un 1 ou un 2 suivi d'un chiffre : enchaînés, ils feraient une case 10 à 24. */
+async function taperPose(page, ...touches) {
+    const l = touches.flat();
+    for (let i = 0; i < l.length; i++) {
+        await taper(page, l[i]);
+        if (/^[12]$/.test(l[i]) && /^\d$/.test(l[i + 1] ?? '')) await page.waitForTimeout(520);
+    }
+}
+
 /** Des touches de clavier dans la partition. Le focus est donné par programme : un clic déplacerait le curseur. */
 async function taper(page, ...touches) {
     await page.evaluate(() => document.getElementById('zone-partition').focus());
@@ -132,4 +141,4 @@ function lieu(page, mesure, evenement, corde = 0, voix = 0) {
     }, { mesure, evenement, corde, voix });
 }
 
-module.exports = { test, expect, ouvrir, prete, avecNuage, taper, contenu, cases, controler, lieu };
+module.exports = { test, expect, ouvrir, prete, avecNuage, taper, taperPose, contenu, cases, controler, lieu };
