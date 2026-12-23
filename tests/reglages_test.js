@@ -21,7 +21,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('réglages');
 
 (async () => {
-    plan(40);
+    plan(41);
     const { page, erreurs, fermer } = await ouvrirApp();
     try {
         await page.click('#btn-reglages');
@@ -320,6 +320,14 @@ const { check, exiger, plan, bilan } = creerHarnais('réglages');
         check(vu.aide === false, 'au doigt, le bouton Aide n\'est plus là : ses 46 lignes de raccourcis clavier n\'ont pas de clavier à commander');
         check(vu.reglages === true && vu.fichiers === true,
             'Réglages et Fichiers, eux, restent : ce sont des commandes, pas une notice');
+        // CHAQUE BOUTON DES RÉGLAGES TIENT DANS LA FENÊTRE : « Téléchargements » poussait « Choisir… » dehors à 390 px.
+        const dehors = await doigt.page.evaluate(() => {
+            window.app.remplirReglages(); window.app.ouvrirFenetre('fenetre-reglages');
+            const corps = document.querySelector('#fenetre-reglages .fenetre'), droite = corps.getBoundingClientRect().right;
+            const l = [...corps.querySelectorAll('button')].filter(b => b.offsetParent && b.getBoundingClientRect().right > droite - 4).map(b => b.id || b.textContent);
+            window.app.fermerFenetres(); return l;
+        });
+        check(dehors.length === 0, 'au téléphone, aucun bouton des Réglages ne sort de la fenêtre — ' + (dehors.join(', ') || 'aucun'));
         check(doigt.erreurs.length === 0, 'aucune erreur JavaScript au doigt' + (doigt.erreurs.length ? ' — ' + doigt.erreurs.join(' | ') : ''));
     } finally { await doigt.fermer(); }
 

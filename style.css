@@ -1043,6 +1043,10 @@ input.champ[type="number"] { width: 54px; text-align: center; }
 .ligne-champ { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .ligne-champ > label { flex: 0 0 132px; font-size: var(--fs-sm); color: var(--text-muted); }
 .ligne-champ > .champ, .ligne-champ > input { flex: 1 1 auto; }
+/* L'état cède la place au bouton : au téléphone, « Téléchargements » poussait « Choisir… » hors de la fenêtre. */
+.ligne-champ > .valeur-etat { min-width: 0; overflow-wrap: anywhere; }
+.ligne-champ > button { flex-shrink: 0; }
+@media (max-width: 480px) { .ligne-champ:has(> .valeur-etat) > label { flex: 1 1 90px; } }
 /* Sans cette règle, `hidden` ne masque rien : `display: flex` ci-dessus l'emporte sur le
    `display: none` que le navigateur applique par défaut à `[hidden]`, à spécificité égale — le
    même piège déjà paré ailleurs (voir .voile[hidden], .pave-tactile[hidden]). Sert la ligne du

@@ -364,7 +364,35 @@
         // LE COÛT : lire la collection, c'est lire TOUS les morceaux (leur contenu y est). D'où deux usages seulement :
         // automatique quand l'index arrive VIDE (une fois par séance : un compte neuf n'en a rien à lire, un index perdu
         // en a besoin), et à la demande du bouton « Retrouver mes morceaux ».
+        /** L'ANCIEN BROUILLON UNIQUE. La version de TabHub qui vivait sur `main` n'avait qu'un morceau au nuage, rangé dans le document
+         *  de l'INDEX lui-même (`json`, `updatedAt`). La fusion d'index le laisse en place, mais plus rien ne le montrait : on lui donne
+         *  son document et son entrée, comme à tout morceau. Rend null s'il n'y en a pas, ou si l'index le nomme déjà (même supprimé). */
+        function ancienBrouillon() {
+            if (!index.json || !adaptateur.identifier) return null;
+            var donnees; try { donnees = JSON.parse(index.json); } catch (e) { return null; }
+            if (!donnees || !donnees.meta) return null;
+            var qui = adaptateur.identifier(donnees);
+            if (!qui || !qui.id || entreeIndex(qui.id)) return null;
+            return { id: String(qui.id), t: qui.titre || '', u: Number(index.updatedAt) || maintenant(), json: index.json };
+        }
+
         function retrouverVraiment() {
+            return retrouverDocuments().then(function (r) {
+                var b = ancienBrouillon();      // APRÈS les documents : s'il en a déjà un, plus récent, c'est lui qui vaut
+                if (!b) return r;
+                var entree = {}; entree[idSur(b.id)] = { t: b.t, u: b.u, i: b.id, d: false };
+                var lot = db.batch();
+                lot.set(refDoc(b.id), b);
+                lot.set(refIndex, { docs: entree, maj: b.u }, { merge: true });
+                return lot.commit().then(function () {
+                    index.docs[idSur(b.id)] = entree[idSur(b.id)];
+                    prevenirCatalogue();
+                    return { retrouves: r.retrouves + 1, titres: r.titres.concat(b.t || 'Sans titre') };
+                });
+            });
+        }
+
+        function retrouverDocuments() {
             var prefixe = slug + '__';
             return db.collection('users').doc(utilisateur.uid).collection('apps').get().then(function (snap) {
                 var manquants = {}, titres = [], maj = 0, n = 0;
@@ -660,12 +688,12 @@
                 }
                 indexPret = true;
                 var d = snap.exists ? snap.data() : null;
-                index = { docs: (d && d.docs) || {}, meta: (d && d.meta) || null };
+                index = { docs: (d && d.docs) || {}, meta: (d && d.meta) || null, json: (d && d.json) || null, updatedAt: d && d.updatedAt };
                 prevenirCatalogue();
                 // UN INDEX VIDE n'est pas forcément un compte neuf : c'est aussi ce que donne un index perdu. On regarde,
                 // une fois par séance, ce que les documents des morceaux savent — AVANT de rapprocher, pour que les
                 // morceaux retrouvés soient comptés dans le rapprochement qui suit.
-                if (!retrouveFait && !Object.keys(index.docs).length) {
+                if (!retrouveFait && (!Object.keys(index.docs).length || ancienBrouillon())) {
                     retrouveFait = true;
                     enfiler(function () {
                         return retrouverVraiment().then(function (r) {

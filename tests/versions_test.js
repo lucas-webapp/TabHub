@@ -26,7 +26,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('historique des versions');
 
 (async () => {
-    plan(45);
+    plan(51);
     const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 1320, height: 900 } });
     try {
         const versions = () => page.evaluate(() => {
@@ -299,6 +299,30 @@ const { check, exiger, plan, bilan } = creerHarnais('historique des versions');
         check(await page.evaluate(() => !!document.querySelector('#popover-fichiers [data-action="versions"]')?.hidden),
             'et l\'entrée disparaît du menu Fichiers, plutôt que d\'y rester en grisé : un menu n\'a pas à lister ce qu\'on a décidé de ne pas avoir');
         await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+
+        // --- LES SAUVEGARDES DE SECOURS DE L'ANCIENNE VERSION passent dans l'historique, sans chasser personne ---------------
+        const reprise = await page.evaluate(async () => {
+            const V = await import('/src/io/versions.js'), CLE = 'tabhub.backups.v1', lire = () => V.lireVersions();
+            const morceau = (t) => { const p = JSON.parse(JSON.stringify(window.app.editeur.partition)); p.meta.titre = t; return p; };
+            const secours = (n) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ at: 1000 + i, raison: 'x', titre: 'S' + i, json: JSON.stringify(morceau('S' + i)) })));
+            const o = {}; V.viderVersions(); V.archiver(morceau('Récente'));
+            localStorage.setItem(CLE, secours(3)); o.n = V.reprendreSecours(); o.titres = lire().map(v => v.titre).join(); o.reste = localStorage.getItem(CLE); o.encore = V.reprendreSecours();
+            V.viderVersions(); for (let i = 0; i < 8; i++) V.archiver(morceau('V' + i));
+            localStorage.setItem(CLE, secours(4)); V.reprendreSecours(); o.pleine = lire().map(v => v.titre).join(); o.attente = JSON.parse(localStorage.getItem(CLE)).map(s => s.titre).join();
+            const avant = JSON.stringify(lire()), vrai = Storage.prototype.setItem; V.supprimerVersion(lire()[0].id); const a2 = JSON.stringify(lire()), b2 = localStorage.getItem(CLE);
+            Storage.prototype.setItem = function (k, v) { if (/versions/i.test(k)) throw new Error('plein'); return vrai.call(this, k, v); };
+            V.reprendreSecours(); Storage.prototype.setItem = vrai; o.intact = JSON.stringify(lire()) === a2 && localStorage.getItem(CLE) === b2; void avant;
+            localStorage.removeItem(CLE); return o;
+        });
+        check(reprise.n === 3 && reprise.titres === 'Récente,S2,S1,S0', 'les sauvegardes de secours rejoignent l\'historique, à leur date — ' + reprise.titres);
+        check(reprise.reste === null && reprise.encore === 0, 'une seule fois : l\'ancienne liste est retirée');
+        check(reprise.pleine === 'V7,V6,V5,V4,V3,V2,V1,V0,S3,S2', 'faute de place, aucune version existante n\'est chassée — ' + reprise.pleine);
+        check(reprise.attente === 'S0,S1', 'et le reste attend, sans être perdu — ' + reprise.attente);
+        check(reprise.intact, 'stockage plein : tout reste comme avant, des deux côtés');
+        await page.evaluate(() => { localStorage.setItem('tabhub.versionsActives', '1'); localStorage.removeItem('tabhub.versions');
+            const p = JSON.parse(JSON.stringify(window.app.editeur.partition)); p.meta.titre = 'Au démarrage'; localStorage.setItem('tabhub.backups.v1', JSON.stringify([{ at: 5000, json: JSON.stringify(p) }])); });
+        await page.reload(); await page.waitForFunction(() => window.app?.page); 
+        check((await versions()).some(v => v.titre === 'Au démarrage'), 'la reprise se fait toute seule à l\'ouverture');
 
         check(erreurs.length === 0, 'aucune erreur JavaScript' + (erreurs.length ? ' — ' + erreurs.join(' | ') : ''));
     } finally { await fermer(); }

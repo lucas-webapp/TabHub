@@ -38,7 +38,7 @@ import { rendreSvg, PALETTE } from './render/svg.js';
 import { Lecteur } from './audio/player.js';
 import { mesurerLecture } from './audio/precision.js';
 import { enregistrerPartition, estUnMorceau, lireFichierPartition, telecharger } from './io/json.js';
-import { lireVersions, archiver, supprimerVersion, viderVersions, daterVersion, MAX_VERSIONS } from './io/versions.js';
+import { lireVersions, archiver, reprendreSecours, supprimerVersion, viderVersions, daterVersion, MAX_VERSIONS } from './io/versions.js';
 import { exporterPdf, preparerPdf, FORMATS, JEUX_MARGES, BORNES_PDF, PALETTE_PDF } from './io/pdf.js';
 import { exporterMidi, exporterMidiParPartie, analyserFichierMidi, analyserZonesManche, construirePartitionDepuisMidi, detecterRythme } from './io/midi.js';
 import { exporterMusicXML } from './io/musicxml.js';
@@ -416,6 +416,7 @@ class TabHubApp {
         this.selectionMesures = null;
 
         this.restaurerBrouillon();
+        if (this.versionsActives) reprendreSecours();
         this.demarrerNuage();
         this.poserIcones();
         const crochetsUi = {
@@ -449,6 +450,7 @@ class TabHubApp {
         construireDpadFlottant(this.el.dpadFlottant, this.editeur, crochetsUi);
         this.appliquerPave(this.paveActif);
         this.brancherInterface();
+        this.brancherApparence();
         // La barre d'onglets une première fois : `surChangementEditeur` la redessine ensuite à chaque
         // changement de document, mais rien n'en a encore déclenché à ce stade du démarrage.
         this.rafraichirOnglets();
@@ -3817,6 +3819,7 @@ class TabHubApp {
                 ecrire: (id, donnees) => this.recevoirDuNuage(id, donnees),
                 retirer: (id) => this.retirerDuNuage(id),
                 empreinte: empreintePourNuage,
+                identifier: (p) => ({ id: idNuage(p), titre: p?.meta?.titre || 'Sans titre' }),
                 nouvelleCopie: (donnees, suffixe) => {
                     const copie = JSON.parse(JSON.stringify(donnees));
                     // Une NOUVELLE identité : c'est un autre morceau désormais, qui ne doit plus être pris
@@ -4222,6 +4225,30 @@ class TabHubApp {
             if (b.classList.contains('btn-icone')) b.innerHTML = icone('fermer');
         }
         this.rafraichirTransport();
+    }
+
+    /**
+     * APPARENCE — l'effet verre (voir verre.js pour les réglages, verre.css pour le dessin). Un interrupteur et la couleur du fond,
+     * câblés UNE fois (ils se tiennent à jour tout seuls, via l'abonnement, même quand le changement vient d'un autre onglet de
+     * l'appareil). Réglage propre à l'APPAREIL, comme sur TrainHub : pas d'envoi au nuage. Les pastilles de couleur restent
+     * atteignables verre éteint (on peut choisir avant d'allumer) mais s'estompent : elles ne changent rien tant qu'il est éteint.
+     */
+    brancherApparence() {
+        const rubrique = document.getElementById('rubrique-apparence');
+        if (!rubrique) return;
+        const V = window.Verre;
+        // Sans verre.js (script non chargé) : pas de commande qui ne ferait rien.
+        if (!V) { rubrique.hidden = true; return; }
+        const bascule = document.getElementById('champ-verre');
+        const ligneFonds = document.getElementById('ligne-fonds');
+        const montrer = (actif) => {
+            bascule.setAttribute('aria-checked', String(actif));
+            ligneFonds.dataset.verre = actif ? 'on' : 'off';
+        };
+        montrer(V.actif());
+        bascule.addEventListener('click', () => V.definirActif(!V.actif()));
+        V.construireFonds(document.getElementById('champ-fonds'), 'Couleur du fond');
+        V.surChangement((e) => montrer(e.actif));
     }
 
     brancherInterface() {

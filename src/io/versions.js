@@ -145,6 +145,53 @@ export function archiver(partition, { ecraserDerniere = false } = {}) {
     return ecrire(ecraserDerniere ? [entree, ...liste.slice(1)] : [entree, ...liste]);
 }
 
+/** Les « sauvegardes de secours » de l'ancienne version de TabHub (celle de `main` jusqu'au 23/12/2026). */
+const CLE_SECOURS = 'tabhub.backups.v1';
+
+/**
+ * Reprend dans l'historique les sauvegardes de secours laissées par l'ancienne version, qui les montrait dans un menu disparu :
+ * sans ça elles seraient toujours sur l'appareil, mais introuvables.
+ *
+ * SEULEMENT DANS LES PLACES LIBRES : aucune version existante n'est chassée. Ce qui ne tient pas reste sous l'ancienne clé, et sera
+ * repris à une ouverture suivante. L'ancienne clé est réduite AVANT d'écrire la nouvelle (les deux partagent les 5 Mo du site), et
+ * tout est remis en l'état si l'écriture échoue.
+ *
+ * @returns {number} combien ont été reprises.
+ */
+export function reprendreSecours() {
+    let brut = null;
+    try {
+        brut = localStorage.getItem(CLE_SECOURS);
+        if (!brut) return 0;
+        const anciennes = JSON.parse(brut);
+        if (!Array.isArray(anciennes)) return 0;
+        const versions = lireVersions();
+        const place = MAX_VERSIONS - versions.length;
+        if (place <= 0) return 0;
+        const reprises = [], restantes = [];
+        for (const s of anciennes.slice().sort((a, b) => (b?.at || 0) - (a?.at || 0))) {
+            let partition = null;
+            try { partition = JSON.parse(s.json); } catch (e) { /* illisible : elle reste où elle est */ }
+            if (!partition?.meta || !Array.isArray(partition.mesures) || reprises.length >= place) { restantes.unshift(s); continue; }
+            reprises.push({
+                id: 'v' + (s.at || 0).toString(36) + Math.random().toString(36).slice(2, 6),
+                date: new Date(s.at || 0).toISOString(),
+                titre: typeof partition.meta.titre === 'string' ? partition.meta.titre : '',
+                artiste: typeof partition.meta.artiste === 'string' ? partition.meta.artiste : '',
+                mesures: partition.mesures.length, notes: compterNotes(partition), partition,
+            });
+        }
+        if (!reprises.length) return 0;
+        const liste = [...versions, ...reprises].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+        if (restantes.length) localStorage.setItem(CLE_SECOURS, JSON.stringify(restantes)); else localStorage.removeItem(CLE_SECOURS);
+        localStorage.setItem(CLE_VERSIONS, JSON.stringify(liste));   // pas `ecrire`, qui rognerait en silence faute de place
+        return reprises.length;
+    } catch (e) {
+        try { if (brut) localStorage.setItem(CLE_SECOURS, brut); } catch (e2) { /* stockage refusé */ }
+        return 0;
+    }
+}
+
 /** Retire une version. Rend vrai si elle existait et que la liste a pu être réécrite. */
 export function supprimerVersion(id) {
     const liste = lireVersions();

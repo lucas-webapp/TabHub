@@ -10,8 +10,8 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 - **Rien à lancer de soi-même : attendre la prochaine demande.**
 - **FAIT LE 23/12 — les 35 défauts des lots de tests sont corrigés** (`tests/reports/bugs.md`, un banc pour chacun ; règles à ne pas défaire : `README.md`, « Ce que les lots de tests
-  ont fait corriger »). Choix annoncés à l'utilisateur, à défaire seulement sur sa demande : à 2/2 le métronome bat **2** coups ; au doigt « 1 » puis « 0 » enchaînés = **case 10** ;
-  le MIDI **joue les reprises**.
+  ont fait corriger »). Choix **validés par l'utilisateur** : à 2/2 le métronome bat **2** coups ; « 1 » puis « 0 » en moins d'une demi-seconde = **case 10**, au doigt **et au clavier** ;
+  le MIDI joue les reprises. Pour le reste, il laisse trancher « en fonction de ce que font les logiciels habituellement ».
   - **À lui faire vérifier** (Chromium seulement ici) : sur iPhone, l'appui long puis le lever du doigt (T2-1), le pavé sur deux lignes, le téléphone couché ; sur Safari, les accords forts avec
     le vrai piano (S8-1, essayé ici avec le son de remplacement) et la tête de lecture ; sur Mac, `Alt`+`3` et les autres `Alt`+lettre (non vérifiés).
   - Un morceau de piano **déjà** remis à 0 ne se répare pas. Sur un écran de 320 px, la barre du haut garde des boutons de 35 px.
@@ -22,7 +22,6 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 - **Idées et décisions en attente, à ne proposer que si la conversation s'y prête** :
   - tests de bout en bout `@playwright/test` (7 navigateurs, émulateurs Firebase, CI), comme HarmoHub et TrainHub : TabHub n'a que ses bancs. Gros chantier, non demandé ;
     leçons de méthode déjà écrites dans `CLAUDE-TRAINHUB.md` (« Leçons de méthode des tests e2e ») ;
-  - porter le verre et la pilule de compte de `main` dans la branche de travail ;
   - importer plusieurs `.json` d'un coup dans le nuage (`deposer`) ; nettoyer les « Sans titre » vides laissés par les anciennes versions ;
   - avancer le début des notes de leur délai d'attaque (≈ ±5 ms).
 - **À faire par l'utilisateur dans GitHub** : supprimer `claude/verre-tabhub`, `claude/compte-cloud-tabhub`, `claude/verre-et-compte-tabhub` (il ne veut voir que
@@ -36,19 +35,17 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 - **« Organiser » n'est pas « lancer »** (23/12) : quand il demande de préparer, préparer et s'arrêter là ; il lance ensuite.
 - **Mesurer avant de corriger.** Une remarque venue d'une autre appli peut avoir ici une autre cause (ou aucune).
 
-## Deux lignes de TabHub, à ne pas mélanger
+## Une seule ligne de TabHub depuis le 23/12
 
-| | Branche | Ce qu'elle contient |
-|---|---|---|
-| **Travail** (la version vivante, celle que l'utilisateur utilise : appli du Dock sur Mac / Safari) | **`claude/tabhub-travail-Claude`** | onglets, versions précédentes, nuage **par morceau** (`src/io/nuage.js`), retrouver / restaurer ses morceaux, test de précision de la lecture |
-| **`main`** (gardée « pour plus tard ») | `main` | **un seul brouillon** au cloud (`synchro-cloud.js` + `src/io/synchro.js`), pilule de compte commune (`compte-cloud.js`), effet « verre » (`verre.js`, `verre.css`), test de précision |
+`main` et la branche de travail ont été **réunies** (demande de l'utilisateur : « Tu peux pousser sur main »). On travaille sur
+**`claude/tabhub-travail-Claude`** ; `main` la suit en avance rapide, sur demande. Ce qui a été tranché :
+- **gardé de l'ancienne `main`** : l'effet verre (`verre.js`, `verre.css`, `verre-surfaces.css`, Réglages > Apparence, éteint par défaut) ;
+- **remplacé** : son brouillon unique au nuage et sa pilule de compte (`synchro-cloud.js`, `src/io/synchro.js`, `compte-cloud.js`), au profit du nuage par
+  morceau et de son bouton. L'ancien code reste lisible au commit `a121907` ;
+- **repris tout seuls** : l'ancien brouillon du nuage devient un morceau (`ancienBrouillon` dans `nuage.js`), les « sauvegardes de secours » de l'appareil rejoignent
+  les versions précédentes (`reprendreSecours` dans `versions.js`).
 
-Les deux écrivent dans **le même document** Firestore `users/{uid}/apps/tabhub` : le brouillon de `main` le *remplace* en entier, l'index de la branche de
-travail y met la liste des morceaux (`docs`). Voir « Le nuage » plus bas. **On ne fusionne pas les deux lignes sans décision de l'utilisateur.**
-Le verre et la pilule de compte **ne sont pas** dans la branche de travail (décision à prendre : les y porter ou non).
-
-Dépôts dans le conteneur (éphémère, à recloner au besoin) : `/home/user/tabhub`, sur la branche de travail ; pour toucher à `main`, un worktree à part
-(`git worktree add <dossier temporaire> origin/main`). HarmoHub : `/home/user/HarmoHub`.
+Dépôts dans le conteneur (éphémère, à recloner au besoin) : `/home/user/tabhub`, sur la branche de travail . HarmoHub : `/home/user/HarmoHub`.
 
 ## Où en est le chantier
 
@@ -59,12 +56,8 @@ Dépôts dans le conteneur (éphémère, à recloner au besoin) : `/home/user/ta
   - **test de précision de la lecture** (Réglages > « Précision de la lecture », `src/audio/precision.js`) : mesure programmation, rendu, sortie ET ce qui est
     écrit. Sur Safari de l'utilisateur : programmation exacte (0 ms de retard sur 22 notes), attaque médiane du piano 26 ms (écart-type 11,5 ms), et le « décalage » entendu venait de la **partition**
     (silence de triple-croche, mesure de 5 temps), pas du moteur audio.
-- **Sur `main`, poussé à la demande de l'utilisateur (`106e495`)** : garde-fou qui empêche le brouillon de `main` d'écraser un document qui porte `docs`
-  (`estIndexDeMorceaux` dans `src/io/synchro.js`). Banc `synchro_cloud_test` : 109 vérifications, 6 sabotages tous détectés.
-- **`main` a avancé depuis (`0c65b62`, 25/11, depuis la session HarmoHub)** : `compte-cloud.js` v2 et `synchro-cloud.js` v3. La branche de travail n'est pas concernée.
-- **Ligne de base du balayage : AUCUN rouge** (23/12, 92 bancs, branche de travail, les 35 corrections comprises). `disque`, `garde_fous_fichiers` et `rangement_fichiers`, longtemps notés
+- **Ligne de base du balayage : AUCUN rouge** (23/12, 93 bancs, branche de travail, les 35 corrections comprises). `disque`, `garde_fous_fichiers` et `rangement_fichiers`, longtemps notés
   « rouges d'avant », sont verts dans le conteneur actuel : leur échec venait de l'environnement. S'ils rougissent de nouveau, les rejouer sur le commit d'avant avant de conclure.
-  **Sur `main`** (39 bancs, 23/12) : un rouge, `barre_outils` (« à la largeur d'essai, la barre déborde bien »), identique sur `0c65b62` sans le correctif du message. Non traité.
 
 ## Git
 
@@ -94,8 +87,7 @@ Dépôts dans le conteneur (éphémère, à recloner au besoin) : `/home/user/ta
 
 Serveur : `tests/lancer.sh` démarre et arrête le sien, sur un port libre. À la main (sabotages, `run_all.sh`) : `python3 -m http.server 8945` depuis la racine (les bancs lisent `TABHUB_URL`, `http://localhost:8945` par défaut) ; `NODE_PATH=/opt/node22/lib/node_modules`.
 Le serveur **meurt quand le conteneur redémarre** : le relancer (par son PID, jamais `pkill -f`, qui tue aussi le shell). Playwright et Chromium sont préinstallés,
-ne rien réinstaller. Sans accès à un vrai Firebase : les bancs utilisent des faux (`tests/_firebase_factice.js` pour le moteur et la branche de travail,
-`tests/_firebase_faux.js` sur `main`).
+ne rien réinstaller. Sans accès à un vrai Firebase : les bancs utilisent des faux (`tests/_firebase_factice.js`).
 
 ## Écrire un banc (dossier `tests/`)
 
@@ -118,14 +110,12 @@ ne rien réinstaller. Sans accès à un vrai Firebase : les bancs utilisent des 
 - `src/io/nuage.js` **diverge** de la copie de HarmoHub (`retrouver`, `restaurer`, `surRetrouves`) : ne pas la recopier d'un côté à l'autre sans reporter ces ajouts.
 - Côté `main.js` : `partitionVierge` / `nuageConnait` filtrent ce qu'on envoie ; `surCatalogueNuage` décide d'ouvrir la liste (une fois par séance, jamais si on a écrit, jamais
   si le seul morceau du nuage est la page blanche courante).
-- Fichiers partagés, à garder identiques entre dépôts quand on les touche : `compte-cloud.js` (v2), `synchro-cloud.js` (v3), `verre.js`, `verre.css`, `tests/_verre_commun.js`
-  (référence : HarmoHub, qui tient `docs/fichiers-partages.md` ; vérifier l'empreinte sha256 après copie). Ils sont sur `main`, pas sur la branche de travail.
+- Fichiers partagés, à garder identiques entre dépôts quand on les touche : `verre.js`, `verre.css`, `tests/_verre_commun.js`
+  (référence : HarmoHub, qui tient `docs/fichiers-partages.md` ; vérifier l'empreinte sha256 après copie).
 
 ## Pièges déjà rencontrés
 
 - **Une page blanche n'est pas un morceau** : sans le filtre, chaque appareil / onglet neuf déposait un « Sans titre » et faisait croire qu'il y avait des morceaux à retrouver.
-- **Question de première connexion (`main`)** : quand les deux côtés ont du contenu et que l'appareil n'a jamais été synchronisé, la synchro *demande* laquelle garder avant d'écrire ;
-  un banc qui n'y répond pas croit que rien n'a été écrit alors que rien n'a encore été décidé.
 - **Lecture de la musique** : Tone.js programme en tics sur l'horloge audio ; mesuré exact sur Safari. Avant de soupçonner le moteur, lancer le test de précision : le coupable
   était dans la partition. L'attaque des échantillons de piano est intrinsèquement de 14 à 27 ms.
 - `normaliser` régénère les identifiants internes à chaque appel (l'empreinte du contenu les exclut) ; une accolade `}` en trop dans `style.css` avale en silence la règle suivante

@@ -17,7 +17,7 @@ const { creerBackend, creerFirebase } = require('./_firebase_factice.js');
 require('../src/io/nuage.js');
 const Nuage = globalThis.Nuage;
 
-plan(34);
+plan(39);
 
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 async function jusqua(cond, ms = 2500) { const fin = Date.now() + ms; while (Date.now() < fin) { if (cond()) return true; await attendre(8); } return !!cond(); }
@@ -43,6 +43,7 @@ function appareil(backend, options = {}) {
             miroirComplet: false, suppressionParDisparition: false,
             lister: () => Object.values(docs).map((d) => ({ id: d.meta.creeLe, titre: d.meta.titre, donnees: d })),
             lire: (id) => docs[id], ecrire: (id, d) => { docs[id] = JSON.parse(JSON.stringify(d)); }, retirer: (id) => { delete docs[id]; },
+            identifier: (d) => ({ id: d.meta.creeLe, titre: d.meta.titre }),
             empreinte: (d) => JSON.stringify(d), nouvelleCopie: (d, suf) => ({ id: d.meta.creeLe + 'c', titre: d.meta.titre + suf, donnees: d }),
         },
         surCatalogue: (c) => vu.catalogues.push(c),
@@ -237,6 +238,26 @@ const vivants = (a) => a.moteur.catalogue().filter((e) => !e.supprime);
             const lectures = nuage.listages;
             for (let i = 0; i < 3; i++) { nuage.notifier(CHEMIN_INDEX); await attendre(40); }
             check(lectures === 1 && nuage.listages === 1, `un compte neuf : la collection est lue UNE fois par séance, pas à chaque instantané (${nuage.listages})`);
+        }
+
+        // ===== 13. LE BROUILLON UNIQUE DE L'ANCIENNE VERSION (celle de `main`), rangé dans le document de l'index =========
+        {
+            const ancien = (docs) => ({ app: 'TabHub', schema: 1, updatedAt: 777, titre: 'Vieux', json: JSON.stringify(donnees('v', 'Vieux')), ...(docs ? { docs } : {}) });
+            const nuage = creerBackend(); nuage.docs[CHEMIN_INDEX] = ancien();
+            const A = appareil(nuage);
+            await connecte(A); await jusqua(() => vivants(A).length === 1);
+            const doc = nuage.docs[chemin('v')], e = vivants(A)[0];
+            check(e?.id === 'v' && e.titre === 'Vieux', 'l\'ancien brouillon unique du nuage devient un morceau de la liste');
+            check(doc && JSON.parse(doc.json).meta.titre === 'Vieux' && nuage.docs[CHEMIN_INDEX].docs.v.u === 777, 'avec son propre document, à SA date — pas rajeuni');
+            check(A.vu.retrouves.length === 1, 'et l\'interface le dit, une fois');
+
+            const n2 = creerBackend(); poserMorceau(n2, 'a', 'Autre'); n2.docs[CHEMIN_INDEX] = ancien({ a: entree('a', 'Autre'), v: entree('v', 'Vieux', 900, true) });
+            const B = appareil(n2); await connecte(B); await jusqua(() => vivants(B).length === 1); await attendre(60);
+            check(!n2.docs[chemin('v')] && n2.docs[CHEMIN_INDEX].docs.v.d === true, 'supprimé depuis, il ne revient jamais');
+
+            const n3 = creerBackend(); poserMorceau(n3, 'v', 'Plus récent', 5000); n3.docs[CHEMIN_INDEX] = ancien();
+            const C = appareil(n3); await connecte(C); await jusqua(() => vivants(C).length === 1); await attendre(60);
+            check(n3.docs[chemin('v')].t === 'Plus récent' && n3.docs[chemin('v')].u === 5000, 'et s\'il a déjà son document, plus récent, l\'ancien brouillon ne l\'écrase pas');
         }
     } finally { console.error = bruit; }
     bilan();

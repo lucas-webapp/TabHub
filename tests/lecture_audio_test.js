@@ -19,7 +19,10 @@ const { check, exiger, plan, bilan } = creerHarnais('lecture audio');
         // Quatre noires, une frappe chacune : l'avance automatique se charge du déplacement
         // (voir Editeur.saisirChiffre). La quatrième remplit la mesure et franchit la barre,
         // d'où le retour explicite — la suite du banc travaille sur la première mesure.
-        await taper(page, ['Digit0', 'Digit2', 'Digit3', 'Digit5']);
+        // UNE PAUSE APRÈS LE 2 : enchaînés en moins d'une demi-seconde, « 2 » puis « 3 » écrivent la case 23.
+        await taper(page, ['Digit0', 'Digit2']);
+        await page.waitForTimeout(550);
+        await taper(page, ['Digit3', 'Digit5']);
         await page.evaluate(() => window.app.editeur.placerCurseur(0, 0, 0, 0));
 
         // --- Le son : Sampler (piano échantillonné, comme HarmoHub) + doublure synthétisée -----------

@@ -893,7 +893,7 @@ c'est le « ajouter à la sélection » universel — MuseScore s'en sert exacte
 **Au doigt, l'accord garde son ancien coût** : il n'y a pas de `Maj` sur un écran tactile, et le
 pavé n'a pas de bouton pour ce geste. On repasse donc par ←, ↑, chiffre. Limite reconnue.
 
-**Ce que ça coûte, honnêtement.** Une case à deux chiffres paie une frappe de retour (`←`), là où
+**Ce que ça coûte, honnêtement.** Une case à deux chiffres tapée lentement paie une frappe de retour (`←`), là où
 chaque note isolée en gagne une. L'avance s'éteint dans *Réglages → Affichage → Avancer après chaque
 case* pour qui préfère l'ancienne façon.
 
@@ -905,6 +905,11 @@ Aucun délai ne peut distinguer « 1 puis 2 = case 12 » de « 1 puis 2 = deux n
 avance entre les deux. C'est donc la **position** qui tranche : le chiffre complète la case
 précédente seulement si le curseur y est resté. Avance éteinte, il y est — tout se comporte comme
 avant. Avance allumée, on revient d'un `←`.
+
+**Depuis le 23/12 (demande de l'utilisateur), un second chiffre tapé en moins d'une demi-seconde complète aussi la case**, au
+clavier comme au pavé, comme le font les éditeurs de tablature courants : « 1 » puis « 0 » = case 10. Prix accepté : les notes « 2 » puis « 3 »
+enchaînées aussi vite donnent la case 23. Ne sont pas concernés : un premier chiffre au-delà de 2, un total au-delà de la dernière case, une
+touche maintenue.
 
 **On n'a pas tenté de deviner.** Une version envisagée revenait seule sur la note quand on changeait
 de corde juste après l'avoir écrite — « ça ne peut être qu'un accord ». C'est faux : une mélodie qui
@@ -1888,6 +1893,28 @@ tel quel (24 secondes au plus, sans décompte ni métronome) et mesure, sur la m
 sur l'horloge audio, le moment où le son devient audible (attaque), la régularité des écarts entendus entre notes, et la latence
 de sortie quand le navigateur la donne. Le rapport se copie pour être transmis. Le test ne change rien à la lecture : voir
 `src/audio/precision.js`, qui dit aussi pourquoi un instrument plutôt qu'un correctif.
+
+## Apparence : l'effet « verre dépoli »
+
+Option **par appareil**, éteinte par défaut, reprise de TrainHub et partagée avec HarmoHub : fond « aurore » (ou une seule
+teinte parmi sept), barres, fenêtres et menus translucides qui floutent ce qu'ils recouvrent, reflet clair sur le bord haut
+des boutons. Elle se règle dans **Réglages > Apparence** : un interrupteur et sept pastilles de couleur. Rien n'est envoyé au
+cloud — chaque appareil choisit pour lui (`tabhub.glass.v1`, `tabhub.glassBg.v1`).
+
+- `verre.js` (réglages, attributs sur `<html>` avant le premier affichage) et `verre.css` (palette, fonds, flou, replis,
+  dessin du réglage) sont **copiés à l'identique de HarmoHub** — comme `synchro-cloud.js`. Les corriger à un seul endroit,
+  puis recopier. `verre-surfaces.css` est propre à TabHub.
+- **Éteint, rien ne change** : chaque règle commence par `html[data-glass="1"]`, et le banc compare le rendu calculé de
+  chaque élément avec et sans `verre.css`.
+- **Le papier reste clair.** La partition est la seule zone claire de TabHub, par choix : on lit une tablature comme du papier.
+  Le verre habille ce qui l'entoure, jamais la feuille.
+- Le flou passe toujours par `var(--glass-filter)` : sans `backdrop-filter`, ou si l'appareil demande moins de transparence,
+  tout redevient opaque en un seul endroit. Il ne va que sur les grandes surfaces (jamais sur chaque bouton).
+
+**À vérifier sur de vrais appareils** : Safari/iPhone (le rendu n'a été vu que dans Chromium) et la fluidité du flou sur un
+vieux téléphone. Le détail, les pièges rencontrés et la méthode : `docs/verre.md` dans HarmoHub.
+
+---
 
 ## Organisation du code
 

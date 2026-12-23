@@ -31,7 +31,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('tactile');
 
 (async () => {
-    plan(66);
+    plan(68);
     // Un iPhone de taille courante, avec le tactile réellement actif — sans quoi
     // `pointerType` resterait 'mouse' et rien de ce qui suit ne serait éprouvé pour de vrai.
     const { page, erreurs, fermer } = await ouvrirApp({
@@ -538,8 +538,19 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         check(/^1 0 /.test(lent.ecrit), 'tapés posément, « 1 » et « 0 » restent deux notes — ' + lent.ecrit);
         check(/^12 5 /.test(suite.ecrit), 'le troisième chiffre commence une nouvelle note — ' + suite.ecrit);
         check(/^0 5 /.test(zero.ecrit), 'corde à vide puis 5 : deux notes, jamais « 05 » — ' + zero.ecrit);
-        const clavier = await page.evaluate(() => { const ed = window.app.editeur; ed.nouveau('guitare'); ed.placerCurseur(0, 0, 0); ed.saisirChiffre(1); ed.saisirChiffre(0); return ed.partition.mesures[0].voix[0].evenements.slice(0, 2).map(e => e.notes[0]?.frette).join(' '); });
-        check(clavier === '1 0', 'au clavier rien ne change : deux chiffres rapides sont deux notes — ' + clavier);
+        // AU CLAVIER, LA MÊME RÈGLE (demande de l'utilisateur), sauf touche maintenue : une répétition n'est pas un second chiffre.
+        const auClavier = (frappes) => page.evaluate(async (frappes) => {
+            const ed = window.app.editeur; ed.nouveau('guitare'); ed.placerCurseur(0, 0, 0); window.app.el.zone.focus();
+            for (const [key, attente, repeat] of frappes) {
+                document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, repeat: !!repeat, bubbles: true, cancelable: true }));
+                await new Promise(r => setTimeout(r, attente));
+            }
+            return ed.partition.mesures[0].voix[0].evenements.map(e => e.notes.map(n => n.frette).join('.') || '_').join(' ');
+        }, frappes);
+        const cDix = await auClavier([['1', 60], ['0', 0]]), cLent = await auClavier([['1', 620], ['0', 0]]), cMaintenu = await auClavier([['1', 40], ['1', 40, true], ['1', 0, true]]);
+        check(/^10 _/.test(cDix), 'au clavier aussi, « 1 » puis « 0 » enchaînés écrivent la case 10 — ' + cDix);
+        check(/^1 0 /.test(cLent), 'et tapés posément, deux notes — ' + cLent);
+        check(/^1 1 1/.test(cMaintenu), 'une touche maintenue répète la note, jamais une case 11 — ' + cMaintenu);
 
         // --- LA VOIX 2 (défaut T2-2) : deux touchers sur sa note, ou le menu ------------------------------------------------
         const voix = await page.evaluate(async () => {
