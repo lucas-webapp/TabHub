@@ -3,6 +3,8 @@
 Pour chaque défaut confirmé : un titre `## E5-1 — …` (numéro du test, puis rang), la **gravité** (bloquant, gênant, mineur), les **étapes**, l'**attendu**, l'**observé**,
 les **écrans** concernés, et l'état (ouvert, corrigé, décidé sans changement). Un doute se note « à confirmer ». Vu sur Chromium seulement.
 
+**Le 23/12, l'utilisateur a demandé de tout corriger**, les quatre graves d'abord (F1-1, M4-1, F4-1, T2-1). L'ordre et les pistes sont dans « Suite à faire » de `CLAUDE-TABHUB.md`.
+
 # Lot 1 — écriture
 
 ## F1-1 — Au piano, toutes les notes sont perdues au rechargement (vu dès le lot 1)

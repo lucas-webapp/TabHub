@@ -8,13 +8,34 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 ## Suite à faire (lue par `/reprise` — à réécrire à la fin de CHAQUE demande)
 
-- **FAIT LE 23/12 — les huit lots de tests ont été écrits et déroulés** (`tests/PLAN.md`), sans toucher à l'application. Les défauts sont dans **`tests/reports/bugs.md`**, le dernier
-  passage dans `tests/reports/latest.md`. La liste a été donnée à l'utilisateur : **attendre son choix avant de corriger.** Ordre conseillé :
-  1. **les pertes** : F1-1 (piano remis à 0 au rechargement), M4-1 (deux fenêtres sur le même morceau), F4-1 (mauvais `.json` accepté), T2-1 (appui long au téléphone) ;
-  2. **le quotidien** : E8-1 et A2-1 (clavier et Échap avec une fenêtre ouverte), E2-1 (Alt+3), E6-1, E6-2, M1-1, puis l'affichage (A3-1, A5-1, A3-2, A7-1) et le son (S8-1, S10-1) ;
-  3. **à décider avec lui** : métronome à 2/2 (S7-1), case 10 au doigt (T1-1), reprises dans le MIDI (F2-1).
-  - Une correction = son test passe au vert (`bash tests/lots.sh N`) + un banc si besoin. Une fois F1-1 corrigé, retirer le contournement du piano dans `tests/lots/_socle/corpus.js`.
-  - Un test rouge des lots est un défaut noté, pas une panne : comparer à `bugs.md` avant de s'inquiéter. T2-1 et la saturation du vrai piano restent **à confirmer sur ses appareils**.
+- **À FAIRE MAINTENANT, DEMANDÉ PAR L'UTILISATEUR (23/12) : corriger les 35 défauts.** « Fais toutes les modifications. Commence par les 4 graves, puis les autres. »
+  L'accord est donné : **commencer sans rien redemander**, dérouler les groupes dans l'ordre, sans s'arrêter entre eux (deux lignes de point après chacun).
+  Étapes, attendu et observé de chaque défaut : **`tests/reports/bugs.md`**. Rien n'est encore corrigé. Les pistes ci-dessous sont des lectures du code, **à mesurer avant de corriger**.
+  - **Pour chaque groupe** : corriger ; tests du défaut au vert (`bash tests/lots.sh N`, un rouge restant doit être un défaut encore ouvert) ; banc ajouté ou complété + sabotages ;
+    les 88 bancs ; état « corrigé » dans `bugs.md` ; case cochée ici ; un commit, un push sur la branche de travail, `ls-remote`. **Pas `main`, pas de pull request.**
+  - **À la fin** : tous les lots et tous les bancs d'une traite, documents à jour, puis bilan court : ce qui est corrigé, ce qui ne l'est pas et pourquoi, ce qu'il doit vérifier sur Safari et iPhone.
+  - [ ] **1. Les 4 graves**
+    - **F1-1** piano remis à 0 : `normaliserEvenement` (`src/model/score.js`) borne la case à `casesMax` (0 au piano) et réduit à une les notes de même « corde ». Au piano, garder la hauteur et
+      dédoublonner par hauteur, pas par corde. Puis **retirer le contournement du piano** dans `tests/lots/_socle/corpus.js`. Un morceau déjà abîmé ne se répare pas : le dire.
+    - **M4-1** même morceau dans deux fenêtres : `_fusionnerBrouillon` / `_ecrireBrouillon` (`src/main.js`), à clé égale (`_cleMorceau`) la nôtre gagne toujours. Voir qu'une autre fenêtre a écrit depuis
+      notre dernière lecture, ne jamais écraser en silence : garder les deux versions et prévenir.
+    - **F4-1** `.json` étranger accepté : `lireFichierPartition` (`src/io/json.js`) et `normaliser` ne refusent que si `format` existe et diffère. Refuser aussi ce qui n'a pas de `mesures`, avec un message
+      clair, sans toucher au morceau ouvert. **Les anciens fichiers et brouillons TabHub doivent rester lisibles.**
+    - **T2-1** appui long au téléphone : `ouvrirMenuContextuel` / `_positionnerPanneau` / `_fermerAuClicAilleurs` (`src/main.js`). Le lever du doigt qui a ouvert le menu ne doit rien choisir ; le geste suivant, si.
+      Le banc `tactile` envoie le lever à `window` et ne voit pas le défaut : le compléter.
+  - [ ] **2. Clavier et écriture** : E8-1 et A2-1 ensemble (fenêtre ouverte : le clavier n'écrit plus, Échap ferme ; `fermerFenetres` arrête déjà la boucle du rythme) ; E2-1 (`src/edit/keyboard.js` prend
+    Alt+1…9 pour les onglets avant la table des actions : Alt+3 doit faire le triolet annoncé, garder un autre moyen d'aller au 3e onglet et accorder les infobulles) ; E6-1 (`supprimerMesure`,
+    `src/edit/commands.js` : lire signature et armure **avant** le `splice`) ; E6-2 (`collerMesures` : identifiants neufs) ; E3-1 ; E5-1 ; E2-2.
+  - [ ] **3. Enregistrement** : M1-1 (**piège** : écrire sur `visibilitychange` a déjà cassé autre chose, lire le commentaire en bas de `src/main.js`) ; M5-1 (prévenir une fois, pas à chaque frappe) ;
+    M5-2 (`_brouillonEnEchec` à remettre à faux après une écriture réussie) ; R3-1 ; R3-2 (mettre le brouillon illisible de côté avant d'écrire).
+  - [ ] **4. Affichage** (`src/engine/layout.js`, regarder les captures à l'œil) : A3-1, A5-1, A3-2, A7-1 avec F3-1 (même cause), A7-2, A3-3, A6-1.
+  - [ ] **5. Son** (`src/audio/player.js`) : S8-1 (limiteur sans changer le volume des passages calmes ni l'instant des notes) ; S10-1 (tenir compte du `lookAhead` de 0,1 s) ; S7-1.
+  - [ ] **6. Fichiers MIDI** (`src/io/midi.js`) : F2-1, F2-2 (garder le nom de la partie quand le titre est coupé), F4-2.
+  - [ ] **7. Téléphone** : T1-1, T2-2 (donner un accès à la voix 2), T5-1, T3-1 (élargir sans reprendre de place à la partition).
+  - **Les trois points « à décider »** sont compris dans « toutes les modifications ». Choix proposés par Claude et annoncés à l'utilisateur, qui prévalent **sauf contrordre de sa part** :
+    S7-1, à 2/2 le métronome bat **2** coups ; T1-1, au doigt « 1 » puis « 0 » enchaînés écrivent **la case 10** (deux notes séparées doivent rester faciles à écrire) ; F2-1, le MIDI **joue les reprises**.
+  - T2-1 et la saturation du vrai piano (S8-1) restent **à confirmer sur ses appareils**, même une fois corrigés.
+- **FAIT LE 23/12 — les huit lots de tests** (`tests/PLAN.md`) ont été écrits et déroulés sans toucher à l'application : 593 verts, 101 rouges (les 35 défauts), 88 bancs verts.
 - **FAIT LE 23/12 — message éphémère `.message`** (« des fois le texte dépasse de l'encadré »), sur la branche de travail **et** sur `main` (accord de l'utilisateur) : le cadre
   prend jusqu'à 480 px (92 % de l'écran au téléphone), texte centré, un nom de fichier sans espace est coupé au lieu de sortir de l'écran. Banc `message` (34), 8 sabotages attrapés.
   **À lui faire valider** sur Safari et iPhone (vérifié sur Chromium seulement). TrainHub et HarmoHub étaient déjà corrigés.
