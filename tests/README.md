@@ -85,6 +85,8 @@ bash tests/lancer.sh nuage css_equilibre             # ces bancs-là, serveur co
 
 À côté des bancs, les **lots** (`bash tests/lots.sh`, plan dans `tests/PLAN.md`) cherchent des défauts encore inconnus : écriture, son réellement
 enregistré, affichage sur cinq écrans, fichiers, morceaux et nuage, tactile, robustesse.
+Au 23/12 : 694 tests joués, 101 rouges **attendus**, qui sont les 35 défauts notés dans `tests/reports/bugs.md`, pas des pannes des tests. `bash tests/lots.sh 4` ne lance que le lot 4 ;
+`tests/lots/_socle/sabotage.sh` vérifie qu'un test voit une panne (`PROJET=android` pour le tactile).
 
 `TABHUB_URL` remplace l'adresse par défaut (`http://localhost:8945`).
 

@@ -16,9 +16,8 @@ d'abord l'organisation, « puis tout lancer à la suite » à la reprise. **Ce f
 | 7 `7-robustesse` | casse après une suite de gestes imprévue | un seul + Android | ☑ | ☑ 23/12 | 2 |
 | 8 bancs | régression sur ce qui est déjà protégé (88 bancs) | — | ☑ | ☑ 23/12, tous verts | 0 |
 
-**Prêt** : `playwright.config.js`, le socle (`tests/lots/_socle/`), le lanceur `tests/lots.sh`. **Pas encore écrits : les lots sans coche ci-dessus. Défauts : `tests/reports/bugs.md`.**
-Du socle, seule l'écoute du son a été essayée, sur un seul morceau (« melodie », son de secours) : 15 attaques attendues, 15 entendues, justes et à l'heure.
-Le piano factice, le reste du corpus et `controler` n'ont **jamais tourné** : un rouge au premier passage peut venir du socle, le vérifier avant d'accuser l'appli.
+**Passage complet du 23/12** : 593 tests verts, 101 rouges, 15 sautés, et les 88 bancs tous verts. Chaque rouge correspond à un des 35 défauts de `tests/reports/bugs.md` (un défaut peut rougir
+plusieurs tests et plusieurs écrans). Durée : environ 21 min pour les lots 1 à 7, plus les bancs. Les lots sont prouvés par sabotage, une à six lignes cassées par lot dans une copie.
 
 ## Déroulé à la reprise
 

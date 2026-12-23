@@ -8,11 +8,13 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 ## Suite à faire (lue par `/reprise` — à réécrire à la fin de CHAQUE demande)
 
-- **PRÉVU, À LANCER DÈS LA REPRISE — les lots de tests Playwright** (demande de l'utilisateur, 23/12 : « Organise des tests cohérents pour détecter les erreurs. Il y a des
-  problèmes de sons, d'écriture, d'affichage, etc. », d'abord organiser, « puis tout lancer à la suite »). **Tout est dans `tests/PLAN.md`** : le lire en entier, puis suivre son
-  « Déroulé à la reprise » : écriture, son, affichage, fichiers, morceaux et nuage, tactile, robustesse, puis les 88 bancs. **Enchaîner les lots sans s'arrêter ni redemander l'accord.**
-  - Prêt : la configuration, le socle (`tests/lots/_socle/`), le lanceur `bash tests/lots.sh` (`--liste` montre l'avancement). **Les tests des lots 1 à 7 restent à écrire**, lot par lot.
-  - On détecte d'abord : les défauts vont dans `tests/reports/bugs.md`, puis la liste est donnée à l'utilisateur, la plus grave en tête, avec un avis. Aucune correction de l'appli avant.
+- **FAIT LE 23/12 — les huit lots de tests ont été écrits et déroulés** (`tests/PLAN.md`), sans toucher à l'application. Les défauts sont dans **`tests/reports/bugs.md`**, le dernier
+  passage dans `tests/reports/latest.md`. La liste a été donnée à l'utilisateur : **attendre son choix avant de corriger.** Ordre conseillé :
+  1. **les pertes** : F1-1 (piano remis à 0 au rechargement), M4-1 (deux fenêtres sur le même morceau), F4-1 (mauvais `.json` accepté), T2-1 (appui long au téléphone) ;
+  2. **le quotidien** : E8-1 et A2-1 (clavier et Échap avec une fenêtre ouverte), E2-1 (Alt+3), E6-1, E6-2, M1-1, puis l'affichage (A3-1, A5-1, A3-2, A7-1) et le son (S8-1, S10-1) ;
+  3. **à décider avec lui** : métronome à 2/2 (S7-1), case 10 au doigt (T1-1), reprises dans le MIDI (F2-1).
+  - Une correction = son test passe au vert (`bash tests/lots.sh N`) + un banc si besoin. Une fois F1-1 corrigé, retirer le contournement du piano dans `tests/lots/_socle/corpus.js`.
+  - Un test rouge des lots est un défaut noté, pas une panne : comparer à `bugs.md` avant de s'inquiéter. T2-1 et la saturation du vrai piano restent **à confirmer sur ses appareils**.
 - **FAIT LE 23/12 — message éphémère `.message`** (« des fois le texte dépasse de l'encadré »), sur la branche de travail **et** sur `main` (accord de l'utilisateur) : le cadre
   prend jusqu'à 480 px (92 % de l'écran au téléphone), texte centré, un nom de fichier sans espace est coupé au lieu de sortir de l'écran. Banc `message` (34), 8 sabotages attrapés.
   **À lui faire valider** sur Safari et iPhone (vérifié sur Chromium seulement). TrainHub et HarmoHub étaient déjà corrigés.
