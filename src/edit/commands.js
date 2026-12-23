@@ -39,9 +39,10 @@ function positionDe(voix, index) {
 const MAX_HISTORIQUE = 150;
 /** Fenêtre pendant laquelle un second chiffre complète le premier (« 1 » puis « 2 » → case 12). */
 export const DELAI_DEUXIEME_CHIFFRE = 950;
-/** Au PAVÉ TACTILE, l'avance automatique a déjà quitté la case quand vient le second chiffre : « 1 » puis « 0 » enchaînés
- *  complètent quand même la case 10 (défaut T1-1). Délai plus court : deux notes tapées posément restent deux notes. */
-export const DELAI_ENCHAINE_AU_DOIGT = 500;
+/** L'AVANCE AUTOMATIQUE a déjà quitté la case quand vient le second chiffre : « 1 » puis « 0 » enchaînés complètent quand même la
+ *  case 10, au pavé comme au clavier (défaut T1-1, puis demande de l'utilisateur pour le clavier). Délai plus court : deux notes
+ *  tapées posément restent deux notes. */
+export const DELAI_ENCHAINE = 500;
 
 export class Editeur {
     constructor(partition = null) {
@@ -646,9 +647,10 @@ export class Editeur {
      * du MÊME évènement, complète le premier — s'il forme une case atteignable. « 2 » puis « 7 »
      * donnerait 27, hors du manche : on garde alors 7, ce que l'utilisateur voulait forcément dire.
      */
-    saisirChiffre(chiffre, { auDoigt = false } = {}) {
-        if (auDoigt) {
-            const fait = this._completerAuDoigt(chiffre);
+    saisirChiffre(chiffre, { enchainer = false } = {}) {
+        // `enchainer` : une vraie frappe, au pavé ou au clavier. Les appels internes (poser un 0, scripts) n'en sont pas.
+        if (enchainer) {
+            const fait = this._completerApresAvance(chiffre);
             if (fait !== null) return fait;
         }
         // Au PIANO, un chiffre ne désigne ni corde ni case (voir model/instruments.js#hauteurDeCase) —
@@ -676,7 +678,8 @@ export class Editeur {
         //
         // LA POSITION TRANCHE CE QUE LE TEMPS NE PEUT PAS. Le chiffre complète la case précédente
         // seulement si le curseur est resté SUR cette case. Avance éteinte, il y est : tout se
-        // comporte exactement comme avant. Avance allumée, il en est parti : deux chiffres donnent
+        // comporte exactement comme avant. Avance allumée, il en est parti : c'est `_completerApresAvance`
+        // qui décide, sur un délai plus court ; passé ce délai, deux chiffres donnent
         // deux notes, et l'on revient d'un « ← » quand on veut vraiment une case à deux chiffres —
         // une frappe de plus pour les cases 10 à 24, qui sont rares, contre une frappe de moins pour
         // toutes les autres.
@@ -796,16 +799,17 @@ export class Editeur {
     }
 
     /**
-     * Le second chiffre d'une case, tapé au pavé alors que l'avance automatique a déjà bougé le curseur. On revient sur la case,
+     * Le second chiffre d'une case, tapé alors que l'avance automatique a déjà bougé le curseur. On revient sur la case,
      * `saisirChiffre` la complète comme il sait le faire, et le curseur reprend sa place. Rend `null` si ce n'est pas un
      * enchaînement : tapé trop tard, curseur déplacé entre-temps, ou case hors du manche (« 2 » puis « 7 » : deux notes).
      *
-     * AU DOIGT SEULEMENT. Au clavier, on tape une mélodie bien plus vite qu'une demi-seconde par note, et « ← » est sous la main.
+     * CE QUE ÇA COÛTE : deux notes 1 ou 2 suivies d'un chiffre, tapées en moins d'une demi-seconde, deviennent une case 10 à 24. Seuls
+     * ces deux premiers chiffres sont concernés (3 et plus sortent du manche), et le chiffre écrit se voit aussitôt.
      */
-    _completerAuDoigt(chiffre) {
+    _completerApresAvance(chiffre) {
         const p = this._dernierChiffre, c = this.curseur;
         const casesMax = INSTRUMENTS[this.partition.piste.instrument]?.casesMax ?? 24;
-        if (!p?.apres || !p.valeur || Date.now() - p.temps >= DELAI_ENCHAINE_AU_DOIGT || p.valeur * 10 + chiffre > casesMax) return null;
+        if (!p?.apres || !p.valeur || Date.now() - p.temps >= DELAI_ENCHAINE || p.valeur * 10 + chiffre > casesMax) return null;
         const pareil = ['mesure', 'voix', 'evenement', 'corde'].every(k => c[k] === p.apres[k]) && !(c.decalage > 1e-9) && !(p.apres.decalage > 1e-9);
         const surPlace = p.cible.mesure === c.mesure && p.cible.evenement === c.evenement;
         if (!pareil || surPlace) return null;

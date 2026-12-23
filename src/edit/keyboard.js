@@ -124,7 +124,8 @@ export function brancherClavier(editeur, actions = {}) {
         //    raccourcis composés (Alt+3 = triolet).
         if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
             e.preventDefault();
-            editeur.saisirChiffre(parseInt(e.key, 10));
+            // Touche MAINTENUE (`repeat`) : des notes répétées, jamais une case 11 ou 22.
+            editeur.saisirChiffre(parseInt(e.key, 10), { enchainer: !e.repeat });
             // Refusé au piano (voir Editeur.saisirChiffre) : même relais que la table des actions
             // juste en dessous, pour que le message s'affiche au lieu de disparaître en silence.
             if (editeur.derniereErreur) { actions.signalerErreur?.(editeur.derniereErreur); editeur.derniereErreur = null; }

@@ -110,7 +110,7 @@ export function construirePave(hote, editeur, actions = {}) {
     const cases = rangee('rangee-cases');
     for (let n = 0; n <= 9; n++) {
         bouton(cases, 'btn-pave btn-case', String(n), `Case ${n} (deux chiffres à la suite pour 10-24)`,
-            () => editeur.saisirChiffre(n, { auDoigt: true }));
+            () => editeur.saisirChiffre(n, { enchainer: true }));
     }
     // LA ONZIÈME TOUCHE : « ✕ », la note fantôme, APRÈS le 9 et de la même largeur que les chiffres
     // (retour utilisateur : « le fantôme après le x, à traiter comme une note classique, à mettre
