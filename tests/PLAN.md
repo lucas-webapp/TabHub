@@ -10,10 +10,10 @@ d'abord l'organisation, « puis tout lancer à la suite » à la reprise. **Ce f
 | 1 `1-ecriture` | ce qu'on tape n'est pas ce qui s'écrit | souris et clavier | ☑ | ☑ 23/12 | 8 |
 | 2 `2-son` | ce qu'on entend n'est pas ce qui est écrit | un seul (le son ne dépend pas de l'écran) | ☑ | ☑ 23/12 | 3 |
 | 3 `3-affichage` | déborde, se chevauche, est coupé, ne suit pas | les cinq | ☑ | ☑ 23/12 | 8 |
-| 4 `4-fichiers` | un export ou un import perd ou change la musique | un seul | ☐ | ☐ | |
-| 5 `5-morceaux` | un morceau perdu, écrasé ou mélangé (onglets, versions, nuage) | un seul | ☐ | ☐ | |
-| 6 `6-tactile` | ne marche pas au doigt | tablette, Android, taille iPhone | ☐ | ☐ | |
-| 7 `7-robustesse` | casse après une suite de gestes imprévue | un seul + Android | ☐ | ☐ | |
+| 4 `4-fichiers` | un export ou un import perd ou change la musique | un seul | ☑ | ☑ 23/12 | 5 |
+| 5 `5-morceaux` | un morceau perdu, écrasé ou mélangé (onglets, versions, nuage) | un seul | ☑ | ☑ 23/12 | 4 |
+| 6 `6-tactile` | ne marche pas au doigt | tablette, Android, taille iPhone | ☑ | ☑ 23/12 | 5 |
+| 7 `7-robustesse` | casse après une suite de gestes imprévue | un seul + Android | ☑ | ☑ 23/12 | 2 |
 | 8 bancs | régression sur ce qui est déjà protégé (88 bancs) | — | ☑ | ☑ 23/12, tous verts | 0 |
 
 **Prêt** : `playwright.config.js`, le socle (`tests/lots/_socle/`), le lanceur `tests/lots.sh`. **Pas encore écrits : les lots sans coche ci-dessus. Défauts : `tests/reports/bugs.md`.**
