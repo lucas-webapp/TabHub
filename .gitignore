@@ -36,3 +36,6 @@ Thumbs.db
 # Tests / couverture
 coverage/
 .nyc_output/
+
+# Lots de tests Playwright (tests/PLAN.md) : sorties régénérées à chaque passage. tests/reports/ reste versionné.
+test-results/

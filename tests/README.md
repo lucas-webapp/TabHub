@@ -83,6 +83,9 @@ tests/run_all.sh                                     # tous, en série
 bash tests/lancer.sh nuage css_equilibre             # ces bancs-là, serveur compris (sans nom : tous, en 3 lots)
 ```
 
+À côté des bancs, les **lots** (`bash tests/lots.sh`, plan dans `tests/PLAN.md`) cherchent des défauts encore inconnus : écriture, son réellement
+enregistré, affichage sur cinq écrans, fichiers, morceaux et nuage, tactile, robustesse.
+
 `TABHUB_URL` remplace l'adresse par défaut (`http://localhost:8945`).
 
 Si Playwright est installé globalement, `tests/_page.js` va le chercher dans les emplacements

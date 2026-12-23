@@ -10,12 +10,13 @@ Reprise du travail sur TabHub après un `/clear` ou un `/compact`. Tout se dit e
    Signale d'abord tout travail non commité ou non poussé. Le conteneur est jetable : ce qui n'est pas poussé peut disparaître (déjà arrivé, le 23/12).
 2. **Mémoire** : lis **en entier** `CLAUDE-TABHUB.md` s'il n'est pas déjà dans ton contexte. Rien d'autre que ce que la suite exige :
    `src/main.js` et `style.css` sont très longs, lecture par plages (`grep -n` puis `sed -n`).
-3. **Ce qui tourne** : `pgrep -fa "lancer.sh|run_all|_test.js"`. Si une passe de bancs travaille encore, ne modifie aucun fichier servi avant sa fin.
+3. **Ce qui tourne** : `pgrep -fa "lancer.sh|lots.sh|run_all|_test.js|playwright"`. Si une passe de bancs travaille encore, ne modifie aucun fichier servi avant sa fin.
 4. **Annonce**, en cinq lignes au plus : où on en est, la suite prévue, les questions en attente pour l'utilisateur.
 5. **Suite** — section **« Suite à faire »** de `CLAUDE-TABHUB.md` :
    - si l'utilisateur a précisé quelque chose en lançant la commande, cela prime : $ARGUMENTS
    - **une suite est prévue**, demandée ou validée par l'utilisateur : annonce-la en deux ou trois lignes, puis fais-la en suivant le « Cycle de chaque demande ».
-     Ne lui demande pas de te la réexpliquer ;
+     Ne lui demande pas de te la réexpliquer. Si c'est la série de **lots de tests** : lis `tests/PLAN.md`, `bash tests/lots.sh --liste` dit où on en est, reprends au
+     premier lot non coché et enchaîne-les tous, avec un point de deux lignes après chacun ;
    - **la suite attend une décision** : pose cette seule question, avec ton avis, et arrête-toi là ;
    - **« Rien de prévu »** : dis-le en une ligne, rappelle en deux ou trois puces les idées déjà proposées, demande ce qui vient ensuite. Ne commence rien.
 6. **Pas d'écriture inutile en reprenant** : `CLAUDE-TABHUB.md` se réécrit à la FIN de chaque demande, dans le même commit qu'elle.

@@ -8,7 +8,11 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 ## Suite à faire (lue par `/reprise` — à réécrire à la fin de CHAQUE demande)
 
-- **Rien de prévu : demander à l'utilisateur ce qui vient ensuite.**
+- **PRÉVU, À LANCER DÈS LA REPRISE — les lots de tests Playwright** (demande de l'utilisateur, 23/12 : « Organise des tests cohérents pour détecter les erreurs. Il y a des
+  problèmes de sons, d'écriture, d'affichage, etc. », d'abord organiser, « puis tout lancer à la suite »). **Tout est dans `tests/PLAN.md`** : le lire en entier, puis suivre son
+  « Déroulé à la reprise » : écriture, son, affichage, fichiers, morceaux et nuage, tactile, robustesse, puis les 88 bancs. **Enchaîner les lots sans s'arrêter ni redemander l'accord.**
+  - Prêt : la configuration, le socle (`tests/lots/_socle/`), le lanceur `bash tests/lots.sh` (`--liste` montre l'avancement). **Les tests des lots 1 à 7 restent à écrire**, lot par lot.
+  - On détecte d'abord : les défauts vont dans `tests/reports/bugs.md`, puis la liste est donnée à l'utilisateur, la plus grave en tête, avec un avis. Aucune correction de l'appli avant.
 - **FAIT LE 23/12 — message éphémère `.message`** (« des fois le texte dépasse de l'encadré »), sur la branche de travail **et** sur `main` (accord de l'utilisateur) : le cadre
   prend jusqu'à 480 px (92 % de l'écran au téléphone), texte centré, un nom de fichier sans espace est coupé au lieu de sortir de l'écran. Banc `message` (34), 8 sabotages attrapés.
   **À lui faire valider** sur Safari et iPhone (vérifié sur Chromium seulement). TrainHub et HarmoHub étaient déjà corrigés.
@@ -26,6 +30,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 - Répondre en **français**, court, sans jargon. Dire ce qui est vérifié et ce qui ne l'est pas : les bancs tournent **sur Chromium seulement**, lui utilise Safari
   (appli du Dock) et l'iPhone. Ne jamais écrire « vérifié sur Safari ».
 - Demande claire : la faire, la tester, la pousser. Nouveauté importante : en discuter d'abord. « Fais au mieux » : trancher, puis l'expliquer.
+- **« Organiser » n'est pas « lancer »** (23/12) : quand il demande de préparer, préparer et s'arrêter là ; il lance ensuite.
 - **Mesurer avant de corriger.** Une remarque venue d'une autre appli peut avoir ici une autre cause (ou aucune).
 
 ## Deux lignes de TabHub, à ne pas mélanger
@@ -79,6 +84,7 @@ Dépôts dans le conteneur (éphémère, à recloner au besoin) : `/home/user/ta
 4. **Bancs (Playwright)** : `bash tests/lancer.sh <nom> <nom>…` joue les bancs du sujet, serveur compris, et n'affiche que les échecs et les bilans.
    Le lancer dès qu'on touche au code, avec tous les bancs qui citent les noms modifiés (`grep -l`). **Avant un push qui modifie l'appli** : tous les bancs
    (`bash tests/lancer.sh` sans nom, ~4 min, en tâche d'arrière-plan). Un changement de documentation seul n'en demande pas.
+   Les **lots** (`bash tests/lots.sh`, `tests/PLAN.md`) sont une autre famille : ils cherchent des défauts inconnus, les bancs gardent ce qui est acquis.
    Un rouge : le rejouer seul, puis sur le commit d'avant (worktree), avant de conclure à une régression.
 5. Mettre à jour `README.md` / `tests/README.md` (ce que le banc protège, nombre de vérifications) **et réécrire « Suite à faire »**, dans le même commit ; puis push,
    puis `git ls-remote origin claude/tabhub-travail-Claude` pour vérifier.
