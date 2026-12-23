@@ -762,6 +762,13 @@ kbd {
     transform: translateX(-50%) translateY(10px);
     background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px;
     padding: 9px 15px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-main);
+    /* LARGEUR (retour utilisateur, vu d'abord sur HarmoHub : « des fois le texte dépasse de l'encadré, c'est la même chose pour
+       TrainHub et TabHub »). Une boîte fixe en `left: 50%` SANS largeur ne reçoit que la moitié de la fenêtre, quel que soit son
+       `max-width` : 195 px sur un téléphone de 390, et un nom de fichier sans espace sortait de l'écran. `max-content` lève cette
+       limite, `max-width` borne, `anywhere` coupe un mot trop long (`break-word` : repli pour Safari avant 15.4). */
+    width: max-content; max-width: min(92vw, 480px);
+    text-align: center; line-height: 1.35;
+    overflow-wrap: break-word; overflow-wrap: anywhere;
     box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
     opacity: 0; pointer-events: none; transition: opacity .16s, transform .16s; z-index: 80;
 }
