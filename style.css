@@ -664,6 +664,8 @@ input.champ[type="number"] { width: 54px; text-align: center; }
        celle de la partition, à chaque ouverture de morceau. Le titre complet reste en infobulle. */
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* Le titre se tape SUR l'onglet (double-clic) : mêmes marges que le nom, pour que rien ne bouge autour. */
+.onglet-saisie { font: 700 var(--fs-sm) inherit; font-family: inherit; color: #1a1a1a; background: #fff; border: 1px solid var(--accent); border-radius: 4px; padding: 3px 5px; margin: 1px 0; max-width: 180px; outline: none; }
 .onglet.actif .onglet-nom { color: #1a1a1a; font-weight: 700; }
 .onglet-nom:hover { color: var(--text-main); }
 .onglet.actif .onglet-nom:hover { color: #000; }
@@ -2201,20 +2203,15 @@ body.avec-pave .dpad-flottant { display: grid; }
 .nuage-titre { margin: 16px 0 6px; font-size: var(--fs-sm); color: var(--text-main); }
 .nuage-nombre { font-weight: 500; color: var(--text-muted); }
 .nuage-nombre:empty { display: none; }
-.nuage-accueil { color: var(--accent); font-weight: 600; }
-.nuage-secours { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
-.nuage-ligne { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-groupe); border-radius: 9px;
-    padding: 7px 10px; background: var(--fond-bouton-sombre); }
-.nuage-ligne-titre { font-weight: 700; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.nuage-ligne-date { margin-left: auto; font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; }
-.nuage-ligne-ouvert { font-size: var(--fs-xs); color: var(--accent); white-space: nowrap; }
-#nuage-liste:empty::after { content: 'Rien dans le nuage pour l\'instant.'; color: var(--text-muted); font-size: var(--fs-xs); }
+.nuage-secours { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 
 /* ============================================================
    MES MORCEAUX (voir ui/morceaux.js)
    ============================================================ */
 .liste-formats { display: flex; flex-direction: column; gap: 8px; }
-.choix-format { display: flex; flex-direction: column; gap: 2px; min-height: 48px; padding: 9px 12px; text-align: left; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+/* Dans un menu, le trait s'étend sur la largeur (le conteneur est en colonne : sans cela il se réduisait à un point). */
+.menu-contextuel > hr.separateur { width: auto; height: 1px; align-self: stretch; margin: 5px 8px; border: 0; background: var(--border); }
+.choix-format { font-family: inherit; display: flex; flex-direction: column; gap: 2px; min-height: 48px; padding: 9px 12px; text-align: left; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .choix-format strong { font-size: var(--fs-sm); }
 .choix-format span { font-size: var(--fs-xs); color: var(--text-muted); }
 .choix-format:hover, .choix-format:focus-visible { border-color: var(--accent); }

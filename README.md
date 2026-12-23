@@ -1898,6 +1898,8 @@ nuage contient. Dossiers et sous-dossiers, recherche, tri par date ou par nom, r
 - **Ranger n'est pas modifier.** Les dossiers vivent à part (`creerRangement`), chaque geste est daté, et deux appareils se réunissent en gardant
   pour chaque morceau le plus récent. Ils passent par le champ `meta` de l'index du nuage.
 - **Rouvrir une vieille copie** d'un morceau rangé n'écrase pas la récente en silence : celle-ci passe d'abord dans les versions précédentes.
+- **Importer** : une seule entrée pour les `.json`, les sauvegardes complètes et le MIDI. Un fichier s'ouvre ; plusieurs se rangent sans s'ouvrir. Un contenu
+  différent d'un morceau déjà rangé arrive à côté. **Exporter** : une seule fenêtre, et la sauvegarde complète contient aussi les morceaux fermés.
 - **Supprimer** met dans « Supprimés », en bas de la fenêtre. Rien n'y est effacé.
 
 ## Mesurer la précision de la lecture

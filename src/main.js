@@ -1093,7 +1093,7 @@ class TabHubApp {
         // (ouverture, nouvel onglet) et quand on retitre (raison 'meta'). Redessiner la barre est
         // une poignée de boutons — moins cher qu'un mécanisme de mise à jour fine, et sans la classe
         // de bogues où l'affichage et l'état cessent de dire la même chose.
-        if (raison === 'document' || raison === 'meta') this.rafraichirOnglets();
+        if (raison === 'document' || raison === 'meta' || raison === 'annulation' || raison === 'retablissement') this.rafraichirOnglets();      // annuler un changement de titre aussi
         // UN APERÇU NE SURVIT PAS À UNE MODIFICATION : il décrit ce qu'un geste ferait à l'état qu'on
         // a sous les yeux, et cet état vient de changer. Sans quoi : le bouton « Absorber » ne
         // s'affiche que sur une mesure qui déborde (voir edit/raccourcis.js) ; l'absorption le fait
@@ -3736,6 +3736,8 @@ class TabHubApp {
             surActiver: (i) => this.activerOnglet(i),
             surFermer: (i) => this.fermerOnglet(i),
             surNouveau: () => this.nouvelOnglet(),
+            // L'IDENTITÉ EST PRISE AU DÉBUT : pendant qu'on tape, le nuage peut fermer un onglet et décaler les numéros.
+            renommeur: (i) => { const id = idNuage(this.partitionsParOnglet()[i]); return async (titre) => { if (titre) await this.renommerMorceau(id, titre); this.rafraichirOnglets(); this.el.zone.focus(); }; },
         });
     }
 
@@ -3885,7 +3887,8 @@ class TabHubApp {
         return [...parId.values()].map((e) => ({ ...e, dossier: this.rangement.dossierDe(e.id) }));
     }
 
-    async ouvrirMorceaux() {
+    async ouvrirMorceaux({ accueil = false } = {}) {
+        this._accueilMorceaux = accueil;       // ouverte TOUTE SEULE sur un appareil vide : elle dit pourquoi (voir surCatalogueNuage)
         this.ouvrirFenetre('fenetre-morceaux');
         this.fenetreMorceaux.ouvrir();
         await this.bibliotheque.charger();        // une autre fenêtre de l'application a pu y ranger quelque chose
@@ -3988,7 +3991,7 @@ class TabHubApp {
         this.fenetreMorceaux = creerFenetreMorceaux(document.getElementById('fenetre-morceaux'), {
             entrees: () => this.morceauxConnus(),
             dossiers: () => this.rangement.dossiers(),
-            note: () => (this.bibliotheque.disponible() ? '' : 'Ce navigateur interdit l\'enregistrement sur l\'appareil : seuls les morceaux ouverts et ceux du nuage sont listés.'),
+            note: () => (this._accueilMorceaux ? 'Tes morceaux t\'attendent dans le nuage : ouvre celui que tu veux retrouver.' : this.bibliotheque.disponible() ? '' : 'Ce navigateur interdit l\'enregistrement sur l\'appareil : seuls les morceaux ouverts et ceux du nuage sont listés.'),
             positionner: (panneau, ancre) => this._positionnerPanneau(panneau, ancre),
             ouvrir: (e) => this.ouvrirMorceau(e.id),
             nouveau: () => { this.fermerFenetres(); if (!this.partitionVierge(this.editeur.partition)) this.nouvelOnglet(); },
@@ -4234,90 +4237,11 @@ class TabHubApp {
         this.rafraichirListeNuage();
     }
 
-    /** La liste des morceaux du nuage : ouvrir (ou revenir à l'onglet qui le porte), supprimer. */
+    /** LA LISTE DES MORCEAUX N'EST PLUS ICI : il n'y en a qu'une, « Mes morceaux » (appareil et nuage réunis). Cette fenêtre en dit le nombre et y mène. */
     rafraichirListeNuage() {
-        const hote = document.getElementById('nuage-liste');
-        if (!hote) return;
-        hote.textContent = '';
-        const corbeille = document.getElementById('nuage-corbeille');
-        if (corbeille) corbeille.textContent = '';
-        const nombre = document.getElementById('nuage-nombre');
-        if (nombre) nombre.textContent = '';
-        for (const id of ['nuage-corbeille-titre', 'nuage-corbeille-note']) { const el = document.getElementById(id); if (el) el.hidden = true; }
-        if (!this.nuage?.etat().connecte) return;
-        const ouverts = new Map(this.onglets.map((o, k) => [idNuage(k === this.ongletActif ? this.editeur.partition : o.etat?.partition), k]));
-        const catalogue = this.nuage.catalogue();
-        const vivants = catalogue.filter(x => !x.supprime);
-        if (nombre) nombre.textContent = vivants.length ? `(${vivants.length})` : '';
-        this.rafraichirCorbeilleNuage(catalogue.filter(x => x.supprime));
-        for (const e of vivants) {
-            const ligne = document.createElement('div');
-            ligne.className = 'nuage-ligne';
-            ligne.setAttribute('role', 'listitem');
-            const titre = document.createElement('span');
-            titre.className = 'nuage-ligne-titre';
-            titre.textContent = e.titre || 'Sans titre';
-            const date = document.createElement('span');
-            date.className = 'nuage-ligne-date';
-            date.textContent = e.maj ? new Date(e.maj).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-            const ouvrir = document.createElement('button');
-            ouvrir.type = 'button'; ouvrir.className = 'btn-neutre';
-            const dejaOuvert = ouverts.has(e.id);
-            ouvrir.textContent = dejaOuvert ? 'Aller à l\'onglet' : 'Ouvrir';
-            ouvrir.addEventListener('click', async () => {
-                this.fermerFenetres();
-                if (dejaOuvert) { this.activerOnglet(ouverts.get(e.id)); return; }
-                await this.ouvrirMorceau(e.id);
-            });
-            const suppr = document.createElement('button');
-            suppr.type = 'button'; suppr.className = 'btn-neutre';
-            suppr.textContent = 'Supprimer'; suppr.setAttribute('aria-label', `Supprimer « ${e.titre} » du nuage`);
-            suppr.addEventListener('click', async () => {
-                const choix = await demander({
-                    titre: `Supprimer « ${e.titre || 'Sans titre'} » ?`,
-                    texte: 'Le morceau disparaît de tes appareils connectés. Son contenu reste conservé dans le nuage : '
-                         + 'il n\'est pas effacé pour de bon, et tu pourras le restaurer depuis « Supprimés récemment », dans cette même fenêtre.',
-                    boutons: [{ cle: 'annuler', libelle: 'Annuler' }, { cle: 'supprimer', libelle: 'Supprimer', style: 'danger' }],
-                });
-                if (choix !== 'supprimer') return;
-                try { await this.nuage.supprimer(e.id, e.titre); } catch (err) { this.message(err.message || 'Suppression impossible'); }
-                this.nuage.rapprocher();
-            });
-            ligne.append(titre);
-            if (dejaOuvert) { const o = document.createElement('span'); o.className = 'nuage-ligne-ouvert'; o.textContent = 'ouvert'; ligne.append(o); }
-            ligne.append(date, ouvrir, suppr);
-            hote.append(ligne);
-        }
-    }
-
-    /** « Supprimés récemment » : ce que l'index marque supprimé, avec de quoi le rendre. */
-    rafraichirCorbeilleNuage(supprimes) {
-        const hote = document.getElementById('nuage-corbeille');
-        if (!hote) return;
-        for (const id of ['nuage-corbeille-titre', 'nuage-corbeille-note']) { const el = document.getElementById(id); if (el) el.hidden = !supprimes.length; }
-        for (const e of supprimes) {
-            const ligne = document.createElement('div');
-            ligne.className = 'nuage-ligne'; ligne.setAttribute('role', 'listitem');
-            const titre = document.createElement('span');
-            titre.className = 'nuage-ligne-titre'; titre.textContent = e.titre || 'Sans titre';
-            const date = document.createElement('span');
-            date.className = 'nuage-ligne-date';
-            date.textContent = e.maj ? 'supprimé le ' + new Date(e.maj).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-            const rendre = document.createElement('button');
-            rendre.type = 'button'; rendre.className = 'btn-neutre'; rendre.textContent = 'Restaurer';
-            rendre.setAttribute('aria-label', `Restaurer « ${e.titre || 'Sans titre'} »`);
-            rendre.addEventListener('click', async () => {
-                rendre.disabled = true;
-                try {
-                    await this.nuage.restaurer(e.id);
-                    this.fermerFenetres();
-                    await this.nuage.ouvrirDistant(e.id);        // et on le rouvre : c'est pour le retrouver qu'on le restaure
-                    this.message(`« ${e.titre || 'Sans titre'} » restauré`);
-                } catch (err) { rendre.disabled = false; this.message(err.message || 'Restauration impossible', 5000); }
-            });
-            ligne.append(titre, date, rendre);
-            hote.append(ligne);
-        }
+        const connecte = !!this.nuage?.etat().connecte, n = connecte ? this.nuage.catalogue().filter((x) => !x.supprime).length : 0;
+        document.getElementById('nuage-nombre').textContent = !connecte ? '' : n ? `${n} morceau${n > 1 ? 'x' : ''} dans le nuage.` : 'Rien dans le nuage pour l\'instant.';
+        this.fenetreMorceaux?.rafraichir();
     }
 
     /**
@@ -4328,7 +4252,6 @@ class TabHubApp {
      */
     surCatalogueNuage() {
         this.rafraichirListeNuage();
-        this.fenetreMorceaux?.rafraichir();
         if (this._listeNuageProposee || !this.nuage?.etat().connecte) return;
         // Des morceaux qui NE SONT PAS déjà ouverts ici : la page blanche de cet appareil est elle-même envoyée au nuage dès
         // la connexion, et ne doit pas faire croire qu'il y a quelque chose à retrouver.
@@ -4337,7 +4260,7 @@ class TabHubApp {
         if (this.fenetreOuverte()) return;       // jamais par-dessus une fenêtre que l'utilisateur regarde
         this._listeNuageProposee = true;
         if (this.onglets.length > 1 || !this.partitionVierge(this.editeur.partition)) return;
-        this.ouvrirNuage(true);
+        this.ouvrirMorceaux({ accueil: true });
     }
 
     /** La recherche automatique vient de remettre des morceaux dans la liste. */
@@ -4358,12 +4281,10 @@ class TabHubApp {
         finally { bouton.disabled = false; bouton.textContent = texte; }
     }
 
-    ouvrirNuage(accueil = false) {
+    ouvrirNuage() {
         this.afficherCompteNuage(this.nuage?.etat().utilisateur || null);
         this.afficherEtatNuage(this.nuage?.etat().mode ?? null, this.nuage?.etat().message);
         if (!this.nuage) document.getElementById('nuage-note').textContent = 'Le nuage est indisponible (hors ligne, ou bloqué par le navigateur). Tout continue de fonctionner en local.';
-        const mot = document.getElementById('nuage-accueil');
-        if (mot) mot.hidden = !accueil;
         this.ouvrirFenetre('fenetre-nuage');
     }
 
@@ -4374,6 +4295,7 @@ class TabHubApp {
         surClic('nuage-deconnexion', () => this.nuage?.deconnecter());
         surClic('nuage-retrouver', () => this.retrouverLesMorceaux());
         surClic('nuage-tout-exporter', () => this.exporterToutesLesTablatures());
+        surClic('nuage-morceaux', () => { this.fermerFenetres(); this.ouvrirMorceaux(); });
         surClic('nuage-tout-importer', () => this.importerUneSauvegarde());
     }
 

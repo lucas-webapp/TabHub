@@ -11,10 +11,11 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 - **EN COURS (23/12) — refonte de l'interface**, proposée à l'utilisateur après sa demande (« on peut faire bien mieux pour l'interface, par exemple la gestion des fichiers
   comme sur HarmoHub »). Quatre points, dans l'ordre :
   1. **FAIT : fenêtre « Mes morceaux »** (`src/io/bibliotheque.js`, `src/ui/morceaux.js`, `README.md` « Mes morceaux »), banc `morceaux`.
-  2. À faire : **menu Fichiers allégé** (Nouveau, Mes morceaux, Importer, Exporter), les formats dans une seule fenêtre d'export ; la liste de la fenêtre du nuage,
-     « Fichiers du disque », versions et sauvegarde de secours y trouvent leur place au lieu d'être quatre entrées. Importer plusieurs `.json` d'un coup.
-  3. À faire : **titre modifiable depuis l'onglet**, par double-clic.
-  4. À faire : **Réglages rangés par onglets**.
+  2. **FAIT : menu Fichiers en cinq entrées**, `importer()` (un seul sélecteur, plusieurs fichiers), `#fenetre-exporter`. La liste et la corbeille de la fenêtre du
+     nuage ont disparu : il n'y a plus qu'une liste, « Mes morceaux ». Fichiers du disque : au pied de « Mes morceaux », là où le navigateur sait lire un dossier.
+  3. **FAIT : titre modifiable sur l'onglet** (double-clic ou F2, `ui/onglets.js#saisirTitre`).
+  4. **ABANDONNÉ : Réglages par onglets.** L'utilisateur avait déjà jugé ces onglets « peut-être pas nécessaires » (voir le commentaire de `#fenetre-reglages`) :
+     ne pas le reproposer.
 - **FAIT LE 23/12 — les 35 défauts des lots de tests sont corrigés** (`tests/reports/bugs.md`, un banc pour chacun ; règles à ne pas défaire : `README.md`, « Ce que les lots de tests
   ont fait corriger »). Choix **validés par l'utilisateur** : à 2/2 le métronome bat **2** coups ; « 1 » puis « 0 » en moins d'une demi-seconde = **case 10**, au doigt **et au clavier** ;
   le MIDI joue les reprises. Pour le reste, il laisse trancher « en fonction de ce que font les logiciels habituellement ».

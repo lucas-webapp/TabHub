@@ -27,7 +27,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('onglets');
 
 (async () => {
-    plan(38);
+    plan(46);
     const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 1320, height: 900 }, sansBibliotheque: true });
     try {
         const noms = () => page.evaluate(() => [...document.querySelectorAll('#barre-onglets .onglet')].map(o =>
@@ -229,6 +229,20 @@ const { check, exiger, plan, bilan } = creerHarnais('onglets');
         check(apresFermeture.length === 2 && apresFermeture.join(',') === '*Gardée,Troisième',
             `« Continuer sans exporter » ferme l'onglet et retombe sur son VOISIN DE GAUCHE (reçu ${JSON.stringify(apresFermeture)})`);
 
+        // LE TITRE SE CHANGE SUR L'ONGLET.
+        const saisieTitre = async (i, texte, touche) => { await page.dblclick(`#barre-onglets .onglet:nth-child(${i}) .onglet-nom`); await page.waitForSelector('.onglet-saisie', { timeout: 2000 }).catch(() => {}); await page.keyboard.type(texte); if (touche) await page.keyboard.press(touche); await page.waitForTimeout(250); };
+        const avantNotes = await page.evaluate(() => JSON.stringify(window.app.editeur.partition.mesures));
+        await saisieTitre(1, 'Étude 12', 'Enter');
+        check((await noms()).join() === '*Étude 12,Troisième' && await page.evaluate(() => window.app.editeur.partition.meta.titre) === 'Étude 12'
+            && await page.evaluate(() => JSON.stringify(window.app.editeur.partition.mesures)) === avantNotes, `double-clic sur l'onglet : le titre se tape sur place, les chiffres du nom n'écrivent rien sur la partition (${await noms()})`);
+        await page.evaluate(() => window.app.editeur.annuler()); check((await noms())[0] === '*Gardée', 'et Annuler rend l\'ancien titre'); await page.evaluate(() => window.app.editeur.retablir()); check((await noms())[0] === '*Étude 12', 'et Rétablir le remet');
+        await saisieTitre(2, 'Trois', 'Enter');
+        check((await noms()).join() === 'Étude 12,*Trois', `sur un onglet INACTIF aussi : le premier clic l'ouvre, le second renomme (${await noms()})`);
+        await saisieTitre(2, 'Non', 'Escape'); check((await noms())[1] === '*Trois', 'Échap renonce');
+        await saisieTitre(2, ' ', 'Enter'); check((await noms())[1] === '*Trois', 'un nom vide ne change rien');
+        await saisieTitre(2, 'Ailleurs', null); await page.evaluate(() => window.app.rafraichirOnglets()); check(await page.$('.onglet-saisie') !== null, 'un redessin pendant la frappe ne l\'efface pas');
+        await page.click('#barre-onglets .onglet:nth-child(1) .onglet-nom'); await page.waitForTimeout(250);
+        check((await noms()).includes('Ailleurs') || (await noms()).includes('*Ailleurs'), `cliquer ailleurs valide (${await noms()})`);
         check(erreurs.length === 0, `aucune erreur de console ni exception (${erreurs.join(' | ') || 'rien'})`);
     } catch (e) {
         check(false, 'exception pendant la campagne : ' + (e && e.message));

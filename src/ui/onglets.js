@@ -34,9 +34,11 @@ export function titreOnglet(partition) {
  *
  * @param {HTMLElement} hote la barre elle-même.
  * @param {{titres: string[], actif: number}} etat
- * @param {{surActiver: (i:number)=>void, surFermer: (i:number)=>void, surNouveau: ()=>void}} actions
+ * @param {{surActiver: (i:number)=>void, surFermer: (i:number)=>void, surNouveau: ()=>void,
+ *         renommeur: (i:number)=>(titre:string|null)=>void}} actions
  */
 export function rendreOnglets(hote, etat, actions) {
+    if (hote.querySelector('.onglet-saisie')) return;      // on tape un titre : redessiner effacerait la frappe. renommeur() redessine à la fin.
     hote.innerHTML = '';
     const { titres, actif } = etat;
     titres.forEach((titre, i) => {
@@ -51,9 +53,12 @@ export function rendreOnglets(hote, etat, actions) {
         // Le titre COMPLET en infobulle : un intitulé d'onglet est tronqué par force (voir
         // .onglet-nom dans style.css), et deux versions d'un même morceau ont souvent des titres qui
         // ne se distinguent qu'à la fin.
-        nom.title = titre;
+        nom.title = `${titre}\nDouble-clic (ou F2) pour renommer`;
         nom.setAttribute('aria-current', i === actif ? 'true' : 'false');
-        nom.addEventListener('click', () => actions.surActiver(i));
+        // LE DEUXIÈME CLIC, et pas l'évènement `dblclick` : sur un onglet inactif, le premier l'active et REDESSINE la barre — le bouton du
+        // premier clic n'existe plus, et `dblclick` n'arriverait sur aucun des deux.
+        nom.addEventListener('click', (e) => { if (e.detail === 2) saisirTitre(nom, titre, actions.renommeur(i)); else if (e.detail < 2) actions.surActiver(i); });
+        nom.addEventListener('keydown', (e) => { if (e.key === 'F2') { e.preventDefault(); saisirTitre(nom, titre, actions.renommeur(i)); } });
         onglet.appendChild(nom);
 
         // LA CROIX N'APPARAÎT PAS SUR LE DERNIER ONGLET : il y a toujours un morceau ouvert, comme il
@@ -81,4 +86,27 @@ export function rendreOnglets(hote, etat, actions) {
     plus.setAttribute('aria-label', plus.title);
     plus.addEventListener('click', () => actions.surNouveau());
     hote.appendChild(plus);
+}
+
+/** Le nom de l'onglet devient un champ, sur place. Entrée ou un clic ailleurs valide, Échap renonce ; un nom vide ne change rien. */
+function saisirTitre(nom, titre, finir) {
+    const champ = document.createElement('input');
+    champ.type = 'text'; champ.className = 'onglet-saisie'; champ.value = titre; champ.maxLength = 200; champ.spellcheck = false;
+    champ.setAttribute('aria-label', 'Titre du morceau');
+    champ.style.width = Math.max(110, nom.offsetWidth) + 'px';
+    let fini = false;
+    const clore = (garder) => {
+        if (fini) return;                                   // retirer le champ provoque aussi un `blur`
+        fini = true;
+        const t = champ.value.trim();
+        champ.remove();
+        finir(garder && t && t !== titre ? t : null);
+    };
+    champ.addEventListener('keydown', (e) => {
+        e.stopPropagation();                                // ni raccourci d'écriture, ni sortie du champ par le clavier de la partition
+        if (e.key === 'Enter' && !e.isComposing) clore(true); else if (e.key === 'Escape') clore(false);
+    });
+    champ.addEventListener('blur', () => clore(true));
+    nom.replaceWith(champ);
+    champ.focus(); champ.select();
 }

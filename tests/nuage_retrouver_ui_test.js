@@ -7,14 +7,14 @@
 //   • APPAREIL VIDE (navigateur neuf, données effacées, autre machine) : une page blanche ne dit pas que des morceaux attendent
 //     dans le nuage — la liste s'ouvre d'elle-même, UNE fois, et seulement si rien n'est encore écrit ;
 //   • INDEX PERDU : les morceaux sont dans le nuage mais la liste est vide — ils sont retrouvés SEULS, et on le dit ;
-//   • SUPPRIMÉ PAR ERREUR : « Supprimés récemment » les rend, d'un clic, au lieu de la console Firebase.
+//   • SUPPRIMÉ PAR ERREUR : « Supprimés » les rend, d'un clic, au lieu de la console Firebase.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const creerHarnais = require('./_harness.js');
 const { ouvrirApp, avecFauxFirebase, taper } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('retrouver ses morceaux (interface)');
 
-plan(34);
+plan(33);
 
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 const UID = 'u1';
@@ -37,11 +37,10 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
     const connecte = (extra = {}) => avecFauxFirebase({ uid: UID, nom: 'Testeur', dejaConnecte: true, ...extra });
     const trois = () => [morceau('2026-01-01T00:00:00.000Z', 'Premier riff', Date.now() - 3000), morceau('2026-01-02T00:00:00.000Z', 'Deuxième riff', Date.now() - 2000), morceau('2026-01-03T00:00:00.000Z', 'Troisième riff', Date.now() - 1000)];
     const etat = (page) => page.evaluate(() => ({
-        ouverte: !document.getElementById('fenetre-nuage').hidden, accueil: !document.getElementById('nuage-accueil').hidden,
-        titres: [...document.querySelectorAll('#nuage-liste .nuage-ligne-titre')].map((e) => e.textContent),
-        nombre: document.getElementById('nuage-nombre').textContent,
-        corbeille: [...document.querySelectorAll('#nuage-corbeille .nuage-ligne-titre')].map((e) => e.textContent),
-        corbeilleVisible: !document.getElementById('nuage-corbeille-titre').hidden,
+        ouverte: !document.getElementById('fenetre-morceaux').hidden, accueil: /t'attendent/.test(document.getElementById('morceaux-note').textContent),
+        titres: window.app.morceauxConnus().filter((e) => !e.supprime).map((e) => e.titre),
+        vus: [...document.querySelectorAll('#morceaux-liste .morceau-ligne[data-id] .morceau-titre')].map((e) => e.textContent),
+        corbeille: [...document.querySelectorAll('#morceaux-liste .corbeille .morceau-titre')].map((e) => e.textContent), nombre: document.getElementById('morceaux-nombre').textContent,
         message: document.getElementById('message').textContent, onglets: window.app.onglets.length,
     }));
 
@@ -49,19 +48,19 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
     {
         const A = await ouvrirApp({ avant: [...connecte(), peupler(trois())] });
         try {
-            await A.page.waitForFunction(() => !document.getElementById('fenetre-nuage').hidden, null, { timeout: 8000 }).catch(() => {});
+            await A.page.waitForFunction(() => !document.getElementById('fenetre-morceaux').hidden, null, { timeout: 8000 }).catch(() => {});
             const e = await etat(A.page);
-            exiger(e.ouverte, 'appareil vide, trois morceaux dans le nuage : la fenêtre du nuage s\'ouvre TOUTE SEULE');
+            exiger(e.ouverte, 'appareil vide, trois morceaux dans le nuage : « Mes morceaux » s\'ouvre TOUTE SEULE');
             check(e.accueil, 'avec un mot d\'accueil : « tes morceaux t\'attendent dans le nuage »');
-            check(e.titres.join() === 'Troisième riff,Deuxième riff,Premier riff' && e.nombre === '(3)', `la liste les montre, du plus récent au plus ancien, avec leur nombre (${e.nombre})`);
+            check(e.vus.join() === 'Troisième riff,Deuxième riff,Premier riff' && e.nombre === '(3)', `la liste les montre, du plus récent au plus ancien, avec leur nombre (${e.nombre})`);
             check(e.onglets === 1, 'sans en ouvrir un seul d\'office : on choisit');
             // en ouvrir un
-            await A.page.evaluate(() => [...document.querySelectorAll('#nuage-liste .nuage-ligne')].find((l) => l.textContent.includes('Deuxième riff')).querySelector('button').click());
+            await A.page.evaluate(() => [...document.querySelectorAll('.morceau-ligne')].find((l) => l.textContent.includes('Deuxième riff')).querySelector('.morceau-ouvrir').click());
             await A.page.waitForFunction(() => window.app.editeur.partition.meta.titre === 'Deuxième riff', null, { timeout: 5000 }).catch(() => {});
-            const o = await A.page.evaluate(() => ({ n: window.app.onglets.length, titre: window.app.editeur.partition.meta.titre, fermee: document.getElementById('fenetre-nuage').hidden }));
+            const o = await A.page.evaluate(() => ({ n: window.app.onglets.length, titre: window.app.editeur.partition.meta.titre, fermee: document.getElementById('fenetre-morceaux').hidden }));
             check(o.n === 1 && o.titre === 'Deuxième riff' && o.fermee, 'un clic sur « Ouvrir » ouvre le morceau à la place de la page blanche et referme la fenêtre : plus aucun fichier à importer');
             // rouverte à la main : plus de mot d'accueil
-            await A.page.evaluate(() => window.app.ouvrirNuage());
+            await A.page.evaluate(() => window.app.ouvrirMorceaux());
             check(!(await etat(A.page)).accueil, 'rouverte à la main plus tard, la fenêtre ne refait pas le mot d\'accueil');
             check(A.erreurs.length === 0, `aucune erreur JavaScript — ${A.erreurs.slice(0, 2).join(' | ')}`);
         } finally { await A.fermer(); }
@@ -71,7 +70,7 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
     {
         const A = await ouvrirApp({ avant: [...connecte(), peupler(trois())] });
         try {
-            await A.page.waitForFunction(() => !document.getElementById('fenetre-nuage').hidden, null, { timeout: 8000 }).catch(() => {});
+            await A.page.waitForFunction(() => !document.getElementById('fenetre-morceaux').hidden, null, { timeout: 8000 }).catch(() => {});
             await A.page.evaluate(() => window.app.fermerFenetres());
             const quatrieme = morceau('2026-01-04T00:00:00.000Z', 'Quatrième riff', Date.now() + 500);
             await A.page.evaluate((m) => {
@@ -99,7 +98,7 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
             await A.page.waitForFunction(() => document.getElementById('btn-nuage').dataset.point === 'synced', null, { timeout: 6000 }).catch(() => {});
             await attendre(900);
             const e = await etat(A.page);
-            check(!e.ouverte && e.nombre === '(1)', `un « Sans titre » déposé par une ancienne version, et c'est CETTE page : la fenêtre ne s'ouvre pas pour si peu (${e.nombre})`);
+            check(!e.ouverte && e.titres.length === 1, `un « Sans titre » déposé par une ancienne version, et c'est CETTE page : la fenêtre ne s'ouvre pas pour si peu (${e.titres})`);
         } finally { await A.fermer(); }
     }
 
@@ -120,7 +119,7 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
     {
         const A = await ouvrirApp({ avant: [...connecte(), peupler(trois(), { avecIndex: false })] });
         try {
-            await A.page.waitForFunction(() => document.querySelectorAll('#nuage-liste .nuage-ligne').length === 3, null, { timeout: 8000 }).catch(() => {});
+            await A.page.waitForFunction(() => window.app.morceauxConnus().filter((e) => !e.supprime).length === 3, null, { timeout: 8000 }).catch(() => {});
             const e = await etat(A.page);
             check(e.titres.length === 3 && e.ouverte, 'index perdu, morceaux intacts : les trois sont retrouvés SEULS et la liste s\'ouvre dessus — plus de JSON à réimporter');
             check(/3 morceaux retrouvés dans ton nuage/.test(e.message), `et l'application le DIT (« ${e.message} »)`);
@@ -134,18 +133,16 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
         const liste = [...trois().slice(0, 2), morceau('2026-01-09T00:00:00.000Z', 'Supprimé par erreur', Date.now() - 500, true)];
         const A = await ouvrirApp({ avant: [...connecte(), peupler(liste)] });
         try {
-            await A.page.waitForFunction(() => !document.getElementById('fenetre-nuage').hidden, null, { timeout: 8000 }).catch(() => {});
+            await A.page.waitForFunction(() => !document.getElementById('fenetre-morceaux').hidden, null, { timeout: 8000 }).catch(() => {});
             let e = await etat(A.page);
             check(e.titres.length === 2 && !e.titres.includes('Supprimé par erreur'), 'un morceau supprimé n\'est pas dans la liste principale');
-            check(e.corbeilleVisible && e.corbeille.join() === 'Supprimé par erreur', 'mais il est dans « Supprimés récemment »');
-            await A.page.evaluate(() => document.querySelector('#nuage-corbeille .nuage-ligne button').click());
-            await A.page.waitForFunction(() => window.app.editeur.partition.meta.titre === 'Supprimé par erreur', null, { timeout: 6000 }).catch(() => {});
-            const r = await A.page.evaluate(() => ({ fermee: document.getElementById('fenetre-nuage').hidden, titre: window.app.editeur.partition.meta.titre, n: window.app.onglets.length, d: window.__backend.docs['users/u1/apps/tabhub'].docs['2026-01-09T00-00-00-000Z'].d, msg: document.getElementById('message').textContent }));
-            check(r.titre === 'Supprimé par erreur' && r.d === false && /restauré/.test(r.msg), `« Restaurer » le rend à la liste ET le rouvre (index : d = ${r.d}, message : « ${r.msg} »)`);
-            check(r.fermee, 'et la fenêtre se referme sur le morceau rouvert (on ne reste pas devant la liste)');
-            await A.page.evaluate(() => window.app.ouvrirNuage());
+            check(e.corbeille.join() === 'Supprimé par erreur', 'mais il est dans « Supprimés »');
+            await A.page.evaluate(() => document.querySelector('#morceaux-liste .corbeille button').click());
+            await A.page.waitForFunction(() => window.__backend.docs['users/u1/apps/tabhub'].docs['2026-01-09T00-00-00-000Z'].d === false && !document.querySelector('#morceaux-liste .corbeille'), null, { timeout: 6000 }).catch(() => {});
+            const r = await A.page.evaluate(() => ({ d: window.__backend.docs['users/u1/apps/tabhub'].docs['2026-01-09T00-00-00-000Z'].d, msg: document.getElementById('message').textContent }));
+            check(r.d === false && /restauré/.test(r.msg), `« Restaurer » le rend à la liste (index : d = ${r.d}, message : « ${r.msg} »)`);
             e = await etat(A.page);
-            check(!e.corbeille.length && !e.corbeilleVisible && e.titres.includes('Supprimé par erreur'), 'et la corbeille se vide : il est maintenant dans la liste principale');
+            check(e.ouverte && !e.corbeille.length && e.vus.includes('Supprimé par erreur'), 'et la corbeille se vide : il est maintenant dans la liste principale');
         } finally { await A.fermer(); }
     }
 
@@ -153,18 +150,18 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
     {
         const A = await ouvrirApp({ avant: [...connecte(), peupler(trois())] });
         try {
-            await A.page.waitForFunction(() => !document.getElementById('fenetre-nuage').hidden, null, { timeout: 8000 }).catch(() => {});
-            await A.page.evaluate(() => [...document.querySelectorAll('#nuage-liste .nuage-ligne')].find((l) => l.textContent.includes('Premier riff')).querySelectorAll('button')[1].click());
+            await A.page.waitForFunction(() => !document.getElementById('fenetre-morceaux').hidden, null, { timeout: 8000 }).catch(() => {});
+            await A.page.click('.morceau-ligne:has-text("Premier riff") .morceau-menu'); await A.page.click('#menu-morceau button:has-text("Supprimer")');
             await A.page.waitForSelector('#fenetre-dialogue:not([hidden])', { timeout: 4000 });
             const texte = await A.page.evaluate(() => document.getElementById('fenetre-dialogue').innerText);
-            check(/Supprimés récemment/.test(texte) && !/console Firebase/.test(texte), 'la confirmation de suppression renvoie à « Supprimés récemment » et plus à la console Firebase');
+            check(/Supprimés/.test(texte) && !/console Firebase/.test(texte), 'la confirmation de suppression renvoie à « Supprimés » et plus à la console Firebase');
             await A.page.evaluate(() => [...document.querySelectorAll('#fenetre-dialogue .dialogue-actions button')].find((b) => b.textContent.trim() === 'Supprimer').click());
-            await A.page.waitForFunction(() => document.querySelectorAll('#nuage-corbeille .nuage-ligne').length === 1, null, { timeout: 5000 }).catch(() => {});
+            await A.page.waitForFunction(() => document.querySelectorAll('#morceaux-liste .corbeille .morceau-ligne').length === 1, null, { timeout: 5000 }).catch(() => {});
             let e = await etat(A.page);
-            check(e.corbeille.join() === 'Premier riff' && e.titres.length === 2 && e.nombre === '(2)', 'supprimé : le morceau passe dans « Supprimés récemment » et le compte tombe à 2');
-            await A.page.evaluate(() => document.querySelector('#nuage-corbeille .nuage-ligne button').click());
-            await A.page.waitForFunction(() => window.app.editeur.partition.meta.titre === 'Premier riff', null, { timeout: 6000 }).catch(() => {});
-            check(await A.page.evaluate(() => window.app.editeur.partition.meta.titre) === 'Premier riff', 'et restauré aussitôt, sans rien perdre');
+            check(e.corbeille.join() === 'Premier riff' && e.titres.length === 2 && e.nombre === '(2)', 'supprimé : le morceau passe dans « Supprimés » et le compte tombe à 2');
+            await A.page.evaluate(() => document.querySelector('#morceaux-liste .corbeille button').click());
+            await A.page.waitForFunction(() => window.app.morceauxConnus().filter((x) => !x.supprime).length === 3, null, { timeout: 6000 }).catch(() => {});
+            e = await etat(A.page); check(e.titres.includes('Premier riff') && !e.corbeille.length, 'et restauré aussitôt, sans rien perdre');
         } finally { await A.fermer(); }
     }
 
@@ -179,7 +176,7 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
             let e = await etat(A.page);
             check(e.titres.length === 2 && !e.titres.includes('Troisième riff'), 'un morceau manque à la liste (le nuage l\'a, l\'index ne le nomme plus)');
             await A.page.click('#nuage-retrouver');
-            await A.page.waitForFunction(() => document.querySelectorAll('#nuage-liste .nuage-ligne').length === 3, null, { timeout: 5000 }).catch(() => {});
+            await A.page.waitForFunction(() => window.app.morceauxConnus().filter((e) => !e.supprime).length === 3, null, { timeout: 5000 }).catch(() => {});
             e = await etat(A.page);
             check(e.titres.includes('Troisième riff') && /1 morceau retrouvé/.test(e.message), `« Retrouver mes morceaux » le remet dans la liste, et le dit (« ${e.message} »)`);
             check(await A.page.evaluate(() => { const b = document.getElementById('nuage-retrouver'); return !b.disabled && /Retrouver mes morceaux/.test(b.textContent); }),
@@ -197,7 +194,7 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
             await A.page.evaluate(() => window.app.ouvrirNuage());
             await A.page.click('#nuage-retrouver'); await attendre(300);
             const e = await etat(A.page);
-            check(/Connecte-toi/.test(e.message) && e.titres.length === 0 && !e.corbeilleVisible, 'pas connecté : rien n\'est listé, et « Retrouver » dit de se connecter d\'abord (elle ne plante pas, ne propose rien de faux)');
+            check(/Connecte-toi/.test(e.message) && e.titres.length === 0 && !(await A.page.textContent('#nuage-nombre')), 'pas connecté : rien n\'est listé, et « Retrouver » dit de se connecter d\'abord (elle ne plante pas, ne propose rien de faux)');
             check(!e.accueil, 'et la fenêtre ne s\'est pas ouverte d\'elle-même : elle n\'a rien à proposer sans compte');
         } finally { await A.fermer(); }
     }
@@ -207,12 +204,16 @@ const cle = (id) => id.replace(/[^A-Za-z0-9_-]/g, '-');
         const liste = [...trois(), morceau('2026-01-09T00:00:00.000Z', 'Supprimé par erreur', Date.now() - 500, true)];
         const A = await ouvrirApp({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, avant: [...connecte(), peupler(liste)] });
         try {
-            await A.page.waitForFunction(() => !document.getElementById('fenetre-nuage').hidden, null, { timeout: 8000 }).catch(() => {});
-            const g = await A.page.evaluate(() => {
-                const f = document.querySelector('#fenetre-nuage .fenetre').getBoundingClientRect();
-                const bs = [...document.querySelectorAll('#fenetre-nuage .nuage-ligne button, #nuage-retrouver')].map((b) => b.getBoundingClientRect());
+            await A.page.waitForFunction(() => !document.getElementById('fenetre-morceaux').hidden, null, { timeout: 8000 }).catch(() => {});
+            const mesurer = (sel, dans) => A.page.evaluate(([sel, dans]) => {
+                const f = document.querySelector(dans + ' .fenetre').getBoundingClientRect();
+                const bs = [...document.querySelectorAll(sel)].map((b) => b.getBoundingClientRect());
                 return { debord: document.documentElement.scrollWidth - innerWidth, dedans: bs.every((r) => r.left >= f.left - 1 && r.right <= f.right + 1), hmin: Math.round(Math.min(...bs.map((r) => r.height))), n: bs.length };
-            });
+            }, [sel, dans]);
+            const a = await mesurer('#morceaux-liste .morceau-menu, #morceaux-liste .morceau-ouvrir, #fenetre-morceaux .btn-neutre:not([hidden]):not(#morceaux-choix *):not(details:not([open]) *)', '#fenetre-morceaux');
+            await A.page.evaluate(() => { window.app.fermerFenetres(); window.app.ouvrirNuage(); });
+            const b = await mesurer('#nuage-morceaux, #nuage-retrouver, #nuage-tout-exporter, #nuage-tout-importer', '#fenetre-nuage');
+            const g = { debord: Math.max(a.debord, b.debord), dedans: a.dedans && b.dedans, n: a.n + b.n, hmin: Math.min(a.hmin, b.hmin) };
             check(g.debord <= 0 && g.dedans && g.n >= 8, `sur téléphone (390 px) : la fenêtre ne déborde pas et tous ses boutons restent dedans (${g.n} boutons)`);
             check(g.hmin >= 32, `et les boutons se visent au doigt (le plus bas : ${g.hmin} px)`);
             check(A.erreurs.length === 0, `aucune erreur JavaScript — ${A.erreurs.slice(0, 2).join(' | ')}`);

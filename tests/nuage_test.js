@@ -126,11 +126,13 @@ const attendre = (ms) => new Promise(r => setTimeout(r, ms));
         const nAvant = await page.evaluate(() => window.app.onglets.length);
         check(nAvant === 1, 'un morceau distant ne s\'ouvre PAS d\'office (un seul onglet reste ouvert)');
         await page.click('#btn-nuage');
-        const liste = await page.evaluate(() => [...document.querySelectorAll('#nuage-liste .nuage-ligne-titre')].map(e => e.textContent));
-        check(liste.includes('Riff venu du téléphone'), 'il apparaît dans la liste du nuage');
+        check(/^\d+ morceaux? dans le nuage/.test(await page.textContent('#nuage-nombre')), 'la fenêtre du nuage dit combien de morceaux il contient');
+        await page.click('#nuage-morceaux'); await attendre(100);
+        const liste = await page.evaluate(() => [...document.querySelectorAll('#morceaux-liste .morceau-titre')].map(e => e.textContent));
+        check(liste.includes('Riff venu du téléphone'), 'il apparaît dans « Mes morceaux », où mène la fenêtre du nuage');
         await page.evaluate(() => {
-            [...document.querySelectorAll('#nuage-liste .nuage-ligne')]
-                .find(l => l.textContent.includes('Riff venu du téléphone')).querySelector('button').click();
+            [...document.querySelectorAll('.morceau-ligne')]
+                .find(l => l.textContent.includes('Riff venu du téléphone')).querySelector('.morceau-ouvrir').click();
         });
         await page.waitForFunction(() => window.app.onglets.length === 2, null, { timeout: 4000 }).catch(() => {});
         const ouvert = await page.evaluate(() => ({ n: window.app.onglets.length, titre: window.app.editeur.partition.meta.titre }));
@@ -286,27 +288,22 @@ const attendre = (ms) => new Promise(r => setTimeout(r, ms));
         check(await pg.evaluate(() => /pas une sauvegarde complète/.test(document.body.innerText)), 'un fichier qui n\'est pas une sauvegarde est refusé en clair, et renvoie vers Fichiers > Ouvrir');
 
         // --- 10. Supprimer du nuage : confirmé, et ça ferme l'onglet -----------------------------------------
-        await pg.evaluate(() => {
-            [...document.querySelectorAll('#nuage-liste .nuage-ligne')].find(l => l.textContent.includes('Morceau B')).querySelectorAll('button')[0].click();
-        });
+        await pg.evaluate(() => { window.app.fermerFenetres(); return window.app.ouvrirMorceaux(); });
+        await pg.click('.morceau-ligne:has-text("Morceau B") .morceau-ouvrir');
         await pg.waitForFunction(() => window.app.editeur.partition.meta.titre === 'Morceau B', null, { timeout: 4000 }).catch(() => {});      // il prend la place de la page blanche
-        await pg.evaluate(() => { window.app.ouvrirNuage(); });
-        await pg.evaluate(() => {
-            [...document.querySelectorAll('#nuage-liste .nuage-ligne')].find(l => l.textContent.includes('Morceau B')).querySelectorAll('button')[1].click();
-        });
+        await pg.evaluate(() => { window.app.fermerFenetres(); return window.app.ouvrirMorceaux(); });
+        await pg.click('.morceau-ligne:has-text("Morceau B") .morceau-menu'); await pg.click('#menu-morceau button:has-text("Supprimer")');
         await attendre(200);
         const dialogue = await pg.evaluate(() => { const d = document.getElementById('fenetre-dialogue'); return d && !d.hidden ? d.innerText : ''; });
-        check(/Supprimer « Morceau B » \?/.test(dialogue) && /reste conservé/.test(dialogue), 'supprimer demande confirmation, et dit que le contenu reste dans le nuage');
+        check(/Supprimer « Morceau B » \?/.test(dialogue) && /restaurer/.test(dialogue), 'supprimer demande confirmation, et dit que cela se rattrape');
         // D'abord ANNULER : rien ne doit bouger.
         await pg.evaluate(() => { [...document.querySelectorAll('#fenetre-dialogue .dialogue-actions button')].find(b => /Annuler/.test(b.textContent)).click(); });
         await attendre(400);
         check(await pg.evaluate(() => window.__backend.docs['users/u1/apps/tabhub'].docs['2026-02-02T00-00-00-000Z'].d) === false
             && await pg.evaluate(() => window.app.editeur.partition.meta.titre) === 'Morceau B',
             'annuler la suppression ne supprime RIEN (le morceau est toujours dans le nuage, son onglet toujours ouvert)');
-        await pg.evaluate(() => { window.app.ouvrirNuage(); });
-        await pg.evaluate(() => {
-            [...document.querySelectorAll('#nuage-liste .nuage-ligne')].find(l => l.textContent.includes('Morceau B')).querySelectorAll('button')[1].click();
-        });
+        await pg.evaluate(() => { window.app.fermerFenetres(); return window.app.ouvrirMorceaux(); });
+        await pg.click('.morceau-ligne:has-text("Morceau B") .morceau-menu'); await pg.click('#menu-morceau button:has-text("Supprimer")');
         await attendre(200);
         await pg.evaluate(() => { [...document.querySelectorAll('#fenetre-dialogue .dialogue-actions button')].find(b => b.textContent.trim() === 'Supprimer').click(); });
         await pg.waitForFunction(() => window.__backend.docs['users/u1/apps/tabhub'].docs['2026-02-02T00-00-00-000Z'].d === true, null, { timeout: 4000 }).catch(() => {});
