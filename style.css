@@ -1036,7 +1036,7 @@ input.champ[type="number"] { width: 54px; text-align: center; }
    contenu). `height: 0` reste en défense : la hauteur par défaut d'un `<hr>` (pensé pour un
    document, pas une fine ligne de menu) varie selon le navigateur, autant ne rien lui laisser au
    hasard. */
-.menu-contextuel .separateur { height: 0; border: none; border-top: 1px solid var(--btn-neutral-border-hover); margin: 4px 2px; }
+.menu-contextuel .separateur { width: auto; height: 0; border: none; border-top: 1px solid var(--btn-neutral-border-hover); margin: 4px 2px; }
 
 .rubrique > h3 {
     margin: 0 0 8px; font-size: var(--fs-2xs); font-weight: 800;
@@ -2209,8 +2209,6 @@ body.avec-pave .dpad-flottant { display: grid; }
    MES MORCEAUX (voir ui/morceaux.js)
    ============================================================ */
 .liste-formats { display: flex; flex-direction: column; gap: 8px; }
-/* Dans un menu, le trait s'étend sur la largeur (le conteneur est en colonne : sans cela il se réduisait à un point). */
-.menu-contextuel > hr.separateur { width: auto; height: 1px; align-self: stretch; margin: 5px 8px; border: 0; background: var(--border); }
 .choix-format { font-family: inherit; display: flex; flex-direction: column; gap: 2px; min-height: 48px; padding: 9px 12px; text-align: left; color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .choix-format strong { font-size: var(--fs-sm); }
 .choix-format span { font-size: var(--fs-xs); color: var(--text-muted); }
