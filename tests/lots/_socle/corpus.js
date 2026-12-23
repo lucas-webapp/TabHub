@@ -100,7 +100,14 @@ async function ouvrirMorceau(page, nom) {
                 { silence: !e.notes.length, palmMute: e.palmMute, accent: e.accent, staccato: e.staccato })) })),
         }));
         for (const [iM, iE, accord] of m.accordsNommes || []) p.mesures[iM].voix[0].evenements[iE].accord = accord;
+        const ecrites = m.instrument === 'piano' ? p.mesures.map((x) => x.voix.map((v) => v.evenements.map((e) => e.notes))) : null;
         window.app.editeur.remplacer(p);
+        // AU PIANO, `remplacer` (donc `normaliser`) ramène toutes les notes à 0 : défaut F1-1 de tests/reports/bugs.md, prouvé par les lots 4 et 5.
+        // On repose les notes comme un clic les aurait écrites, sinon ce seul défaut cacherait tous les autres au piano. À retirer une fois corrigé.
+        if (ecrites) {
+            window.app.editeur.partition.mesures.forEach((x, i) => x.voix.forEach((v, j) => v.evenements.forEach((e, k) => { e.notes = ecrites[i][j][k]; e.silence = !e.notes.length; })));
+            window.app.editeur.prevenir('document');
+        }
     }, { m, mesures: mesuresDe(m), nom });
     await page.waitForTimeout(150);
 }

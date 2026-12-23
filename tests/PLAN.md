@@ -7,7 +7,7 @@ d'abord l'organisation, « puis tout lancer à la suite » à la reprise. **Ce f
 
 | Lot | Ce qu'il traque | Écrans | Tests écrits | Lancé | Défauts |
 |---|---|---|---|---|---|
-| 1 `1-ecriture` | ce qu'on tape n'est pas ce qui s'écrit | souris et clavier | ☐ | ☐ | |
+| 1 `1-ecriture` | ce qu'on tape n'est pas ce qui s'écrit | souris et clavier | ☑ | ☑ 23/12 | 8 |
 | 2 `2-son` | ce qu'on entend n'est pas ce qui est écrit | un seul (le son ne dépend pas de l'écran) | ☐ | ☐ | |
 | 3 `3-affichage` | déborde, se chevauche, est coupé, ne suit pas | les cinq | ☐ | ☐ | |
 | 4 `4-fichiers` | un export ou un import perd ou change la musique | un seul | ☐ | ☐ | |
@@ -16,7 +16,7 @@ d'abord l'organisation, « puis tout lancer à la suite » à la reprise. **Ce f
 | 7 `7-robustesse` | casse après une suite de gestes imprévue | un seul + Android | ☐ | ☐ | |
 | 8 bancs | régression sur ce qui est déjà protégé (88 bancs) | — | ☑ | ☑ 23/12, tous verts | 0 |
 
-**Prêt** : `playwright.config.js`, le socle (`tests/lots/_socle/`), le lanceur `tests/lots.sh`. **Pas encore écrits : les tests des lots 1 à 7.**
+**Prêt** : `playwright.config.js`, le socle (`tests/lots/_socle/`), le lanceur `tests/lots.sh`. **Pas encore écrits : les lots sans coche ci-dessus. Défauts : `tests/reports/bugs.md`.**
 Du socle, seule l'écoute du son a été essayée, sur un seul morceau (« melodie », son de secours) : 15 attaques attendues, 15 entendues, justes et à l'heure.
 Le piano factice, le reste du corpus et `controler` n'ont **jamais tourné** : un rouge au premier passage peut venir du socle, le vérifier avant d'accuser l'appli.
 

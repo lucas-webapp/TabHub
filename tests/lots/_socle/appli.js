@@ -75,7 +75,7 @@ function controler(page, { mesuresJustes = true } = {}) {
         const D = await import('/src/model/duration.js');
         const app = window.app, ed = app.editeur, p = ed.partition, d = [];
         const max = p.piste.instrument === 'piano' ? 127 : 24;
-        const ids = new Set();
+        const ids = new Set(); let doubles = 0;
         if (!p.mesures.length) d.push('le morceau n\'a plus aucune mesure');
         p.mesures.forEach((m, iM) => m.voix.forEach((v, iV) => {
             const ou = `mesure ${iM + 1}, voix ${iV + 1}`;
@@ -86,7 +86,7 @@ function controler(page, { mesuresJustes = true } = {}) {
                 if (!(noires > 0) || !Number.isFinite(noires)) d.push(`${ou}, n° ${iE + 1} : durée impossible ${JSON.stringify(e.duree)}`);
                 total += noires;
                 if (e.silence && e.notes.length) d.push(`${ou}, n° ${iE + 1} : un silence qui porte des notes`);
-                if (ids.has(e.id)) d.push(`${ou}, n° ${iE + 1} : identifiant en double`);
+                if (ids.has(e.id)) doubles++;
                 ids.add(e.id);
                 const vues = new Set();
                 for (const n of e.notes) {
@@ -100,6 +100,7 @@ function controler(page, { mesuresJustes = true } = {}) {
             const capacite = M.capaciteMesure(p, iM);
             if (mesuresJustes && Math.abs(total - capacite) > 1e-6) d.push(`${ou} : ${+total.toFixed(4)} temps écrits pour ${capacite}`);
         }));
+        if (doubles) d.push(`${doubles} évènement(s) portent l'identifiant d'un autre`);
         const c = ed.curseur, voix = p.mesures[c.mesure]?.voix[c.voix];
         if (!voix || !voix.evenements[c.evenement]) d.push(`curseur hors du morceau ${JSON.stringify(c)}`);
 

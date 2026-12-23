@@ -23,6 +23,7 @@ module.exports = defineConfig({
         locale: 'fr-FR',
         timezoneId: 'Europe/Paris',
         trace: 'off',
+        actionTimeout: 10_000,      // un bouton recouvert échoue tout de suite, au lieu d'épuiser le temps du test
         screenshot: 'only-on-failure',
         serviceWorkers: 'block',
         launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] },
