@@ -79,6 +79,7 @@ npm i -g playwright && playwright install chromium   # une fois
 python3 -m http.server 8945                          # depuis la racine du dépôt
 node tests/modele_test.js                            # un banc
 tests/run_all.sh                                     # tous, en série
+bash tests/lancer.sh nuage css_equilibre             # ces bancs-là, serveur compris (sans nom : tous, en 3 lots)
 ```
 
 `TABHUB_URL` remplace l'adresse par défaut (`http://localhost:8945`).
