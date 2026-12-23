@@ -1008,8 +1008,9 @@ input.champ[type="number"] { width: 54px; text-align: center; }
     background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
     box-shadow: 0 14px 38px rgba(0, 0, 0, .55);
     padding: 6px; display: flex; flex-direction: column; gap: 1px;
-    /* Jamais plus haut que l'écran : sur un petit téléphone, les dernières entrées sortaient par le bas. Au-delà, il défile. */
-    box-sizing: border-box; max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain;
+    /* Jamais plus haut que l'écran : sur un petit téléphone, les dernières entrées sortaient par le bas. Au-delà, il défile.
+       Et une bande libre reste au-dessus de lui : sans elle, il couvrait tout et il n'y avait plus où toucher pour le fermer. */
+    box-sizing: border-box; max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px); overflow-y: auto; overscroll-behavior: contain;
 }
 .menu-contextuel[hidden] { display: none; }
 .menu-contextuel button {
@@ -1320,6 +1321,31 @@ body.avec-pave .dpad-flottant { display: grid; }
     background-image: none; background-color: var(--btn-green-1);
     border-color: var(--btn-green-border); color: var(--btn-text);
 }
+/* AU TÉLÉPHONE, onze touches sur une ligne faisaient 30 px chacune, trop étroites pour un pouce (défaut T3-1). Deux lignes de sept
+   places, Effacer et Insérer au bout de la seconde : 4 px de haut de MOINS qu'avant. */
+@media (max-width: 559px) {
+    .pave-tactile:not([hidden]) { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 5px 4px; padding: 5px 6px 8px; }
+    .pave-tactile .rangee-pave { display: contents; }
+    .pave-tactile .btn-case { grid-column: span 2; padding: 0; }
+    .pave-tactile .btn-pave-large { grid-column: span 3; padding: 0; font-size: var(--fs-xs); }
+    .pave-tactile .etat-pave { display: none; }
+}
+/* TÉLÉPHONE COUCHÉ : il ne restait que 69 px pour la partition (défaut T5-1). Le pavé tient sur une ligne, les deux rangées d'outils
+   aussi (chacune défile de son côté). La largeur minimale écarte le téléphone DROIT dont le clavier a mangé la moitié de l'écran :
+   il se déclare « couché » lui aussi. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+    .pave-tactile:not([hidden]) { flex-direction: row; gap: 4px; padding: 5px 8px; position: relative; }
+    .pave-tactile .rangee-pave { gap: 4px; }
+    .pave-tactile .rangee-cases { flex: 1 1 auto; }
+    .pave-tactile .btn-case { min-width: 40px; padding: 0; }
+    .pave-tactile .btn-pave-large { padding: 0 7px; font-size: var(--fs-xs); }
+    .transport-gauche { display: none; }     /* le pavé dit déjà où l'on écrit, juste au-dessus */
+    .pave-tactile .etat-pave { display: block; position: absolute; right: 8px; bottom: calc(100% + 4px); padding: 2px 8px; border-radius: 8px; background: var(--card-bg); pointer-events: none; }
+    .barre-outils.barre-outils { flex-direction: row; }
+    .barre-outils .rangee-outils { min-width: 0; }
+    .barre-outils .rangee-outils-ecriture { flex: 0 1 auto; }
+    .barre-outils .rangee-outils-reste { flex: 1 1 0; }
+}
 .btn-pave-large { flex: 0 0 auto; font-size: var(--fs-sm); font-weight: 600; }
 .etat-pave {
     margin-left: auto; padding-right: 4px;
@@ -1344,6 +1370,13 @@ body.avec-pave .dpad-flottant { display: grid; }
        est reprise plus bas, dans le bloc téléphone, où la place manque vraiment. */
     .btn-lecture { height: var(--h-bouton); }
     .menu-contextuel button { padding: 12px 12px; }
+    /* Les plus petites cibles restantes (défaut T3-1) : flèches de défilement, mesures par ligne, repère de position. */
+    .fleche-outils:not(.invisible) { width: 40px; height: var(--h-bouton); }
+    .btn-mesures-ligne, .btn-vitesse-valeur { min-width: 40px; }
+    #info-position { min-height: 40px; }
+    /* Plus larges, les boutons « mesures par ligne » n'entraient plus dans leur moitié de barre sur une tablette tenue debout. */
+    .transport-droite { flex: 0 0 auto; }
+    .transport-droite .etiquette-affichage { display: none; }
     /* LE DOIGT DÉFILE, IL NE LASSOTE PAS. Le lasso de sélection multiple (voir main.js,
        demarrerGeste) est un geste de SOURIS ; au doigt, glisser sur une partition veut dire la faire
        défiler, sans exception — et c'est aussi le seul moyen d'atteindre le reste du morceau sur un
@@ -1568,7 +1601,8 @@ body.avec-pave .dpad-flottant { display: grid; }
        nombre plutôt que quatre réglages au jugé, et de quoi loger sans serrer le plus large des
        quatre contenus (une icône de 18px, soit 9px de marge de chaque côté). `min-width` et non
        `width` pour ♭/♯ : le bouton doit pouvoir s'élargir si son glyphe grandissait un jour. */
-    .btn-transposer { min-width: 36px; }
+    /* ♭ et ♯ remontés à 40 px (défaut T3-1) : la rangée tient encore à 360 px. */
+    .btn-transposer { min-width: 40px; }
     #champ-tempo { width: 44px; padding: 0 4px; }
     /* Les deux métronomes cessent d'être CARRÉS : 38 × 44 pour une icône de 18px, c'est encore 10px
        de marge de chaque côté. Restreint à cette rangée — `.btn-icone` sert aussi la barre du haut

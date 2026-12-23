@@ -15,6 +15,12 @@ const { check, exiger, plan, bilan } = creerHarnais('clavier, fenêtres et écri
     const ouverte = (id) => page.evaluate((id) => !document.getElementById(id).hidden, id);
     const focusPartition = () => page.evaluate(() => document.getElementById('zone-partition').focus());
     try {
+        // --- 0. « ? » AVANT tout clic sur le bouton d'aide, qui la remplissait -------------------------
+        await focusPartition();
+        await page.keyboard.press('Shift+?');
+        check(await page.evaluate(() => /Triolet/i.test(document.getElementById('fenetre-aide').innerText)), 'l\'aide ouverte par « ? » est remplie');
+        await page.keyboard.press('Escape');
+
         // --- 1. Une fenêtre ouverte retient le clavier -----------------------------------------------
         await focusPartition();
         await page.keyboard.press('Digit5');
@@ -36,10 +42,6 @@ const { check, exiger, plan, bilan } = creerHarnais('clavier, fenêtres et écri
         await page.evaluate(() => { window.__enreg = 0; const v = window.app.enregistrer.bind(window.app); window.app.enregistrer = () => { window.__enreg++; return v(); }; });
         await page.keyboard.press('Control+s');
         check(await page.evaluate(() => window.__enreg) === 1 && await ouverte('fenetre-reglages'), 'Ctrl+S enregistre quand même, sans fermer la fenêtre');
-        await page.keyboard.press('Escape');
-        await focusPartition();
-        await page.keyboard.press('Shift+?');
-        check(await page.evaluate(() => /Triolet/i.test(document.getElementById('fenetre-aide').innerText)), 'l\'aide ouverte par « ? » est remplie');
         await page.keyboard.press('Escape');
 
         // --- 2. Alt+3 -----------------------------------------------------------------------------------

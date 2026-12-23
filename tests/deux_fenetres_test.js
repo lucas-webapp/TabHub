@@ -23,7 +23,7 @@ const { ouvrirApp, chargerPlaywright, URL_BASE } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('deux fenêtres');
 
 (async () => {
-    plan(22);
+    plan(23);
     // DEUX PAGES DANS LE MÊME CONTEXTE, et c'est la seule façon de reproduire le cas : deux contextes
     // Playwright distincts ont chacun leur `localStorage` et leur origine privée, donc ne partagent
     // RIEN — le banc passerait sans rien éprouver.
@@ -207,7 +207,11 @@ const { check, exiger, plan, bilan } = creerHarnais('deux fenêtres');
         check(JSON.stringify(await brouillon()) === '["Duo (:88","Duo:99"]', `CHANGÉ DES DEUX CÔTÉS : les deux versions sont gardées (lu : ${JSON.stringify(await brouillon())})`);
         vu = await lire(a);
         check(/deuxième fenêtre/.test(vu.titre) && /autre fenêtre/.test(vu.message), `et c'est DIT, dans le titre et par un message (« ${vu.message.slice(0, 60)}… »)`);
-        await a.evaluate(() => { window.app.editeur.annuler(); window.app._ecrireBrouillon(); });
+        const identite = await a.evaluate(() => {
+            const e = window.app.editeur, avant = e.partition.meta.creeLe; e.annuler(); const apres = e.partition.meta.creeLe;
+            window.app._ecrireBrouillon(); return avant === apres && e.partition.meta.creeLe === avant;
+        });
+        check(identite, 'annuler dans A garde l\'identité donnée au détachement (sinon chaque Ctrl+Z créerait une copie de plus)');
         check(JSON.stringify(await brouillon()) === '["Duo (:120","Duo:99"]', `annuler dans A ne lui rend pas son ancienne identité (lu : ${JSON.stringify(await brouillon())})`);
         await b2.waitForTimeout(300);
         check((await lire(b2)).tempo === 99 && (await lire(b2)).titre === 'Duo', 'et B, pendant ce temps, n\'a rien vu bouger');

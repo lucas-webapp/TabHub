@@ -12,12 +12,12 @@
 // plusieurs pistes que rien, ici, ne distingue.
 
 import { aplatir, hauteurDeNote, positionDebutMesure, signatureEffective, sectionsDe, creerPartition, creerMesure, creerVoix, creerEvenement, creerNote, normaliser,
-         grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne } from '../model/score.js';
+         grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne, parcoursDeLecture, longueurMesure } from '../model/score.js';
 import { grilleDesTemps, deduireSubdivisions, callerSurGrille, bordSuivant, figuresSurGrille,
          detecterSwing } from '../model/rythme.js';
 import { noiresParMesure } from '../model/duration.js';
 import { INSTRUMENTS, hauteurDeCase, accordageParDefaut } from '../model/instruments.js';
-import { nomPour, enregistrerFichier } from './fichiers.js';
+import { nomPour, enregistrerFichier, nettoyerSegment } from './fichiers.js';
 
 /** Résolution du fichier écrit — indépendante du PPQ de Tone.Transport (voir audio/player.js),
  *  qui ne concerne que la LECTURE en mémoire. 480 est la valeur la plus répandue dans l'écosystème
@@ -71,14 +71,17 @@ function chunk(type, octets) {
  * DÉBUT de l'extrait est toujours posée en tic 0, MÊME héritée d'une mesure hors de l'extrait : sans
  * ça, un extrait commençant en 3/4 hérité s'ouvrirait sur un 4/4 par défaut, faux.
  *
- * `options.marqueurs` (`[{ tic, titre }]`, en tics ABSOLUS du morceau ENTIER, avant décalage) pose
+ * LES REPRISES SONT DÉPLIÉES (défaut F2-1) : un fichier MIDI n'a aucun signe de reprise, il ne sait que dérouler. Écrit tel quel,
+ * il enchaînait la 1re et la 2e fois. On suit donc `parcoursDeLecture`, le même ordre qu'à l'écoute ; un extrait ne déplie que
+ * les reprises qui sont dans l'extrait.
+ *
+ * `options.marqueurs` (`[{ mesure, titre }]`) pose
  * un repère MIDI (type 0x06) à chaque section — utilisé par exporterMidi pour le fichier UNIQUE :
  * une section reste navigable dans un DAW même sans demander un fichier par section.
  */
 export function genererMidi(partition, options = {}) {
     const debut = options.debut ?? 0;
     const fin = options.fin ?? (partition.mesures.length - 1);
-    const decalageTic = Math.round(positionDebutMesure(partition, debut) * PPQ);
 
     const plat = aplatir(partition).filter(e => e.mesure >= debut && e.mesure <= fin);
     const parVoix = new Map();
@@ -98,10 +101,30 @@ export function genererMidi(partition, options = {}) {
     // une propriété d'une mesure — mais l'unité de temps, elle, se prend MESURE PAR MESURE, et c'est
     // `grilleTernaire` qui s'en charge. La grille est celle de la partition ENTIÈRE, pas du seul
     // extrait exporté : ses positions sont les positions écrites globales, exactement celles que
-    // porte `entree.debut` (voir aplatir), et `decalageTic` ci-dessous ramène ensuite l'extrait à
-    // zéro. La MÊME grille que la lecture audio (audio/player.js) : ce que l'utilisateur entend dans
+    // porte `entree.debut` (voir aplatir), et le décalage de chaque passage ci-dessous ramène ensuite
+    // l'extrait à zéro. La MÊME grille que la lecture audio (audio/player.js) : ce que l'utilisateur entend dans
     // TabHub et ce que joue son DAW doivent être le même rythme, au tic près.
     const grille = grilleTernaire(partition);
+
+    // --- L'ORDRE JOUÉ : chaque passage d'une mesure, avec sa place sur la ligne du temps du fichier. `jusqua` : la fin de la suite
+    // de mesures qui s'enchaînent comme à l'écrit. Une note tenue ne la dépasse pas : au retour d'une reprise, elle couvrirait la
+    // même note rejouée au début, et le premier « note off » couperait la mauvaise des deux.
+    const passages = [];
+    let place = 0;
+    let ordre = parcoursDeLecture({ mesures: partition.mesures.slice(debut, fin + 1) });
+    // Un extrait qui commence DANS une maison de 2e fois n'a pas de premier passage : elle serait sautée. On le déroule tel quel.
+    if (debut > 0 && new Set(ordre).size < fin - debut + 1) ordre = Array.from({ length: fin - debut + 1 }, (_, k) => k);
+    for (const i of ordre) {
+        const ecrit = positionDebutMesure(partition, debut + i), sonne = sonneDepuisEcrit(grille, ecrit);
+        const longueur = Math.max(0, sonneDepuisEcrit(grille, ecrit + longueurMesure(partition, debut + i)) - sonne);
+        passages.push({ mesure: debut + i, decalage: place - sonne, place, longueur, jusqua: Infinity });
+        place += longueur;
+    }
+    for (let k = passages.length - 2; k >= 0; k--) {
+        passages[k].jusqua = passages[k + 1].mesure === passages[k].mesure + 1 ? passages[k + 1].jusqua : passages[k + 1].place;
+    }
+    const passagesDe = new Map();
+    for (const p of passages) passagesDe.set(p.mesure, [...(passagesDe.get(p.mesure) || []), p]);
 
     // --- Évènements de note, en tics ABSOLUS (triés puis convertis en delta plus bas) ------------
     const evenements = [];   // { tic, estDebut, canal: 0, hauteur, vitesse }
@@ -145,22 +168,25 @@ export function genererMidi(partition, options = {}) {
             // c'est tout l'intérêt de la convention. Seule la sortie est ternarisée.
             const debutSonne = sonneDepuisEcrit(grille, entree.debut);
             const finSonnee = sonneDepuisEcrit(grille, entree.debut + sonnante);
-            const debutTic = Math.round(debutSonne * PPQ) - decalageTic;
-            const finTic = Math.max(debutTic + 1, Math.round(finSonnee * PPQ) - decalageTic);
-            evenements.push({ tic: debutTic, estDebut: true, hauteur: midi, vitesse });
-            evenements.push({ tic: finTic, estDebut: false, hauteur: midi, vitesse: 0 });
+            for (const { decalage, jusqua } of passagesDe.get(entree.mesure) || []) {
+                const debutTic = Math.round((debutSonne + decalage) * PPQ);
+                const finTic = Math.max(debutTic + 1, Math.round(Math.min(finSonnee + decalage, jusqua) * PPQ));
+                evenements.push({ tic: debutTic, estDebut: true, hauteur: midi, vitesse });
+                evenements.push({ tic: finTic, estDebut: false, hauteur: midi, vitesse: 0 });
+            }
         }
     }
 
     // --- Changements de signature, au tic de la mesure qui les porte -----------------------------
-    // La signature EFFECTIVE au tic 0 d'abord (voir la note ci-dessus), puis tout changement
-    // EXPLICITE strictement après — jamais celui de `debut` lui-même, déjà couvert par la première.
-    const signatures = [{ tic: 0, signature: signatureEffective(partition, debut) }];
-    partition.mesures.forEach((m, i) => {
-        if (i > debut && i <= fin && m.signature) {
-            signatures.push({ tic: Math.round(positionDebutMesure(partition, i) * PPQ) - decalageTic, signature: m.signature });
+    // La signature EFFECTIVE au tic 0 d'abord (voir la note ci-dessus), puis à chaque passage où elle CHANGE par rapport à ce qui
+    // vient d'être joué : au retour d'une reprise, c'est la signature du début qu'il faut reposer, même si rien n'y est écrit.
+    const signatures = [];
+    for (const { mesure, place: ou } of passages) {
+        const signature = signatureEffective(partition, mesure), avant = signatures[signatures.length - 1]?.signature;
+        if (!avant || avant.battements !== signature.battements || avant.unite !== signature.unite) {
+            signatures.push({ tic: Math.round(ou * PPQ), signature });
         }
-    });
+    }
 
     // --- Assemblage : delta-tics, méta-évènements, note on/off -----------------------------------
     const brut = [];   // { tic, octets }
@@ -168,8 +194,7 @@ export function genererMidi(partition, options = {}) {
     brut.push({ tic: 0, octets: metaTempo(partition.meta.tempo || 120) });
     for (const s of signatures) brut.push({ tic: s.tic, octets: metaSignature(s.signature) });
     for (const mk of (options.marqueurs || [])) {
-        const tic = Math.round(mk.tic) - decalageTic;
-        if (tic >= 0) brut.push({ tic, octets: metaTexte(0x06, mk.titre) });
+        for (const { place: ou } of passagesDe.get(mk.mesure) || []) brut.push({ tic: Math.round(ou * PPQ), octets: metaTexte(0x06, mk.titre) });
     }
     for (const e of evenements) {
         brut.push({ tic: e.tic, octets: [e.estDebut ? 0x90 : 0x80, e.hauteur & 0x7f, e.vitesse & 0x7f] });
@@ -229,7 +254,7 @@ function titreSection(section, index) {
 export async function exporterMidi(partition, racine) {
     const sections = sectionsDe(partition);
     const marqueurs = sections.length > 1
-        ? sections.map((s, i) => ({ tic: Math.round(positionDebutMesure(partition, s.debut) * PPQ), titre: titreSection(s, i) }))
+        ? sections.map((s, i) => ({ mesure: s.debut, titre: titreSection(s, i) }))
         : undefined;
     const octets = genererMidi(partition, { marqueurs });
     const nom = nomPour(partition, 'midi', 'mid');   // voir io/fichiers.js, qui décide de la forme
@@ -245,6 +270,16 @@ export async function exporterMidi(partition, racine) {
  */
 export function genererMidiSections(partition) {
     const sections = sectionsDe(partition);
+    // DEUX FICHIERS NE PORTENT JAMAIS LE MÊME NOM : deux « Couplet » dans un morceau, et le second écraserait le premier dans un
+    // dossier choisi. Le suivant devient « Couplet 2 ». On compare ce qui restera dans le nom du fichier, en minuscules.
+    const pris = new Set();
+    const nomLibre = (titre) => {
+        const court = nettoyerSegment(titre, 24);
+        for (let n = 1; ; n++) {
+            const essai = n === 1 ? court : `${court} ${n}`;
+            if (!pris.has(essai.toLowerCase())) { pris.add(essai.toLowerCase()); return essai; }
+        }
+    };
     return sections.map((s, i) => {
         const titre = titreSection(s, i);
         return {
@@ -256,7 +291,7 @@ export function genererMidiSections(partition) {
             // au bon morceau — son analyse prend TOUT ce qui précède le dernier segment comme nom
             // (voir morceauDepuisNomFichier), donc une section qui s'y glisserait comme type
             // casserait le regroupement.
-            nom: nomPour(partition, 'midi', 'mid', titre),
+            nom: nomPour(partition, 'midi', 'mid', nomLibre(titre)),
         };
     });
 }
@@ -316,16 +351,22 @@ export function analyserMidi(bytes) {
     }
     const ntrks = lireU16(v, 10);
 
-    let i = 14;
+    // UN FICHIER COUPÉ (téléchargement interrompu, disque plein) se refuse, plutôt que d'importer un début en disant « Importé »
+    // (défaut F4-2). Une longueur de piste trop grande ne suffit pas à le juger coupé : certains logiciels l'écrivent fausse. Ce
+    // qui compte est d'avoir lu la marque de fin de chaque piste annoncée.
+    const COUPE = 'Ce fichier MIDI est incomplet : il s\'arrête avant la fin. Essayez de le récupérer à nouveau. Votre morceau n\'a pas changé.';
+    let i = 14, pistesLues = 0;
     const notesBrutes = [];
     const signatures = [];
     let microsecondesParNoire = 500000;   // 120 BPM par défaut, si le fichier n'en dit rien
     let nomPiste = null;   // premier nom de piste (méta 0x03) rencontré — devient le titre importé
 
     for (let piste = 0; piste < ntrks && i < v.length; piste++) {
+        if (i + 8 > v.length) throw new Error(COUPE);
         if (texte(i, 4) !== 'MTrk') throw new Error('Fichier MIDI mal formé : un bloc de piste (« MTrk ») était attendu.');
         const longueur = lireU32(v, i + 4);
-        const fin = i + 8 + longueur;
+        const fin = Math.min(v.length, i + 8 + longueur);
+        let finie = i + 8 + longueur <= v.length;
         let p = i + 8, tic = 0, statutCourant = null;
         let ticDernierEvenement = 0;   // pour refermer, à la fin de la piste, ce qui n'a pas de « off »
         // UNE FILE PAR HAUTEUR, et non un seul tic de départ. Une Map hauteur -> tic ne peut retenir
@@ -357,6 +398,7 @@ export function analyserMidi(bytes) {
                 else if (type === 0x58 && longueurMeta >= 2) signatures.push({ tic, battements: v[apresMeta], unite: 2 ** v[apresMeta + 1] });
                 else if ((type === 0x03 || type === 0x01) && !nomPiste && longueurMeta > 0) nomPiste = texte(apresMeta, longueurMeta).trim();
                 p = apresMeta + longueurMeta;
+                if (type === 0x2f) { finie = true; break; }     // fin de piste : rien à lire après
             } else if (statut === 0xf0 || statut === 0xf7) {    // sysex : ignoré, mais sa longueur doit être franchie
                 const [longueurSysex, apresSysex] = lireVLQ(v, p);
                 p = apresSysex + longueurSysex;
@@ -393,8 +435,11 @@ export function analyserMidi(bytes) {
                 if (ticDernierEvenement > debutTic) notesBrutes.push({ pitch, debutTic, finTic: ticDernierEvenement });
             }
         }
+        if (!finie) throw new Error(COUPE);
+        pistesLues++;
         i = fin;
     }
+    if (pistesLues < ntrks) throw new Error(COUPE);
 
     return {
         division,
@@ -740,7 +785,10 @@ export async function analyserFichierMidi(fichier) {
     if (!fichier) throw new Error('Aucun fichier sélectionné.');
     if (fichier.size > 5 * 1024 * 1024) throw new Error('Fichier trop volumineux pour un fichier MIDI (plus de 5 Mo).');
     const octets = new Uint8Array(await fichier.arrayBuffer());
-    return analyserMidi(octets);
+    const analyse = analyserMidi(octets);
+    // AUCUNE NOTE : le dire tout de suite. On proposait sinon de remplacer le morceau par rien.
+    if (!analyse.notes.length) throw new Error('Ce fichier MIDI ne contient aucune note : rien à importer.');
+    return analyse;
 }
 
 /**

@@ -93,6 +93,122 @@ const ligne = (x1, y1, x2, y2, ep, couleur = 'encre') => ({ t: 'ligne', x1, y1, 
 const rect = (x, y, w, h, couleur = 'encre') => ({ t: 'rect', x, y, w, h, couleur });
 
 /**
+ * LARGEUR APPROCHÉE D'UN TEXTE. Le moteur n'a ni canvas ni DOM (il sert l'écran ET le PDF) : il ne mesure pas, il estime,
+ * famille de lettres par famille de lettres et un peu LARGE. Trop large, une ligne se coupe un mot plus tôt ; trop étroit,
+ * elle sortirait de la feuille.
+ */
+function largeurTexte(s, taille, police = 'serif') {
+    let em = 0;
+    for (const c of String(s)) {
+        em += c.codePointAt(0) > 0x2E80 ? 1.3                    // emoji, idéogrammes : un cadratin et plus
+            : /[MWmw@%]/.test(c) ? 0.98 : /[A-ZÀ-ÖØ-Þ&+<>=♯♭]/.test(c) ? 0.74
+            : /[iljtfrI.,;:'!|()\[\] /-]/.test(c) ? 0.36 : 0.56;
+    }
+    return em * taille * (police === 'serif' ? 1 : 1.06);
+}
+
+/** Coupe un texte en lignes qui tiennent dans `largeur` : entre deux mots, ou dans un mot plus long que la ligne entière. */
+function couperTexte(s, taille, largeur) {
+    const lignes = [];
+    let courante = '';
+    for (const mot of String(s).split(/\s+/).filter(Boolean)) {
+        const essai = courante ? `${courante} ${mot}` : mot;
+        if (largeurTexte(essai, taille) <= largeur) { courante = essai; continue; }
+        if (courante) lignes.push(courante);
+        courante = '';
+        for (const c of mot) {
+            if (courante && largeurTexte(courante + c, taille) > largeur) { lignes.push(courante); courante = ''; }
+            courante += c;
+        }
+    }
+    if (courante) lignes.push(courante);
+    return lignes;
+}
+
+/** Le haut et le bas de l'ENCRE d'une tranche de primitives (les étiquettes des bandes, marquées `bande`, ne comptent pas). */
+function etendueVerticale(primitives, debut = 0, fin = primitives.length) {
+    let haut = Infinity, bas = -Infinity;
+    const voir = (...ys) => { for (const y of ys) if (Number.isFinite(y)) { if (y < haut) haut = y; if (y > bas) bas = y; } };
+    for (let i = debut; i < fin; i++) {
+        const p = primitives[i];
+        if (p.bande) continue;
+        if (p.t === 'ligne') voir(Math.min(p.y1, p.y2) - p.ep / 2, Math.max(p.y1, p.y2) + p.ep / 2);
+        else if (p.t === 'rect') voir(p.y, p.y + p.h);
+        else if (p.t === 'texte') voir(p.y - p.taille * 0.75, p.y + p.taille * 0.05);
+        else if (p.t === 'glyphe') { const b = G.boiteDe(p.traits); voir(p.y + b.haut * p.echelle, p.y + b.bas * p.echelle); }
+        else if (p.t === 'poly') voir(...p.pts.map(q => q[1]));
+        else if (p.t === 'courbe') {
+            // Un seul segment « M … C … » : ses bouts et son milieu suffisent (les points de contrôle, eux, sont hors du trait).
+            const n = (p.d.match(/-?\d+(\.\d+)?/g) || []).map(Number);
+            if (n.length === 8) voir(n[1], n[7], (n[1] + 3 * n[3] + 3 * n[5] + n[7]) / 8);
+        }
+    }
+    return { haut, bas };
+}
+
+/**
+ * RANGE DES ÉTIQUETTES SUR AUTANT D'ÉTAGES QU'IL FAUT pour qu'aucune n'en recouvre une autre (noms d'accords longs sur deux
+ * croches voisines, titres de section sur deux mesures de suite). L'étage 0 touche la portée ; une étiquette qui dépasserait le
+ * bord droit recule. Rend la place de chacune, par référence, et le nombre d'étages.
+ */
+function rangerEtiquettes(etiquettes, bord, xMin, ecart) {
+    const finDesRangs = [], places = new Map();
+    for (const e of etiquettes) {
+        const x = Math.max(xMin, Math.min(e.x, bord - e.largeur));
+        let rang = finDesRangs.findIndex(fin => fin + ecart <= x);
+        if (rang < 0) rang = finDesRangs.length;
+        finDesRangs[rang] = x + e.largeur;
+        places.set(e.ref, { rang, x });
+    }
+    return { places, rangs: finDesRangs.length };
+}
+
+/**
+ * CE QUI NE SE SAIT QU'UNE FOIS LE SYSTÈME POSÉ : une note plus haute que la marge, des étiquettes qui se recouvrent, de
+ * l'encre qui descend plus bas que prévu. On pose donc chaque système une première fois avec les réserves ordinaires, on
+ * regarde, et on ne le repose que s'il lui manque de la place : l'immense majorité ne change pas d'un pixel.
+ */
+const SANS_AJUSTEMENT = { extraHaut: 0, places: new Map(), rangsAccords: 1, rangsAnnotations: 1 };
+function poserAvecAjustement(poserSysteme, sys, iSys, primitives, ancrages, liaisons) {
+    const avant = { p: primitives.length, e: ancrages.evenements.length, m: ancrages.mesures.length, l: [...liaisons] };
+    const ajustement = poserSysteme(sys, iSys, SANS_AJUSTEMENT);
+    if (!ajustement) return;
+    primitives.length = avant.p; ancrages.evenements.length = avant.e; ancrages.mesures.length = avant.m; ancrages.systemes.pop();
+    liaisons.clear(); for (const [k, v] of avant.l) liaisons.set(k, v);
+    poserSysteme(sys, iSys, ajustement);
+}
+
+/**
+ * DES CASES À DEUX CHIFFRES SERRÉES SE RECOUVRENT (seize doubles-croches en 12, 13, 14, 15 : « 1:1:1‹15 »). La largeur d'une
+ * mesure ne dépend que de sa signature, et ça reste vrai tant que c'est lisible. Quand ça ne l'est plus, les chiffres de la
+ * mesure rapetissent un peu, puis la mesure ENTIÈRE s'élargit, temps égaux compris, juste assez pour un blanc entre deux chiffres
+ * de la MÊME corde (deux cordes voisines ne se gênent pas).
+ */
+const CHIFFRES_SERRES = 0.85;
+function desserrerChiffres(colonnes, tailleChiffre, S) {
+    const demi = (n, echelle) => (n.ghost ? 1 : String(n.frette).length) * 0.278 * tailleChiffre * echelle;
+    const manque = (echelle) => {
+        let pire = 1;
+        const derniere = new Map();      // corde → { x, demi } du dernier chiffre posé dessus
+        let x = 0;
+        for (const c of colonnes) {
+            const centre = x + c.largeur * 0.42;
+            for (const { ref } of c.evenements) for (const n of ref.notes) {
+                const d = demi(n, echelle), p = derniere.get(n.corde);
+                if (p && centre > p.x) pire = Math.max(pire, (p.demi + d + 0.3 * S) / (centre - p.x));
+                derniere.set(n.corde, { x: centre, demi: d });
+            }
+            x += c.largeur;
+        }
+        return pire;
+    };
+    if (manque(1) <= 1) return { echelle: 1, facteur: 1 };
+    const facteur = manque(CHIFFRES_SERRES);
+    for (const c of colonnes) c.largeur *= facteur;
+    return { echelle: CHIFFRES_SERRES, facteur };
+}
+
+/**
  * L'écart le plus GRAND EN VALEUR ABSOLUE entre ce qu'une voix de la mesure écrit et la capacité —
  * positif si la mesure déborde, négatif s'il lui manque du temps, 0 si tout tombe juste.
  */
@@ -138,6 +254,8 @@ const texte = (x, y, s, o = {}) => ({
     // SVG rendu (voir main.js, l'édition de l'en-tête au clic). Le PDF l'ignore : une classe CSS
     // n'a aucun sens dans un document imprimé (voir render/pdf.js).
     ...(o.classe ? { classe: o.classe } : {}),
+    // `bande` : une étiquette posée dans sa propre bande réservée, que etendueVerticale ne doit pas prendre pour de la musique.
+    ...(o.bande ? { bande: true } : {}),
 });
 /**
  * Pose un glyphe (liste de traits) à l'échelle voulue. L'échelle est TOUJOURS l'interligne courant.
@@ -684,10 +802,12 @@ export function mettreEnPage(partition, options = {}) {
         // ce qu'elle porte. La réglette, qui pose ses graduations sur ces mêmes colonnes, garde donc
         // son espacement régulier — la raison d'être de toute cette répartition.
         const etendue = longueurMesure(partition, i);
-        const largeurNotes = etendue * LARGEUR_PAR_NOIRE * S;
+        let largeurNotes = etendue * LARGEUR_PAR_NOIRE * S;
         repartirParTemps(colonnes, etendue, uniteDeGroupement(sig), largeurNotes);
+        const serre = cordes > 0 ? desserrerChiffres(colonnes, geo.tailleChiffreTab * S, S) : { echelle: 1, facteur: 1 };
+        largeurNotes *= serre.facteur;
         return {
-            index: i, ref: mesure, signature: sig, armure: arm, capacite, colonnes,
+            index: i, ref: mesure, signature: sig, armure: arm, capacite, colonnes, echelleChiffres: serre.echelle,
             largeurNotes,
             // Une signature ou une armure ne se redessine que si la mesure la CHANGE (champ non nul) —
             // c'est précisément l'information que porte le `null` du modèle.
@@ -755,19 +875,19 @@ export function mettreEnPage(partition, options = {}) {
     // l'autre, deux index suffisent — et la pagination du PDF découpe alors la liste au bon endroit
     // sans avoir à deviner à quel système appartient telle ligne d'après son ordonnée.
     const debutCorps = primitives.length;
-    systemes.forEach((sys, iSys) => {
+    const poserSysteme = (sys, iSys, aj) => {
         const debutPrimitives = primitives.length;
         // Bande d'annotation : réservée pour CE système SEULEMENT si l'une de ses mesures en porte
         // une (voir HAUTEUR_ANNOTATION) — jamais pour tous les systèmes, une partition qui n'annote
         // rien ne doit voir aucune de ses lignes s'écarter.
         const aUneAnnotation = sys.mesures.some(m => (m.ref.annotation || '').trim());
-        const extraAnnotation = aUneAnnotation ? HAUTEUR_ANNOTATION * S : 0;
+        const extraAnnotation = aUneAnnotation ? HAUTEUR_ANNOTATION * S * aj.rangsAnnotations : 0;
         // Bande des noms d'accords (« A7 », « E7 »… voir Évènement#accord) : même principe, réservée
         // seulement si l'un des évènements de CE système en porte un — SOUS l'annotation de section
         // si les deux coexistent, celle-ci restant le repère le plus large qu'on cherche d'abord en
         // parcourant la page (voir edit/raccourcis.js#accord).
         const aUnAccord = sys.mesures.some(m => m.ref.voix.some(v => v.evenements.some(e => (e.accord || '').trim())));
-        const extraAccords = aUnAccord ? HAUTEUR_ACCORDS * S : 0;
+        const extraAccords = aUnAccord ? HAUTEUR_ACCORDS * S * aj.rangsAccords : 0;
         // Bande des repères de navigation : voir HAUTEUR_REPERE. LES MAISONS DE REPRISE (1re / 2e
         // fois) l'occupent aussi — ce sont des instructions de parcours au même titre qu'un D.C., et
         // elles se posent au plus près de la musique qu'elles commandent. Les faire cohabiter dans
@@ -776,10 +896,13 @@ export function mettreEnPage(partition, options = {}) {
         // deux hauteurs pour un cas qui n'arrive pas écarterait toutes les lignes pour rien.
         const aUnRepere = sys.mesures.some(m => !!m.ref.repere || m.ref.volta?.length);
         const extraRepere = aUnRepere ? HAUTEUR_REPERE * S : 0;
-        const yAccords = y + extraAnnotation + 1.5 * S;
-        const yAnnotation = y + 1.6 * S;
-        const yPortee = y + geo.margeHaut * S + extraAnnotation + extraAccords + extraRepere;
-        const yRepere = yPortee - geo.margeHaut * S - 0.2 * S;
+        // L'étage 0 d'une bande est le plus BAS : les suivants s'empilent au-dessus (voir rangerEtiquettes).
+        const yAccords = y + extraAnnotation + (aj.rangsAccords - 1) * HAUTEUR_ACCORDS * S + 1.5 * S;
+        const yAnnotation = y + (aj.rangsAnnotations - 1) * HAUTEUR_ANNOTATION * S + 1.6 * S;
+        // `extraHaut` : la place d'une note plus haute que la marge, ENTRE les étiquettes et la portée.
+        const yPortee = y + geo.margeHaut * S + extraAnnotation + extraAccords + extraRepere + aj.extraHaut;
+        const yRepere = yPortee - aj.extraHaut - geo.margeHaut * S - 0.2 * S;
+        const releve = { haut: Infinity, accords: [], annotations: [] };
         const yTab = yPortee + hauteurPortee + ecartPorteeTab * S;
         const xDebut = geo.margeGauche + decalage;
         // Largeur RÉELLE de ce système : la somme des largeurs FIXES de ses propres mesures (voir
@@ -813,12 +936,18 @@ export function mettreEnPage(partition, options = {}) {
                 yPortee, yTab, yAnnotation, yAccords, yRepere, S, ST, cordes, clef, geo, iSys, avecPortee,
                 premiereDuSysteme: iDansSys === 0,
                 liaisons, coupeApres: debutsDeSysteme.has(m.index + 1),
-                xDebutSysteme: xDebut, xFinSysteme: xFin,
+                xDebutSysteme: xDebut, xFinSysteme: xFin, releve, places: aj.places,
             });
         });
 
+        // Ce qui descend sous la marge du bas (hampes et ligatures en tablature seule) agrandit le système : sans quoi la
+        // dernière ligne était coupée par le bord de la feuille.
+        let hauteur = hauteurSysteme + extraAnnotation + extraAccords + extraRepere + aj.extraHaut;
+        const { bas } = etendueVerticale(primitives, debutPrimitives);
+        if (bas > y + hauteur - 0.3 * S) hauteur = bas - y + 0.3 * S;
+
         ancrages.systemes.push({
-            index: iSys, y, hauteur: hauteurSysteme + extraAnnotation + extraAccords + extraRepere, yPortee, yTab, xDebut, xFin, hauteurTab,
+            index: iSys, y, hauteur, yPortee, yTab, xDebut, xFin, hauteurTab,
             // `yBas` : bas de la grille de notation, générique entre les deux mises en page (voir son
             // pendant côté piano dans mettreEnPagePiano) — pour que la bande de boucle et le reste du
             // code d'interaction n'aient jamais à savoir s'il existe une TAB sous la portée.
@@ -826,8 +955,22 @@ export function mettreEnPage(partition, options = {}) {
             debutPrimitives, finPrimitives: primitives.length,
             premiereMesure: sys.mesures[0].index, derniereMesure: sys.mesures[sys.mesures.length - 1].index,
         });
-        y += hauteurSysteme + extraAnnotation + extraAccords + extraRepere + geo.ecartSystemes * S;
-    });
+        if (aj === SANS_AJUSTEMENT) {
+            const bord = Math.max(geo.largeurPage, xFin + geo.margeDroite) - 0.4 * S;
+            const accords = rangerEtiquettes(releve.accords, bord, xDebut, 0.6 * S);
+            const annotations = rangerEtiquettes(releve.annotations, bord, xDebut, 0.8 * S);
+            const manque = yPortee - geo.margeHaut * S - releve.haut;
+            const deplace = [...releve.accords, ...releve.annotations].some(e => (accords.places.get(e.ref) || annotations.places.get(e.ref)).x !== e.x);
+            if (manque > 0.01 || accords.rangs > 1 || annotations.rangs > 1 || deplace) return {
+                extraHaut: manque > 0.01 ? manque + 0.3 * S : 0,
+                places: new Map([...accords.places, ...annotations.places]),
+                rangsAccords: Math.max(1, accords.rangs), rangsAnnotations: Math.max(1, annotations.rangs),
+            };
+        }
+        y += hauteur + geo.ecartSystemes * S;
+        return null;
+    };
+    systemes.forEach((sys, iSys) => poserAvecAjustement(poserSysteme, sys, iSys, primitives, ancrages, liaisons));
 
     // LA PAGE NE RÉTRÉCIT JAMAIS SON CONTENU POUR TENIR DANS largeurPage — un système qui ne peut
     // matériellement pas accueillir sa mesure la plus large sans dépasser (zoom élevé sur un écran
@@ -977,9 +1120,10 @@ function mettreEnPagePiano(partition, geo) {
     if (geo.avecEnTete !== false) y = poserEnTete(primitives, partition, geoDecalee, y);
     const debutCorps = primitives.length;
 
-    systemes.forEach((sys, iSys) => {
+    const poserSysteme = (sys, iSys, aj) => {
         const debutPrimitives = primitives.length;
-        const yPortee = y + geo.margeHaut * S;          // portée de SOL — même nom que guitare/basse,
+        const releve = { haut: Infinity };
+        const yPortee = y + geo.margeHaut * S + aj.extraHaut;          // portée de SOL — même nom que guitare/basse,
         const yPorteeFa = yPortee + hauteurPortee + ecartPortees;   // pour que les ancrages restent lisibles pareil
         const xDebut = geo.margeGauche + decalage;
         const xFin = xDebut + sys.mesures.reduce((t, m) => t + m.enTete + m.largeurNotes + 1.4 * S, 0);
@@ -997,20 +1141,30 @@ function mettreEnPagePiano(partition, geo) {
             x = poserMesurePiano(primitives, ancrages, partition, m, {
                 x, finMesure, yPortee, yPorteeFa, S, iSys, premiereDuSysteme: iDansSys === 0, geo, facteur: 1,
                 liaisons, coupeApres: debutsDeSysteme.has(m.index + 1),
-                xDebutSysteme: xDebut, xFinSysteme: xFin,
+                xDebutSysteme: xDebut, xFinSysteme: xFin, releve,
             });
         });
 
+        // LES NOTES TRÈS GRAVES poussent le bas du système (piste de boucle comprise) : elles étaient coupées par le bord de la
+        // feuille sur la dernière ligne, et se mêlaient à la ligne suivante sur les autres.
+        const basOrdinaire = yPorteeFa + hauteurPortee + NOTES_SOUS_LA_FA * S;
+        const enPlus = Math.max(0, etendueVerticale(primitives, debutPrimitives).bas + 0.4 * S - basOrdinaire);
+        const hauteur = hauteurSysteme + aj.extraHaut + enPlus;
+
         ancrages.systemes.push({
-            index: iSys, y, hauteur: hauteurSysteme, yPortee, yPorteeFa, xDebut, xFin,
+            index: iSys, y, hauteur, yPortee, yPorteeFa, xDebut, xFin,
             // Pendant de guitare/basse (voir l'autre ancrages.systemes.push) : c'est là que commence la piste de boucle, donc
             // sous la place laissée aux notes graves (voir NOTES_SOUS_LA_FA).
-            yBas: yPorteeFa + hauteurPortee + NOTES_SOUS_LA_FA * S,
+            yBas: basOrdinaire + enPlus,
             debutPrimitives, finPrimitives: primitives.length,
             premiereMesure: sys.mesures[0].index, derniereMesure: sys.mesures[sys.mesures.length - 1].index,
         });
-        y += hauteurSysteme + geo.ecartSystemes * S;
-    });
+        const manque = yPortee - geo.margeHaut * S - releve.haut;
+        if (aj === SANS_AJUSTEMENT && manque > 0.01) return { ...SANS_AJUSTEMENT, extraHaut: manque + 0.3 * S };
+        y += hauteur + geo.ecartSystemes * S;
+        return null;
+    };
+    systemes.forEach((sys, iSys) => poserAvecAjustement(poserSysteme, sys, iSys, primitives, ancrages, liaisons));
 
     // Même invariant que guitare/basse (voir mettreEnPage) : la page grandit pour accueillir un
     // système trop large plutôt que d'en rogner le contenu.
@@ -1130,6 +1284,7 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
     const STAVES = [{ yPortee: yPortee, clef: CLEFS.sol }, { yPortee: yPorteeFa, clef: CLEFS.fa }];
     const nbVoix = m.ref.voix.length;
 
+    const debutMusique = out.length;
     m.ref.voix.forEach((voixRef, iVoix) => {
         const staff = STAVES[iVoix] || STAVES[1];   // filet : jamais plus de deux voix (MAX_VOIX)
         const poses = [];
@@ -1169,6 +1324,7 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
         // Voir son pendant guitare/basse. `ST` absent : un grand-portée n'a pas de tablature.
         reporterLiaison(out, ctx, iVoix, m.index, poses, S, undefined, !!ctx.coupeApres);
     });
+    ctx.releve.haut = Math.min(ctx.releve.haut, etendueVerticale(out, debutMusique).haut);
 
     // Voix 1 absente (mesure jamais jouée à la main gauche) : la portée de fa garde son silence de
     // mesure entière, comme une voix qui existerait mais n'aurait rien à y dire.
@@ -1377,6 +1533,15 @@ function poserEnTete(out, partition, geo, y) {
     // portées gardent leurs proportions de gravure quoi qu'on fasse du titre.
     const E = geo.echelleEnTete ?? 1;
     let yy = y + S * 2.6 * E;
+    // UN TITRE LONG PASSE À LA LIGNE : centré sur la page et jamais coupé, il sortait des deux côtés, à l'écran comme au PDF.
+    const largeurTitres = geo.largeurPage - 2 * Math.min(geo.margeDroite, geo.margeGauche) * 0.8;
+    const poserLignes = (contenu, taille, descente, avance, options) => {
+        let lignes = couperTexte(contenu, taille, largeurTitres);
+        // Plus de trois lignes (un très long titre au téléphone) : en plus petit, pour ne pas prendre tout l'écran.
+        if (lignes.length > 3) { taille *= 0.7; lignes = couperTexte(contenu, taille, largeurTitres); }
+        lignes.forEach((l, i) => out.push(texte(centre, yy + descente + i * taille * 1.12, l, { taille, ...options })));
+        yy += avance + Math.max(0, lignes.length - 1) * taille * 1.12;
+    };
 
     // LES TROIS LIGNES SE MODIFIENT D'UN CLIC, là où elles s'affichent (retour utilisateur : « on
     // risque de se perdre pour savoir comment changer le titre [...] permets-moi de modifier titre /
@@ -1384,8 +1549,7 @@ function poserEnTete(out, partition, geo, y) {
     // tout ce que le moteur fournit : elle donne à l'interface une prise sur le texte rendu (voir
     // main.js#ouvrirEditeurEnTete), et le moteur n'en sait pas plus — il ne connaît ni clic ni DOM.
     if (meta.titre) {
-        out.push(texte(centre, yy + S * 2.1 * E, meta.titre, { taille: S * 3.1 * E, police: 'serif', poids: '700', classe: 'en-tete-champ en-tete-titre' }));
-        yy += S * 3.6 * E;
+        poserLignes(meta.titre, S * 3.1 * E, S * 2.1 * E, S * 3.6 * E, { police: 'serif', poids: '700', classe: 'en-tete-champ en-tete-titre' });
     } else if (geo.enTeteEditable) {
         // TITRE VIDE : un fantôme cliquable, à l'écran SEULEMENT. Sans lui, effacer son titre
         // supprimerait du même coup le seul endroit où le retaper — un cul-de-sac dont on ne sort
@@ -1396,12 +1560,10 @@ function poserEnTete(out, partition, geo, y) {
         yy += S * 3.6 * E;
     }
     if (meta.sousTitre) {
-        out.push(texte(centre, yy + S * 1.1 * E, meta.sousTitre, { taille: S * 1.6 * E, police: 'serif', poids: '500', classe: 'en-tete-champ en-tete-sous-titre' }));
-        yy += S * 2.1 * E;
+        poserLignes(meta.sousTitre, S * 1.6 * E, S * 1.1 * E, S * 2.1 * E, { police: 'serif', poids: '500', classe: 'en-tete-champ en-tete-sous-titre' });
     }
     if (meta.artiste) {
-        out.push(texte(centre, yy + S * 1.15 * E, meta.artiste, { taille: S * 1.75 * E, police: 'serif', poids: '700', classe: 'en-tete-champ en-tete-artiste' }));
-        yy += S * 2.3 * E;
+        poserLignes(meta.artiste, S * 1.75 * E, S * 1.15 * E, S * 2.3 * E, { police: 'serif', poids: '700', classe: 'en-tete-champ en-tete-artiste' });
     }
 
     // Indication de tempo : la FIGURE de note plutôt que le mot « noire ». C'est la notation
@@ -1718,10 +1880,13 @@ function poserMesure(out, ancrages, partition, m, ctx) {
     // `yAnnotation` n'est calculé par mettreEnPage QUE pour un système qui a réservé la bande
     // correspondante — jamais posé sur un système qui n'a aucune mesure annotée.
     if (m.ref.annotation) {
-        out.push(texte(x + 0.2 * S, yAnnotation, m.ref.annotation, {
-            taille: S * 1.5, police: 'sans-serif', poids: '700', ancre: 'debut', couleur: 'encre',
+        const place = ctx.places?.get(m.ref);
+        ctx.releve?.annotations?.push({ ref: m.ref, x: x + 0.2 * S, largeur: largeurTexte(m.ref.annotation, S * 1.5, 'sans-serif') });
+        out.push(texte(place?.x ?? x + 0.2 * S, yAnnotation - (place?.rang || 0) * HAUTEUR_ANNOTATION * S, m.ref.annotation, {
+            taille: S * 1.5, police: 'sans-serif', poids: '700', ancre: 'debut', couleur: 'encre', bande: true,
         }));
     }
+    const debutMusique = out.length;
 
     // --- Les COLONNES : une abscisse par instant, PARTAGÉE par toutes les voix -------------------
     // C'est ce qui aligne verticalement une mélodie et une basse tenue qui n'ont pas le même rythme :
@@ -1788,6 +1953,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
             const pose = poserEvenement(out, partition, ref, {
                 x: xNote, xDebut: xDebutEvt, largeur: largeurPremiereColonne, yPortee, yTab, yAccords, S, ST, cordes, clef, memoire, geo,
                 sensImpose, decalageSilence, notesParPasEtColonne, cleColonne: iCol, avecPortee,
+                releve: ctx.releve, places: ctx.places, echelleChiffres: m.echelleChiffres,
             });
             poses.push(pose);
             ancrages.evenements.push({
@@ -1817,6 +1983,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
         // reportée à la suivante si celle-ci en laisse une (voir reporterLiaison).
         reporterLiaison(out, ctx, iVoix, m.index, poses, S, ST, !!ctx.coupeApres);
     });
+    if (ctx.releve) ctx.releve.haut = Math.min(ctx.releve.haut, etendueVerticale(out, debutMusique).haut);
 
     // Barre de fin de mesure — SUR LA PORTÉE seulement si elle existe (avecPortee) ; sur la TAB,
     // toujours.
@@ -1907,8 +2074,10 @@ function poserEvenement(out, partition, evenement, ctx) {
     // pas — les noms d'accords, comme l'annotation de section, n'existent pour l'instant que côté
     // guitare/basse) et ce bloc ne s'exécute alors jamais.
     if (evenement.accord && yAccords != null) {
-        out.push(texte(x, yAccords, evenement.accord, {
-            taille: S * 1.2, police: 'sans-serif', poids: '700', ancre: 'debut', couleur: 'encre',
+        const place = ctx.places?.get(evenement);
+        ctx.releve?.accords?.push({ ref: evenement, x, largeur: largeurTexte(evenement.accord, S * 1.2, 'sans-serif') });
+        out.push(texte(place?.x ?? x, yAccords - (place?.rang || 0) * HAUTEUR_ACCORDS * S, evenement.accord, {
+            taille: S * 1.2, police: 'sans-serif', poids: '700', ancre: 'debut', couleur: 'encre', bande: true,
         }));
     }
 
@@ -1958,7 +2127,7 @@ function poserEvenement(out, partition, evenement, ctx) {
     // Absente au PIANO (`ctx.cordes` vaut alors 0, voir poserMesurePiano) : ni corde ni case n'y ont
     // de sens, seule la portée (ci-dessous) porte la note. `pose.notes` garde quand même une entrée
     // par note quoi qu'il arrive — c'est elle que la section Portée complète ensuite (`.yPortee = …`).
-    const tailleChiffre = geo.tailleChiffreTab * S;
+    const tailleChiffre = geo.tailleChiffreTab * S * (ctx.echelleChiffres ?? 1);
     for (const note of evenement.notes) {
         if (ctx.cordes > 0) {
             const yLigne = yTab + note.corde * ST;

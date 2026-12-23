@@ -27,7 +27,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('MIDI');
 
 (async () => {
-    plan(70);
+    plan(84);
     const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'tabhub-midi-'));
     const { page, erreurs, fermer } = await ouvrirApp();
     try {
@@ -223,7 +223,7 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
 
             // Fichier UNIQUE : des repères MIDI (0x06) marquent chaque section, même sans fichier
             // séparé — le texte brut suffit à les retrouver dans les octets pour cette sonde.
-            const marqueurs = sections.map((s, i) => ({ tic: Math.round(m.positionDebutMesure(p, s.debut) * 480), titre: s.titre || `Partie ${i + 1}` }));
+            const marqueurs = sections.map((s, i) => ({ mesure: s.debut, titre: s.titre || `Partie ${i + 1}` }));
             const octetsUnique = midi.genererMidi(p, { marqueurs });
             const texteUnique = String.fromCharCode(...octetsUnique);
             sortie.repereePartie1 = texteUnique.includes('Partie 1');
@@ -610,6 +610,55 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
         check(rPiano.voixDroite === 1, 'une main droite seule n\'écrit pas de seconde voix vide');
         check(rPiano.capLongue === '[[4,4],[4,4]]', 'une main plus courte que l\'autre est complétée de silences — ' + rPiano.capLongue);
         check(rPiano.longue.length === 3, 'et la note grave tenue franchit la barre — ' + rPiano.longue.join(' '));
+
+        // --- LES REPRISES (défaut F2-1) : le fichier joue ce qu'on entend, maisons comprises ---------------------
+        const rRep = await page.evaluate(async () => {
+            const m = await import('/src/model/score.js'), midi = await import('/src/io/midi.js');
+            const ronde = (f, plus = {}, lien = null) => { const n = m.creerNote(5, f); n.lien = lien; return m.creerMesure({ voix: [{ evenements: [m.creerEvenement({ valeur: 1 }, [n])] }], ...plus }); };
+            const faire = (mesures) => { const p = m.creerPartition('guitare'); p.mesures = mesures; return p; };
+            const lire = (p, o) => midi.analyserMidi(midi.genererMidi(p, o)), dire = (a) => a.notes.sort((x, y) => x.debutNoires - y.debutNoires).map(n => `${n.debutNoires}:${n.pitch - 40}:${n.finNoires - n.debutNoires}`).join(' ');
+            const maisons = faire([ronde(1, { repriseDebut: true, annotation: 'Couplet' }), ronde(2, { volta: [1], repriseFin: true }), ronde(3, { volta: [2] }), ronde(4, { annotation: 'Refrain' })]);
+            const s = { maisons: dire(lire(maisons)), extrait: dire(lire(maisons, { debut: 0, fin: 2 })), dansMaison: dire(lire(maisons, { debut: 2, fin: 3 })) };
+            // Un 3/4 puis un 4/4, repris : au retour, le 3/4 doit être reposé. Une note liée vers la suite, au bord de la reprise, s'arrête au retour.
+            const chiffres = faire([m.creerMesure({ repriseDebut: true, signature: { battements: 3, unite: 4 }, voix: [{ evenements: [m.creerEvenement({ valeur: 2, points: 1 }, [m.creerNote(5, 1)])] }] }),
+                ronde(1, { signature: { battements: 4, unite: 4 }, repriseFin: true }, 'tie'), ronde(1)]);
+            const a = lire(chiffres); s.chiffres = a.signatures.map(x => `${x.noires}:${x.battements}/${x.unite}`).join(' '); s.liee = dire(a);
+            const octets = String.fromCharCode(...midi.genererMidi(maisons, { marqueurs: [{ mesure: 0, titre: 'ZOU' }] })); s.reperes = octets.split('ZOU').length - 1;
+            // --- Les noms de fichiers (F2-2) ---
+            const long = faire([ronde(1, { annotation: 'Couplet' }), ronde(2, { annotation: 'Refrain' }), ronde(3, { annotation: 'Couplet' }), ronde(4, { annotation: 'Une annotation vraiment très longue, première' }), ronde(4, { annotation: 'Une annotation vraiment très longue, seconde' })]);
+            long.meta.titre = 'Un titre interminable '.repeat(6);
+            const F = await import('/src/io/fichiers.js'); s.noms = midi.genererMidiSections(long).map(x => x.nom); s.prefixe = F.prefixeMorceau(F.morceauDe(long)); s.entier = F.nomPour(long, 'midi', 'mid');
+            return s;
+        });
+        exiger(rRep.maisons === '0:1:4 4:2:4 8:1:4 12:3:4 16:4:4', 'REPRISES : le fichier joue 1 2 1 3 4, la 1re puis la 2e fois — ' + rRep.maisons);
+        check(rRep.extrait === '0:1:4 4:2:4 8:1:4 12:3:4', 'une partie exportée seule joue ses propres reprises — ' + rRep.extrait);
+        check(rRep.dansMaison === '0:3:4 4:4:4', 'et une partie qui commence dans la 2e fois n\'est pas vide — ' + rRep.dansMaison);
+        check(rRep.chiffres === '0:3/4 3:4/4 7:3/4 10:4/4', 'la mesure à trois temps est reposée au retour de la reprise — ' + rRep.chiffres);
+        check(/^0:1:3 3:1:4 7:1:3 10:1:8$/.test(rRep.liee), 'une note liée vers la suite s\'arrête au retour, et va au bout la dernière fois — ' + rRep.liee);
+        check(rRep.reperes === 2, 'le repère d\'une partie est posé à chaque passage');
+        exiger(new Set(rRep.noms).size === 5, 'NOMS : cinq parties, cinq noms, malgré un titre très long, deux « Couplet » et deux débuts identiques — ' + rRep.noms.join(' | '));
+        check(rRep.noms[0].includes(' - Couplet - MIDI - ') && rRep.noms[2].includes(' - Couplet 2 - MIDI - '), 'le nom de la partie se lit en entier');
+        check([...rRep.noms, rRep.entier].every(n => n.startsWith(rRep.prefixe) && n.length <= 180), 'et tous restent rangés avec les autres fichiers du morceau');
+
+        // --- FICHIERS INUTILISABLES (défaut F4-2) : un message, aucune question, le morceau intact -------------------
+        const abimes = await page.evaluate(async () => {
+            const m = await import('/src/model/score.js'), midi = await import('/src/io/midi.js'), sortie = {};
+            const p = m.creerPartition('guitare'); p.mesures[0].voix[0].evenements = [1, 2, 3, 4].map(f => m.creerEvenement({ valeur: 4 }, [m.creerNote(0, f)]));
+            const bon = midi.genererMidi(p), longueurFausse = bon.slice(); longueurFausse[21] = (longueurFausse[21] + 9) & 0xff;
+            const deux = bon.slice(); deux[11] = 2;      // annonce une seconde piste qui n'est pas là
+            const essai = async (octets) => {
+                document.getElementById('message').textContent = ''; const avant = JSON.stringify(window.app.editeur.partition);
+                window.app.chargerFichierMidi(new File([octets], 'x.mid')); await new Promise(f => setTimeout(f, 250));
+                const v = { message: document.getElementById('message').textContent, question: document.querySelectorAll('.voile:not([hidden])').length, intact: avant === JSON.stringify(window.app.editeur.partition) };
+                return v;
+            };
+            for (const [nom, o] of [['coupé', bon.slice(0, bon.length * 0.6)], ['sans sa fin', bon.slice(0, bon.length - 4)], ['une piste manque', deux], ['aucune note', midi.genererMidi(m.creerPartition('guitare'))]]) sortie[nom] = await essai(o);
+            sortie.longueurFausse = midi.analyserMidi(longueurFausse).notes.length;
+            return sortie;
+        });
+        for (const nom of ['coupé', 'sans sa fin', 'une piste manque']) check(/incomplet/.test(abimes[nom].message) && !abimes[nom].question && abimes[nom].intact, `un MIDI abîmé (${nom}) est refusé avec un message, sans question, morceau intact — « ${abimes[nom].message} »`);
+        check(/aucune note/.test(abimes['aucune note'].message) && !abimes['aucune note'].question && abimes['aucune note'].intact, 'un MIDI sans aucune note aussi');
+        check(abimes.longueurFausse === 4, 'mais une longueur de piste mal écrite, fréquente, n\'empêche pas de lire un fichier entier');
 
         check(erreurs.length === 0, 'aucune erreur JavaScript' + (erreurs.length ? ' — ' + erreurs.join(' | ') : ''));
     } finally {

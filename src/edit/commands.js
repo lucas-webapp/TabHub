@@ -39,6 +39,9 @@ function positionDe(voix, index) {
 const MAX_HISTORIQUE = 150;
 /** Fenêtre pendant laquelle un second chiffre complète le premier (« 1 » puis « 2 » → case 12). */
 export const DELAI_DEUXIEME_CHIFFRE = 950;
+/** Au PAVÉ TACTILE, l'avance automatique a déjà quitté la case quand vient le second chiffre : « 1 » puis « 0 » enchaînés
+ *  complètent quand même la case 10 (défaut T1-1). Délai plus court : deux notes tapées posément restent deux notes. */
+export const DELAI_ENCHAINE_AU_DOIGT = 500;
 
 export class Editeur {
     constructor(partition = null) {
@@ -643,7 +646,11 @@ export class Editeur {
      * du MÊME évènement, complète le premier — s'il forme une case atteignable. « 2 » puis « 7 »
      * donnerait 27, hors du manche : on garde alors 7, ce que l'utilisateur voulait forcément dire.
      */
-    saisirChiffre(chiffre) {
+    saisirChiffre(chiffre, { auDoigt = false } = {}) {
+        if (auDoigt) {
+            const fait = this._completerAuDoigt(chiffre);
+            if (fait !== null) return fait;
+        }
         // Au PIANO, un chiffre ne désigne ni corde ni case (voir model/instruments.js#hauteurDeCase) —
         // le poser créerait une note SANS hauteur réelle. Le geste piano est saisirHauteur, posé par
         // un clic direct sur la portée (voir main.js#cibleDepuisClicPiano) : un message vaut mieux
@@ -737,7 +744,8 @@ export class Editeur {
         // c'est UNE note, et la réclamer deux fois à l'utilisateur serait à la fois pénible et
         // faux : deux chiffres tapés séparément donnent deux notes réattaquées, pas une tenue.
         // On propage donc la case à toute la chaîne, en posant la liaison au passage.
-        if (rythmeImpose && evenement.lienSuivant) this._prolongerLiaison(evenement, cible.corde, frette);
+        // `enchaine` : le second chiffre corrige aussi les notes liées déjà remplies par le premier (1 puis 12).
+        if ((rythmeImpose || enchaine) && evenement.lienSuivant) this._prolongerLiaison(evenement, cible.corde, frette);
         // La durée collante s'applique à un évènement encore VIERGE seulement : retaper une case sur
         // un accord déjà écrit ne doit pas en changer le rythme.
         if (evenement.notes.length === 1 && !enchaine && !rythmeImpose) {
@@ -782,7 +790,32 @@ export class Editeur {
         //
         // ET ELLE FAIT GRANDIR LE MORCEAU quand elle arrive au bout (voir _avancerApresSaisie).
         if (!enchaine && this.avanceAuto) this._avancerApresSaisie();
-        this._dernierChiffre = { temps: maintenant, cible, valeur: frette };
+        this._dernierChiffre = { temps: maintenant, cible, valeur: frette, apres: enchaine ? null : { ...this.curseur } };
+        this.prevenir('saisie');
+        return frette;
+    }
+
+    /**
+     * Le second chiffre d'une case, tapé au pavé alors que l'avance automatique a déjà bougé le curseur. On revient sur la case,
+     * `saisirChiffre` la complète comme il sait le faire, et le curseur reprend sa place. Rend `null` si ce n'est pas un
+     * enchaînement : tapé trop tard, curseur déplacé entre-temps, ou case hors du manche (« 2 » puis « 7 » : deux notes).
+     *
+     * AU DOIGT SEULEMENT. Au clavier, on tape une mélodie bien plus vite qu'une demi-seconde par note, et « ← » est sous la main.
+     */
+    _completerAuDoigt(chiffre) {
+        const p = this._dernierChiffre, c = this.curseur;
+        const casesMax = INSTRUMENTS[this.partition.piste.instrument]?.casesMax ?? 24;
+        if (!p?.apres || !p.valeur || Date.now() - p.temps >= DELAI_ENCHAINE_AU_DOIGT || p.valeur * 10 + chiffre > casesMax) return null;
+        const pareil = ['mesure', 'voix', 'evenement', 'corde'].every(k => c[k] === p.apres[k]) && !(c.decalage > 1e-9) && !(p.apres.decalage > 1e-9);
+        const surPlace = p.cible.mesure === c.mesure && p.cible.evenement === c.evenement;
+        if (!pareil || surPlace) return null;
+        const retour = { ...c };
+        Object.assign(c, p.cible, { decalage: 0 });
+        // Le curseur revient AVANT l'annonce : l'interface ne doit jamais le voir reculer.
+        const prevenir = this.prevenir;
+        this.prevenir = () => {};
+        let frette;
+        try { frette = this.saisirChiffre(chiffre); } finally { this.prevenir = prevenir; Object.assign(c, retour); }
         this.prevenir('saisie');
         return frette;
     }

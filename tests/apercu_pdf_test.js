@@ -20,7 +20,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('aperçu avant export PDF');
 
 (async () => {
-    plan(17);
+    plan(18);
     const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 1320, height: 1000 } });
     try {
         // Un morceau assez long pour tenir sur plusieurs pages : sans quoi aucun réglage ne pourrait
@@ -155,10 +155,14 @@ const { check, exiger, plan, bilan } = creerHarnais('aperçu avant export PDF');
         // de portée dans les deux cas.
         const largeurUtile = async () => page.evaluate(async () => {
             const { preparerPdf } = await import('/src/io/pdf.js');
+            // (Et rien ne dépasse du papier, même à huit mesures par ligne : la gravure se réduit.)
+            window._largeurs8 = [null, 8].map(n => { const r = preparerPdf(window.app.editeur.partition, { ...window.app._optionsPdf(), mesuresParLigne: n }); return [r.page.largeur, r.largeurUtile]; });
             return Math.round(preparerPdf(window.app.editeur.partition, window.app._optionsPdf()).largeurUtile * 10) / 10;
         });
         const margesLarges = await regler('pdf-marges', 'larges', 'change');
         const uLarges = await largeurUtile();
+        const huit = await page.evaluate(() => window._largeurs8);
+        check(huit.every(([l, u]) => l <= u + 0.02), `rien ne dépasse du papier, même à 8 mesures par ligne (${huit.map(([l, u]) => `${l.toFixed(1)} ≤ ${u}`).join(' ; ')} mm)`);
         const margesSerrees = await regler('pdf-marges', 'serrees', 'change');
         const uSerrees = await largeurUtile();
         check(margesLarges.translate > margesSerrees.translate && uLarges < uSerrees,

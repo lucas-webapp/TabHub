@@ -135,7 +135,9 @@ const { check, exiger, plan, bilan } = creerHarnais('lecture audio');
         await page.waitForTimeout(500);
         const p2 = await page.evaluate(() => {
             const T = window.Tone;
-            return { pos: window.app.lecteur.position, transport: T.Transport.ticks / T.Transport.PPQ };
+            // À l'instant PRÉSENT de l'horloge audio : `Transport.ticks` répond pour 0,1 s plus tard (lookAhead), et la tête de
+            // lecture, qui le lisait, était en avance d'autant sur le son (défaut S10-1).
+            return { pos: window.app.lecteur.position, transport: T.Transport._clock.getTicksAtTime(T.context.currentTime) / T.Transport.PPQ };
         });
         check(p2.pos > p1.pos, 'la position continue de progresser');
         check(Math.abs(p2.pos - p2.transport) < 0.06, 'le trait suit l\'horloge AUDIO, pas une minuterie parallèle qui dériverait');

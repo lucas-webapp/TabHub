@@ -31,7 +31,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('tactile');
 
 (async () => {
-    plan(52);
+    plan(66);
     // Un iPhone de taille courante, avec le tactile réellement actif — sans quoi
     // `pointerType` resterait 'mouse' et rien de ce qui suit ne serait éprouvé pour de vrai.
     const { page, erreurs, fermer } = await ouvrirApp({
@@ -522,6 +522,48 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
             return b ? getComputedStyle(b).touchAction : 'absente';
         });
         check(bande === 'none', `et la bande de boucle garde son \`touch-action: none\` (mesuré : ${bande})`);
+
+        // --- LES CASES À DEUX CHIFFRES SANS REVENIR EN ARRIÈRE (défaut T1-1) ------------------------------------------
+        const taper2 = (chiffres, attente = 60) => page.evaluate(async ([chiffres, attente]) => {
+            const ed = window.app.editeur; ed.nouveau('guitare'); ed.placerCurseur(0, 0, 0); const b = document.querySelectorAll('#pave-tactile .btn-case'), n0 = ed.pileAnnuler?.length;
+            for (const c of chiffres) { b[c].click(); await new Promise(r => setTimeout(r, attente)); }
+            const lire = () => ed.partition.mesures[0].voix[0].evenements.map(e => e.notes.map(n => n.frette).join('.') || '_').join(' '), ecrit = lire();
+            const cur = ed.curseur.evenement, etat = document.querySelector('.etat-pave').textContent; ed.annuler(); void n0; return { ecrit, cur, etat, apresAnnuler: lire() };
+        }, [chiffres, attente]);
+        const dix = await taper2([1, 0]), vingtSept = await taper2([2, 7]), lent = await taper2([1, 0], 620), suite = await taper2([1, 2, 5]), zero = await taper2([0, 5]);
+        exiger(/^10 _/.test(dix.ecrit) && dix.cur === 1, `« 1 » puis « 0 » enchaînés écrivent la case 10, et le curseur attend la note suivante — ${dix.ecrit}`);
+        check(/écrit : 10/.test(dix.etat), `le pavé le dit — « ${dix.etat} »`);
+        check(!/1/.test(dix.apresAnnuler), 'un seul « Annuler » efface la case 10 entière — ' + dix.apresAnnuler);
+        check(/^2 7 /.test(vingtSept.ecrit), '« 2 » puis « 7 » : pas de case 27, donc deux notes — ' + vingtSept.ecrit);
+        check(/^1 0 /.test(lent.ecrit), 'tapés posément, « 1 » et « 0 » restent deux notes — ' + lent.ecrit);
+        check(/^12 5 /.test(suite.ecrit), 'le troisième chiffre commence une nouvelle note — ' + suite.ecrit);
+        check(/^0 5 /.test(zero.ecrit), 'corde à vide puis 5 : deux notes, jamais « 05 » — ' + zero.ecrit);
+        const clavier = await page.evaluate(() => { const ed = window.app.editeur; ed.nouveau('guitare'); ed.placerCurseur(0, 0, 0); ed.saisirChiffre(1); ed.saisirChiffre(0); return ed.partition.mesures[0].voix[0].evenements.slice(0, 2).map(e => e.notes[0]?.frette).join(' '); });
+        check(clavier === '1 0', 'au clavier rien ne change : deux chiffres rapides sont deux notes — ' + clavier);
+
+        // --- LA VOIX 2 (défaut T2-2) : deux touchers sur sa note, ou le menu ------------------------------------------------
+        const voix = await page.evaluate(async () => {
+            const m = await import('/src/model/score.js'), ed = window.app.editeur; ed.nouveau('guitare');
+            const e = (c, f) => m.creerEvenement({ valeur: 1 }, [m.creerNote(c, f)]); ed.partition.mesures[0].voix = [{ evenements: [e(0, 5)] }, { evenements: [e(4, 3)] }]; ed.placerCurseur(0, 0, 0, 0); ed.prevenir('document');
+            await new Promise(r => setTimeout(r, 200)); const a = window.app.page.ancrages.evenements.find(x => x.mesure === 0 && x.voix === 1), s = document.querySelector('#feuille svg').getBoundingClientRect(), k = s.width / window.app.page.largeur;
+            return { x: window._x = s.left + a.x * k, y: window._y = s.top + (a.yTab + 4 * window.app.page.geo.ST) * k };
+        });
+        const ou = () => page.evaluate(() => `${window.app.editeur.curseur.voix}:${window.app.editeur.curseur.corde}`);
+        await page.touchscreen.tap(voix.x, voix.y); await page.waitForTimeout(200); const un = await ou(); await page.touchscreen.tap(voix.x, voix.y); await page.waitForTimeout(200); const deux = await ou();
+        check(un === '0:4' && deux === '1:4', `toucher la note de l'autre voix garde la voix active, la toucher encore y passe (${un} puis ${deux})`);
+        const menuVoix = await page.evaluate(() => { window.app.ouvrirMenuContextuel(new MouseEvent("contextmenu", { clientX: window._x, clientY: window._y })); const b = [...document.querySelectorAll('#menu-contextuel button')].find(x => /Écrire dans la voix/.test(x.textContent)); const t = b?.textContent; b?.click(); return `${t} → ${window.app.editeur.curseur.voix}`; });
+        check(menuVoix === 'Écrire dans la voix 1 → 0', 'le menu de l\'appui long y conduit aussi — ' + menuVoix);
+
+        // --- LA PLACE ET LA TAILLE DES TOUCHES (défauts T5-1 et T3-1) -----------------------------------------------------------
+        await page.evaluate(() => { window.app.editeur.nouveau('guitare'); window.app.appliquerPave(true); });
+        const mesurer = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(300); return page.evaluate(() => ({ zone: Math.round(document.getElementById('zone-partition').getBoundingClientRect().height),
+            touches: Math.min(...[...document.querySelectorAll('#pave-tactile button')].map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
+            dedans: [...document.querySelectorAll('#pave-tactile button, .dpad-flottant button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }) && document.querySelector('.dpad-flottant').getBoundingClientRect().top >= document.getElementById('zone-partition').getBoundingClientRect().top })); };
+        for (const [l, h, mini] of [[844, 390, 150], [667, 375, 140], [390, 844, 500], [320, 640, 300]]) {
+            const r = await mesurer(l, h);
+            check(r.zone >= mini && r.touches >= 40 && r.dedans, `${l}×${h} : ${r.zone} px pour la partition, touches d'au moins ${Math.round(r.touches)} px, rien ne sort`);
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
 
         check(erreurs.length === 0, 'aucune erreur JavaScript' + (erreurs.length ? ' — ' + erreurs.join(' | ') : ''));
     } finally { await fermer(); }

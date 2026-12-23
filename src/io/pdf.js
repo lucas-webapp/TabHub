@@ -104,8 +104,8 @@ export function preparerPdf(partition, options = {}) {
     const largeurUtile = format.largeur - marges.gauche - marges.droite;
     const hauteurUtile = format.hauteur - marges.haut - marges.bas;
 
-    const page = mettreEnPage(partition, {
-        S: options.interligne || INTERLIGNE_MM,
+    const graver = (reduction) => mettreEnPage(partition, {
+        S: (options.interligne || INTERLIGNE_MM) * reduction,
         largeurPage: largeurUtile,
         margeGauche: 9,     // place de l'accolade et du « TAB » vertical, à l'intérieur de la page
         margeDroite: 1,
@@ -121,8 +121,16 @@ export function preparerPdf(partition, options = {}) {
         // faire une fiche d'exercices de deux mesures par ligne en PDF.
         mesuresParLigne: options.mesuresParLigne || null,
         ecartSystemes: options.ecartSystemes ?? BORNES_PDF.ecartSystemes.defaut,
-        echelleEnTete: options.echelleEnTete ?? BORNES_PDF.echelleEnTete.defaut,
+        echelleEnTete: (options.echelleEnTete ?? BORNES_PDF.echelleEnTete.defaut) / reduction,     // le titre garde sa taille
     });
+    // UNE LIGNE PLUS LARGE QUE LE PAPIER EST UNE LIGNE COUPÉE. « 8 mesures par ligne » défile à l'écran, mais sur la feuille les
+    // dernières mesures disparaissaient. On réduit la gravure juste assez pour que tout tienne. En deux ou trois passes : les
+    // marges de l'accolade, elles, ne rétrécissent pas.
+    let reduction = 1, page = graver(1);
+    for (let k = 0; k < 4 && page.largeur > largeurUtile + 0.01; k++) {
+        reduction *= largeurUtile / page.largeur * 0.995;
+        page = graver(reduction);
+    }
 
     const hauteurEnTete = page.ancrages.systemes.length ? page.ancrages.systemes[0].y : 0;
     const feuilles = paginer(page, hauteurUtile, hauteurEnTete);

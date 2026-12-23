@@ -105,6 +105,15 @@ export function uniteDeGroupement(signature) {
     return 1;
 }
 
+/**
+ * CE QUE BAT LE MÉTRONOME, en noires. C'est le temps, sauf quand la signature compte en BLANCHES (2/2, 3/2) : on y bat la
+ * blanche, deux coups à 2/2 et non quatre. Les ligatures et la grille d'écriture, elles, restent à la noire, comme dans une
+ * partition gravée : d'où une fonction à part.
+ */
+export function uniteDeBattement(signature) {
+    return (signature?.unite || 4) < 4 ? 4 / signature.unite : uniteDeGroupement(signature);
+}
+
 // PLUS DE `nomDeDuree` ICI (audit) : personne ne l'appelait. Les libellés de figures que voit
 // l'utilisateur (« Ronde », « Blanche »…) sont posés par edit/raccourcis.js, là où chaque durée a
 // déjà son bouton et sa touche.

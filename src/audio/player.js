@@ -13,7 +13,7 @@ import { midiVersNomTone } from '../model/theory.js';
 import { aplatir, hauteurDeNote, dureeTotale, signatureEffective, capaciteMesure, longueurMesure, positionDebutMesure,
          parcoursDeLecture, aDesReprises,
          grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne } from '../model/score.js';
-import { dureeEnNoires, uniteDeGroupement, noiresParMesure } from '../model/duration.js';
+import { dureeEnNoires, uniteDeBattement, noiresParMesure } from '../model/duration.js';
 
 /** Réduction du volume par rapport au 0 dB de Tone.js : une polyphonie à six voix sature vite. */
 const TRIM_DB = -9;
@@ -307,6 +307,7 @@ export class Lecteur {
         // limite du perceptible, pour que PLUS AUCUNE note ne tombe à côté ensuite. Pour une
         // application dont c'est le métier d'être en place, l'échange ne se discute pas.
         Tone.context.lookAhead = 0.1;
+        this._poserLimiteur(Tone);
 
         // La DOUBLURE synthétisée d'abord — c'est elle qui joue tant que l'échantillonneur n'a pas
         // fini de charger, voir plus haut. Onde triangulaire filtrée passe-bas, enveloppe percussive à
@@ -1071,7 +1072,7 @@ export class Lecteur {
 
     /**
      * Programme les clics du métronome, mesure par mesure — TOUJOURS ACCORDÉ À LA SIGNATURE EN
-     * VIGUEUR, jamais un simple « un clic toutes les X secondes » : `uniteDeGroupement` (voir
+     * VIGUEUR, jamais un simple « un clic toutes les X secondes » : `uniteDeBattement` (voir
      * duration.js, la même fonction qui décide où ligaturer une portée) donne la durée d'UN TEMPS en
      * noires — 1 en mesure simple (4/4, 3/4 : le temps est la noire), 1,5 en mesure composée (6/8,
      * 9/8 : le temps est la noire pointée). C'est CETTE durée qui fait qu'un 6/8 clique par DEUX temps
@@ -1097,10 +1098,10 @@ export class Lecteur {
         let debutMesure = 0;
         partition.mesures.forEach((mesure, i) => {
             const capacite = capaciteMesure(partition, i);
-            const unite = uniteDeGroupement(signatureEffective(partition, i));
+            const unite = uniteDeBattement(signatureEffective(partition, i));
             const nTemps = Math.max(1, Math.round(capacite / unite));
             // Une seule subdivision (donc AUCUNE, en pratique) quand le temps est déjà la plus petite
-            // unité qu'on sache reconnaître (x/8 non composé, voir uniteDeGroupement) : rien de plus
+            // unité qu'on sache reconnaître (x/8 non composé, voir uniteDeBattement) : rien de plus
             // fin à cliquer entre deux temps qui sont déjà des croches.
             const parTemps = this.metronomeSubdivision ? Math.max(1, Math.round(unite / 0.5)) : 1;
             // La place SONNÉE du début de cette mesure dans la partition écrite : c'est d'elle que
@@ -1175,7 +1176,7 @@ export class Lecteur {
         if (!this.metronome || !Tone?.Transport) return null;
         const i = this._mesureALaPosition(partition, position);
         const sig = signatureEffective(partition, i);
-        const unite = uniteDeGroupement(sig);
+        const unite = uniteDeBattement(sig);
         // DEVANT UNE LEVÉE, ON COMPTE LA MESURE PLEINE, pas la levée. Un décompte sert à installer
         // la pulsation avant d'entrer ; devant une levée d'une noire il ne durerait qu'un clic, et
         // on entrerait sans savoir où est le premier temps — c'est-à-dire sans rien de ce qu'on lui
@@ -1193,6 +1194,30 @@ export class Lecteur {
             try { this._clicMetronome(t === 0, depart + t * parTemps, false); } catch (e) { /* ignoré, comme une note manquée */ }
         }
         return depart + nTemps * parTemps;
+    }
+
+    /**
+     * LE LIMITEUR DE SORTIE. Accords pleins et métronome dépassaient le maximum (crête mesurée à 1,26) et la carte son écrêtait :
+     * un grésillement sur les passages forts. Deux étages, après le volume général :
+     *   1. un compresseur très raide au-dessus de -2,5 dB. Les navigateurs lui ajoutent d'office un gain de compensation, qui
+     *      monterait aussi les passages CALMES : on l'annule exactement (formule de la norme Web Audio, puissance 0,6) ;
+     *   2. une courbe neutre jusqu'à 0,85 puis arrondie : elle rattrape les attaques trop brèves pour le compresseur, et ne
+     *      laisse jamais rien passer au-dessus de 0,98.
+     * Sous ce seuil, le son est inchangé. Le retard ajouté (6 ms) est le même pour tout : l'écart entre deux notes ne bouge pas.
+     */
+    _poserLimiteur(Tone) {
+        const SEUIL = -2.5, RAPPORT = 20;
+        const compresseur = new Tone.Compressor({ threshold: SEUIL, ratio: RAPPORT, knee: 0, attack: 0.002, release: 0.12 });
+        const compensation = -(SEUIL - SEUIL / RAPPORT) * 0.6;            // en dB, ce que le navigateur ajoute de lui-même
+        // Un WaveShaper borne son entrée à ±1 : on divise avant pour couvrir ±PLAGE.
+        const PLAGE = 8, N = 16384, courbe = new Float32Array(N + 1);
+        for (let i = 0; i <= N; i++) {
+            const x = (2 * i / N - 1) * PLAGE, a = Math.abs(x);
+            courbe[i] = Math.sign(x) * (a <= 0.85 ? a : 0.85 + 0.13 * Math.tanh((a - 0.85) / 0.13));
+        }
+        const rattrapage = new Tone.WaveShaper();
+        rattrapage.curve = courbe;
+        Tone.Destination.chain(compresseur, new Tone.Gain(10 ** (-compensation / 20) / PLAGE), rattrapage);
     }
 
     /** Un seul point d'entrée pour faire cliquer le métronome — hauteur ACCENTUÉE sur le premier
@@ -1436,6 +1461,7 @@ export class Lecteur {
         // principal, qu'on fait donc AVANT de lancer l'horloge plutôt que dans la fenêtre où la
         // toute première note doit être livrée.
         this.etat = 'lecture';
+        this._depart = null;            // celui de la lecture précédente
         this.position = this._positionCourante();
         this._prevenir();
         // `start()` SANS ARGUMENT, et surtout pas un instant calculé à la main. Tone démarre alors le
@@ -1447,6 +1473,8 @@ export class Lecteur {
         // d'aide rythmique montrait une tête immobile sur une boucle parfaitement muette, et deux
         // bancs l'ont attrapé. Le temps mort au lancement vaut donc la marge d'anticipation : c'est
         // le prix, assumé et mesuré, d'une lecture juste (voir demarrer).
+        const depart = quand ?? Tone.now();
+        this._depart = { instant: depart, tics: Tone.Transport.ticks };
         Tone.Transport.start(quand ?? undefined);
         this._suivre();
     }
@@ -1457,8 +1485,19 @@ export class Lecteur {
      */
     _positionCourante() {
         const Tone = globalThis.Tone;
-        const joue = Tone.Transport.ticks / Tone.Transport.PPQ;
+        const joue = this._ticsEntendus(Tone) / Tone.Transport.PPQ;
         return ecritDepuisSonne(this._grilleTernaire, this._sonneDepuisJoue(joue));
+    }
+
+    /**
+     * Où en est ce qu'on ENTEND. `Transport.ticks` répond pour `now()`, c'est-à-dire `lookAhead` (0,1 s) plus tard que le son qui
+     * sort des haut-parleurs : la tête de lecture était en avance d'autant sur chaque note. On interroge donc l'horloge à
+     * l'instant présent. AVANT le départ réel (le dixième de seconde du lancement, ou le décompte), la tête attend à sa place.
+     */
+    _ticsEntendus(Tone) {
+        const t = Tone.context.currentTime, horloge = Tone.Transport._clock;
+        if (this.etat !== 'lecture' || !this._depart || !horloge?.getTicksAtTime) return Tone.Transport.ticks;
+        return t <= this._depart.instant ? this._depart.tics : horloge.getTicksAtTime(t);
     }
 
     pause() {

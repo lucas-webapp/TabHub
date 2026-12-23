@@ -27,7 +27,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('mesures par ligne');
 
 (async () => {
-    plan(31);
+    plan(32);
     const { page, erreurs, fermer } = await ouvrirApp();
     try {
         // --- Le moteur, hors interface : tous les cas au même endroit, une seule mise en page par cas ---
@@ -95,8 +95,14 @@ const { check, exiger, plan, bilan } = creerHarnais('mesures par ligne');
 
             // 7. LARGEUR FIXE PAR SIGNATURE, INDÉPENDANTE DU CONTENU : une simple, une dense, une
             //    vide, toutes à 4/4, aucune en tête de système (donc sans en-tête) → même largeur.
+            //    Dense = seize doubles-croches à UN chiffre. À deux chiffres, elles se recouvraient (« 1:1:1‹15 », défaut A3-2) :
+            //    c'est la seule exception, vérifiée à part juste en dessous.
+            const mesureDenseLisible = () => { const d = mesureDense(); for (const e of d.voix[0].evenements) for (const n of e.notes) n.frette %= 10; return d; };
             const pMix = m.creerPartition('guitare');
-            pMix.mesures = [mesureSimple(), mesureDense(), mesureVide(), mesureSimple()];
+            pMix.mesures = [mesureSimple(), mesureDenseLisible(), mesureVide(), mesureSimple()];
+            const pSerre = m.creerPartition('guitare');
+            pSerre.mesures = [mesureSimple(), mesureDense(), mesureVide(), mesureSimple()];
+            const pageSerre = L.mettreEnPage(pSerre, { largeurPage: 1100, S: 10, mesuresParLigne: 4 });
             const pageMix = L.mettreEnPage(pMix, { largeurPage: 1100, S: 10, mesuresParLigne: 4 });
 
             // 8. CHANGEMENT DE SIGNATURE EN COURS DE MORCEAU : la largeur RELATIVE doit rester
@@ -147,6 +153,7 @@ const { check, exiger, plan, bilan } = creerHarnais('mesures par ligne');
                 comptes4: compteParSysteme(page4),
                 comptesAutoLarge: compteParSysteme(pageAutoLarge), comptesAutoEtroit: compteParSysteme(pageAutoEtroit),
                 comptes6: compteParSysteme(page6), largeur6: page6.ancrages.systemes.length ? largeurSysteme(page6, 0) : 0,
+                largeursSerre: pageSerre.ancrages.mesures.map((_, i) => largeurMesure(pageSerre, i)),
                 largeursMix: pageMix.ancrages.mesures.map((_, i) => largeurMesure(pageMix, i)),
                 capacitesSig: pageSig.ancrages.mesures.map(a => a.capacite),
                 largeursNotesSig: pageSig.ancrages.mesures.map(a => a.largeurNotes),
@@ -184,6 +191,8 @@ const { check, exiger, plan, bilan } = creerHarnais('mesures par ligne');
 
         check(Math.abs(r.largeursMix[1] - r.largeursMix[2]) < 0.01 && Math.abs(r.largeursMix[2] - r.largeursMix[3]) < 0.01,
             'LARGEUR FIXE : simple, dense et vide, même signature (4/4), même largeur à l\'épaisseur de calcul flottant près');
+        check(r.largeursSerre[1] > r.largeursSerre[2] * 1.15 && r.largeursSerre[1] < r.largeursSerre[2] * 1.5 && Math.abs(r.largeursSerre[2] - r.largeursMix[2]) < 0.01,
+            `SEULE EXCEPTION : seize doubles-croches à deux chiffres élargissent LEUR mesure, juste assez pour se lire, sans toucher aux voisines (${r.largeursSerre.map(Math.round).join(' ')})`);
 
         exiger(r.capacitesSig[0] === 4 && r.capacitesSig[1] === 3, 'la seconde mesure passe bien à 3/4 (capacité 3, contre 4)');
         check(Math.abs(r.largeursNotesSig[1] / r.largeursNotesSig[0] - 0.75) < 1e-6,

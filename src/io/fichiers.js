@@ -162,9 +162,10 @@ export function horodatage(date = new Date()) {
  * Le nom complet, horodaté — celui des fichiers TÉLÉCHARGÉS. `morceau` absent = document qui ne
  * concerne pas un morceau précis, et le segment saute plutôt que d'afficher un vide.
  */
-export function nomExport({ morceau, type, extension, date, appli } = {}) {
+export function nomExport({ morceau, partie, type, extension, date, appli } = {}) {
     const bouts = [appli || NOM_APPLI];
     if (morceau) bouts.push(nettoyerSegment(morceau));
+    if (partie) bouts.push(nettoyerSegment(partie, 30));
     if (type) bouts.push(nettoyerSegment(type, 20));
     bouts.push(horodatage(date instanceof Date ? date : new Date()));
     return `${bouts.join(' - ')}.${String(extension || 'dat').replace(/^\./, '')}`;
@@ -199,8 +200,11 @@ export function nomPour(partition, cle, extension, extra = null) {
     // aucun morceau), mais un morceau sans titre EST un morceau — le sauter donnerait « TabHub -
     // Morceau - date.json », où plus rien ne dit qu'il s'agit d'une tablature en cours. Le repli
     // « tablature » de TabHub reprend donc sa place.
-    const morceau = [morceauDe(partition) || 'tablature', extra].filter(Boolean).join(' - ');
-    return nomExport({ morceau, type: TYPES[cle] || cle, extension });
+    const morceau = nettoyerSegment(morceauDe(partition) || 'tablature');
+    // LA PARTIE S'AJOUTE APRÈS LA COUPE du titre, jamais avant : collée au titre puis coupée avec lui, elle disparaissait dès que
+    // le titre était long, et toutes les parties recevaient le même nom (défaut F2-2). Le titre coupé reste celui des autres
+    // fichiers du morceau : ils se regroupent toujours.
+    return nomExport({ morceau, partie: extra, type: TYPES[cle] || cle, extension });
 }
 
 /**

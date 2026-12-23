@@ -91,8 +91,9 @@ const TELEPHONES = [360, 375, 390, 414, 430];
         // mesure 44px — la cible tactile pleine, puisque la place n'y manque plus — et ce banc, qui
         // ne parle que de la RANGÉE DU HAUT, n'a plus à en juger. Restent ♭ et ♯, les deux seuls
         // boutons étroits de cette rangée, dont la largeur commune reste ce qu'elle protège.
-        check(m390.lBemol === 36,
-            `et les boutons étroits de cette rangée (♭, ♯) tiennent leur largeur resserrée de 36px (${m390.lBemol})`);
+        // 40 et non plus 36 : sous 40 px, le pouce manque la touche (défaut T3-1). La rangée tient toujours, vérifié ci-dessus.
+        check(m390.lBemol === 40,
+            `et les boutons étroits de cette rangée (♭, ♯) font 40px, assez pour un doigt (${m390.lBemol})`);
 
         // --- 4. Le fond des menus déroulants survit à la flèche dessinée ----------------------------
         const menu = await page.evaluate(() => {

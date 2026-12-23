@@ -537,6 +537,8 @@ class TabHubApp {
             this.page = mettreEnPage(this.editeur.partition, {
                 S: this.interligne,
                 largeurPage: largeur,
+                // Sur les plus petits écrans (320 px), la marge droite ordinaire faisait dépasser la feuille de 14 px.
+                ...(largeur < 320 ? { margeDroite: 6 } : {}),
                 yDepart: 6,
                 mesuresParLigne: this.mesuresParLigne || null,
                 // Sans effet au piano (mettreEnPagePiano ne lit jamais cette option, voir son propre
@@ -4493,6 +4495,15 @@ class TabHubApp {
             corde = Math.round((y - cible.yTab) / ST);
             corde = Math.max(0, Math.min(nbCordes(this.editeur.partition) - 1, corde));
         }
+        // TOUCHER DEUX FOIS LA NOTE DE L'AUTRE VOIX Y PASSE (défaut T2-2 : au téléphone, la voix 2 était inaccessible quand elle
+        // commence avec la voix 1). Le premier toucher garde la voix active, pour écrire à cet endroit ; le second, au même
+        // endroit et sans rien à soi sous le doigt, ne peut vouloir dire que « cette note-là ».
+        const cur = this.editeur.curseur, voixDe = (a) => this.editeur.partition.mesures[a.mesure]?.voix[a.voix]?.evenements[a.evenement];
+        const porte = (a) => voixDe(a)?.notes.some(n => n.corde === corde);
+        const autre = memeX.find(a => a.voix !== cible.voix && porte(a));
+        if (autre && !porte(cible) && cur.mesure === cible.mesure && cur.evenement === cible.evenement && cur.voix === cible.voix && cur.corde === corde) {
+            return { mesure: autre.mesure, evenement: autre.evenement, corde, voix: autre.voix, decalage: 0 };
+        }
         return { mesure: cible.mesure, evenement: cible.evenement, corde, voix: cible.voix,
                  decalage: this._decalageDansSilence(cible, x) };
     }
@@ -4778,6 +4789,10 @@ class TabHubApp {
                 ? 'Une seule voix sur cette mesure'
                 : 'Deux voix sur cette mesure',
               faire: action(() => this.editeur.basculerDeuxVoix()) },
+            // LE SEUL BOUTON pour changer de voix au téléphone, où la palette n'a pas la place de le montrer.
+            ...(this.editeur.nbVoixMesure() > 1
+                ? [{ texte: `Écrire dans la voix ${(this.editeur.curseur.voix + 1) % this.editeur.nbVoixMesure() + 1}`, faire: action(() => this.editeur.basculerVoix()) }]
+                : []),
             { texte: this.editeur.partition.mesures.every(m => m.voix.length > 1)
                 ? 'Retirer la seconde voix partout'
                 : 'Deux voix sur tout le morceau',
@@ -4787,7 +4802,7 @@ class TabHubApp {
                   if (n) {
                       this.message(toutes
                           ? `Seconde voix retirée de ${n} mesure${n > 1 ? 's' : ''}`
-                          : `Seconde voix ajoutée à ${n} mesure${n > 1 ? 's' : ''} — Tab passe de l'une à l'autre`,
+                          : `Seconde voix ajoutée à ${n} mesure${n > 1 ? 's' : ''} — Tab, ou le menu de l'appui long, passe de l'une à l'autre`,
                           4000);
                   }
               }) },

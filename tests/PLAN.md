@@ -14,10 +14,13 @@ d'abord l'organisation, « puis tout lancer à la suite » à la reprise. **Ce f
 | 5 `5-morceaux` | un morceau perdu, écrasé ou mélangé (onglets, versions, nuage) | un seul | ☑ | ☑ 23/12 | 4 |
 | 6 `6-tactile` | ne marche pas au doigt | tablette, Android, taille iPhone | ☑ | ☑ 23/12 | 5 |
 | 7 `7-robustesse` | casse après une suite de gestes imprévue | un seul + Android | ☑ | ☑ 23/12 | 2 |
-| 8 bancs | régression sur ce qui est déjà protégé (88 bancs) | — | ☑ | ☑ 23/12, tous verts | 0 |
+| 8 bancs | régression sur ce qui est déjà protégé (92 bancs) | — | ☑ | ☑ 23/12, tous verts | 0 |
 
-**Passage complet du 23/12** : 593 tests verts, 101 rouges, 15 sautés, et les 88 bancs tous verts. Chaque rouge correspond à un des 35 défauts de `tests/reports/bugs.md` (un défaut peut rougir
+**Premier passage complet du 23/12, avant correction** : 593 tests verts, 101 rouges, 15 sautés, et les 88 bancs tous verts. Chaque rouge correspond à un des 35 défauts de `tests/reports/bugs.md` (un défaut peut rougir
 plusieurs tests et plusieurs écrans). Durée : environ 21 min pour les lots 1 à 7, plus les bancs. Les lots sont prouvés par sabotage, une à six lignes cassées par lot dans une copie.
+
+**Après correction des 35 défauts (23/12)** : 694 tests verts, 0 rouge, 15 sautés, et les 92 bancs verts. Deux tests ont été corrigés parce qu'ils se trompaient, sans rien cacher : le défilement au
+doigt partait de la bande de boucle (T2), et la tête de lecture était comparée à une image d'avant le saut d'une reprise (S10 ; l'ancien défaut remis exprès le fait toujours rougir).
 
 ## Déroulé à la reprise
 
@@ -105,7 +108,7 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **R4** Morceau de 48 puis 200 mesures : la frappe reste fluide, l'annulation aussi.
 
 ### 8. Bancs
-Les 88 bancs existants (`bash tests/lancer.sh`), en dernier : ils disent si le terrain connu a bougé.
+Les 92 bancs existants (`bash tests/lancer.sh`), en dernier : ils disent si le terrain connu a bougé.
 
 ## Ce que ces lots ne verront pas
 - **Safari et l'iPhone** : tout tourne sur le moteur de Chromium ; « iphone » est la taille et le tactile, pas le navigateur. À vérifier par l'utilisateur.

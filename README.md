@@ -1676,7 +1676,10 @@ le disque » divergent en silence, et l'on croit avoir sauvegardé ce qui n'est 
   avait qu'à écrire cette correspondance dans le format standard. Un morceau qui a plusieurs
   **sections** (les annotations « Couplet »/« Refrain »…, voir plus haut) propose, comme HarmoHub, un
   seul fichier — avec un REPÈRE MIDI par section même alors — ou un fichier PAR section, chacune sur
-  sa propre timeline à 0, pour les retravailler indépendamment dans un DAW.
+  sa propre timeline à 0, pour les retravailler indépendamment dans un DAW. Le nom de la partie reste
+  entier même quand le titre est coupé, et deux « Couplet » donnent « Couplet » et « Couplet 2 ». **Les
+  reprises y sont jouées**, maisons comprises : un `.mid` n'a pas de signe de reprise, il déroule. À
+  l'import, un fichier coupé ou sans aucune note est refusé avec un message, sans toucher au morceau.
 - **Fichiers du disque…** ouvre un panneau qui lit le **dossier**, pas ce que l'application connaît —
   et c'est toute sa raison d'être. TabHub n'a pas de bibliothèque : un morceau exporté il y a trois
   mois n'existe plus nulle part dans l'application, mais son fichier est toujours là. Le panneau le
@@ -1860,6 +1863,24 @@ jamais à quoi elle ressemble.
 
 ---
 
+## Ce que les lots de tests ont fait corriger (23/12)
+
+Trente-cinq défauts trouvés en déroulant `tests/PLAN.md`, tous corrigés ; étapes et observations dans
+`tests/reports/bugs.md`. Les règles qui en restent, à ne pas défaire :
+
+- **Au piano, `note.frette` est une hauteur**, pas une case : ne jamais la borner à `casesMax`, ni dédoublonner par corde.
+- **Deux fenêtres sur le même morceau** : celle qui trouve une version plus récente que la sienne garde les deux et prévient.
+- **Fenêtre ouverte, clavier coupé** : rien ne s'écrit derrière, Échap ferme. `Alt`+`3` est le triolet, pas le 3e onglet.
+- **On écrit avant de partir** (page cachée ou quittée) seulement si une frappe attend. Stockage plein ou interdit : un message
+  par panne, et l'application démarre quand même (`src/io/stockage.js`). Un brouillon illisible est mis de côté, récupérable dans Réglages.
+- **Chaque système est posé, regardé, et reposé s'il manque de place** (`poserAvecAjustement`) : note très haute, étiquettes
+  étagées, encre sous la marge. Les titres longs vont à la ligne. Une mesure garde sa largeur fixe, **sauf** quand ses cases à
+  deux chiffres se recouvriraient. En PDF, une ligne plus large que le papier réduit la gravure au lieu d'être coupée.
+- **Sortie du son** : un limiteur, neutre sur les passages calmes. La tête de lecture suit ce qu'on *entend*, pas l'horloge
+  du transport, en avance de 0,1 s. À 2/2 et 3/2 le métronome bat la blanche ; les ligatures restent à la noire.
+- **Au doigt** : « 1 » puis « 0 » en moins d'une demi-seconde écrivent la case 10 (le clavier, lui, ne change pas) ; toucher deux fois
+  une note de l'autre voix y passe ; téléphone couché, le pavé tient sur une ligne et les outils aussi.
+
 ## Mesurer la précision de la lecture
 
 Si le son paraît décalé par rapport à ce qui est écrit, **Réglages > Précision de la lecture > Lancer le test** joue le morceau
@@ -1925,7 +1946,7 @@ Dit franchement, pour que la suite se décide sur des faits :
   *Fichiers*) ; le sens inverse est un autre travail — un fichier venu d'ailleurs peut porter dix
   portées, des instruments que TabHub ne connaît pas et une notation dont il n'écrit rien, et décider
   quoi en faire ne se règle pas par un analyseur.
-- **L'import MIDI fond tout dans une seule voix.** Deux lignes indépendantes qui sonnent ensemble
+- **L'import MIDI fond tout dans une seule voix** (sauf au piano : une voix par main, coupées au do central). Deux lignes indépendantes qui sonnent ensemble
   deviennent une suite d'accords : séparer les voix d'un fichier source est un problème autrement
   plus dur, et l'import ne pose jamais la seconde voix que TabHub sait pourtant graver. Le rythme, lui,
   n'est plus aplati : triolets et swing sont désormais lus correctement (voir *Le rythme d'un fichier

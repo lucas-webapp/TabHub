@@ -3,7 +3,7 @@
 Pour chaque défaut confirmé : un titre `## E5-1 — …` (numéro du test, puis rang), la **gravité** (bloquant, gênant, mineur), les **étapes**, l'**attendu**, l'**observé**,
 les **écrans** concernés, et l'état (ouvert, corrigé, décidé sans changement). Un doute se note « à confirmer ». Vu sur Chromium seulement.
 
-**Le 23/12, l'utilisateur a demandé de tout corriger**, les quatre graves d'abord (F1-1, M4-1, F4-1, T2-1). L'ordre et les pistes sont dans « Suite à faire » de `CLAUDE-TABHUB.md`.
+**Les 35 défauts ci-dessous ont tous été corrigés le 23/12** (demande de l'utilisateur). Chacun a son banc ; les étapes sont gardées pour pouvoir le rejouer. À confirmer sur Safari et iPhone : T2-1, S8-1.
 
 # Lot 1 — écriture
 
@@ -12,6 +12,7 @@ les **écrans** concernés, et l'état (ouvert, corrigé, décidé sans changeme
 Étapes : nouvelle tablature, piano, cliquer deux notes (si4, sol4), attendre une seconde, recharger la page. Attendu : si4 et sol4. Observé : deux notes **0**.
 Un accord n'en garde qu'une. Passe par `normaliser` (`src/model/score.js`, `normaliserEvenement`) : la case est bornée à `casesMax`, qui vaut 0 au piano, et deux notes sur la
 même « corde » sont réduites à une. Tout ce qui rouvre un morceau y passe : rechargement, `.json`, versions, nuage. Le `.json` exporté, lui, contient encore les bonnes notes (vérifié au lot 4), mais le rouvrir les perd aussi. Un MIDI importé au piano de même.
+Un morceau **déjà** abîmé avant la correction ne se répare pas : ses hauteurs ne sont plus écrites nulle part.
 
 ## E8-1 — Une fenêtre ouverte n'arrête pas le clavier : on écrit derrière elle
 **Gênant** (modifie le morceau sans qu'on le voie). **Corrigé le 23/12.** Clavier.
@@ -42,41 +43,43 @@ Le silence restant demanderait une quadruple-croche, que l'appli n'a pas.
 Le rythme et les hauteurs sont justes sur tout le corpus, son de secours et piano (factice). Quatre points :
 
 ## S8-1 — Le son sature quand beaucoup de notes sonnent ensemble
-**Gênant.** Ouvert. Étapes : volumes à 100, accords pleins, métronome. Attendu : crête sous 1. Observé : 1,26 (son de secours) ; 1,05 sur le morceau de 48 mesures aux volumes d'origine.
+**Gênant.** **Corrigé le 23/12.** Étapes : volumes à 100, accords pleins, métronome. Attendu : crête sous 1. Observé : 1,26 (son de secours) ; 1,05 sur le morceau de 48 mesures aux volumes d'origine.
 Aucun limiteur dans `src/audio/player.js`. Avec les vrais échantillons de piano : **à confirmer** (réseau coupé ici).
 
 ## S10-1 — La tête de lecture est en avance sur le son
-**Gênant** à l'œil. Ouvert. Observé : environ 80 à 100 ms d'avance, constante. Cause probable : elle lit la position programmée, alors que le son part 0,1 s plus tard (`lookAhead` de Tone.js).
+**Gênant** à l'œil. **Corrigé le 23/12.** Observé : environ 80 à 100 ms d'avance, constante. Cause probable : elle lit la position programmée, alors que le son part 0,1 s plus tard (`lookAhead` de Tone.js).
 
 ## S7-1 — À 2/2, le métronome bat les noires
-**À décider.** 4 clics par mesure au lieu de 2. L'usage est de battre la blanche ; battre la noire peut être un choix.
+**Corrigé le 23/12.** **À décider.** 4 clics par mesure au lieu de 2. L'usage est de battre la blanche ; battre la noire peut être un choix.
+Choix : à 2/2 il bat 2 coups.
 
 # Lot 3 — affichage
 
 ## A3-1 — Au piano, les notes très graves sont coupées en bas de la feuille
-**Gênant** (on ne voit pas ce qu'on a écrit). Ouvert. Écrans larges, quand la dernière ligne porte des notes très graves (do1, mi1, si♭1). Observé : lignes supplémentaires et têtes hors du cadre,
+**Gênant** (on ne voit pas ce qu'on a écrit). **Corrigé le 23/12.** Écrans larges, quand la dernière ligne porte des notes très graves (do1, mi1, si♭1). Observé : lignes supplémentaires et têtes hors du cadre,
 invisibles. La hauteur de la feuille ne compte pas ce qui descend sous la clé de fa. Vu à l'œil.
 
 ## A5-1 — En « tablature seule », les ligatures du bas sont coupées
-**Gênant.** Ouvert. Tous les écrans. Observé : 4 px de hampes et la barre des croches sortent du bas de la feuille, sur la dernière ligne. Vu à l'œil.
+**Gênant.** **Corrigé le 23/12.** Tous les écrans. Observé : 4 px de hampes et la barre des croches sortent du bas de la feuille, sur la dernière ligne. Vu à l'œil.
 
 ## A3-2 — Doubles-croches sur des cases à deux chiffres : illisibles
-**Gênant.** Ouvert. Tous les écrans. Étapes : mesure de seize doubles-croches, cases 12, 13, 14, 15. Observé : « 1:1:1‹15 », les chiffres se recouvrent. La mesure ne s'élargit pas assez. Vu à l'œil.
+**Gênant.** **Corrigé le 23/12.** Tous les écrans. Étapes : mesure de seize doubles-croches, cases 12, 13, 14, 15. Observé : « 1:1:1‹15 », les chiffres se recouvrent. La mesure ne s'élargit pas assez. Vu à l'œil.
+Choix : les chiffres rapetissent un peu, puis la mesure s'élargit. Au téléphone, une telle mesure peut dépasser l'écran et défiler de côté.
 
 ## A2-1 — Échap ne ferme pas les fenêtres
 **Gênant.** **Corrigé le 23/12.** Clavier. Réglages, Aide, Rythme, PDF, Versions et Sauvegarde restent ouvertes ; la croix et le clic à côté marchent. Même famille que E8-1.
 
 ## A7-1 — Un titre long est coupé des deux côtés au lieu de passer à la ligne
-**Gênant.** Ouvert. Dès environ 65 lettres sur téléphone, 120 sur ordinateur ; l'artiste et le sous-titre aussi.
+**Gênant.** **Corrigé le 23/12.** Dès environ 65 lettres sur téléphone, 120 sur ordinateur ; l'artiste et le sous-titre aussi.
 
 ## A7-2 — Noms d'accords longs ou sections longues : ils se recouvrent
-**Mineur.** Ouvert. « C#m7b5/G# » sur deux croches voisines, « Refrain instrumental avec solo » sur deux mesures de suite.
+**Mineur.** **Corrigé le 23/12.** « C#m7b5/G# » sur deux croches voisines, « Refrain instrumental avec solo » sur deux mesures de suite.
 
 ## A3-3 — Une note très aiguë passe sur le texte de la tonalité
-**Mineur.** Ouvert. Vu à l'œil (« A♭ majeur » barré par un do7 en mesure 1) ; aucun test ne le mesure.
+**Mineur.** **Corrigé le 23/12.** Vu à l'œil (« A♭ majeur » barré par un do7 en mesure 1) ; aucun test ne le mesure.
 
 ## A6-1 — Écran de 320 px : la feuille dépasse de 14 px
-**Mineur** (très petits téléphones). Ouvert. La partition glisse un peu de gauche à droite.
+**Mineur** (très petits téléphones). **Corrigé le 23/12.** La partition glisse un peu de gauche à droite.
 
 # Lot 4 — fichiers
 
@@ -87,16 +90,18 @@ invisibles. La hauteur de la feuille ne compte pas ce qui descend sous la clé d
 « Sans titre », à la place du morceau. La question d'avertissement ne vient que s'il y a des changements non exportés. L'ancien reste dans « Versions précédentes ».
 
 ## F2-1 — Le MIDI exporté ne joue pas les reprises
-**Gênant.** Ouvert. À l'écoute, `1 2 1 3` ; dans le fichier, `1 2 3 4` : la première et la seconde maison s'enchaînent. Rien ne le dit. Le MusicXML, lui, porte bien les reprises.
+**Gênant.** **Corrigé le 23/12.** À l'écoute, `1 2 1 3` ; dans le fichier, `1 2 3 4` : la première et la seconde maison s'enchaînent. Rien ne le dit. Le MusicXML, lui, porte bien les reprises.
+Choix : le MIDI joue les reprises.
 
 ## F2-2 — MIDI « un fichier par partie » : tous les fichiers ont le même nom si le titre est long
-**Gênant.** Ouvert. Le nom de la partie est coupé avec le titre (66 lettres). En téléchargement, le navigateur ajoute (1), (2). Avec un dossier choisi, ils **s'écraseraient** : lu dans le code, pas essayé.
+**Gênant.** **Corrigé le 23/12.** Le nom de la partie est coupé avec le titre (66 lettres). En téléchargement, le navigateur ajoute (1), (2). Avec un dossier choisi, ils **s'écraseraient** : lu dans le code, pas essayé.
 
 ## F3-1 — PDF : un titre ou un artiste long est coupé par le bord du papier
-**Gênant.** Ouvert. Même cause que A7-1.
+**Gênant.** **Corrigé le 23/12.** Même cause que A7-1.
+Trouvé en corrigeant, et corrigé aussi : « 8 mesures par ligne » dépassait du papier.
 
 ## F4-2 — MIDI abîmé ou sans aucune note : importé sans un mot
-**Mineur.** Ouvert. Coupé à 60 % : ce qui reste est importé, « Importé », sans dire qu'il manque la suite. Sans aucune note : on propose quand même de remplacer le morceau.
+**Mineur.** **Corrigé le 23/12.** Coupé à 60 % : ce qui reste est importé, « Importé », sans dire qu'il manque la suite. Sans aucune note : on propose quand même de remplacer le morceau.
 
 # Lot 5 — morceaux et nuage
 
@@ -123,16 +128,18 @@ Observé : l'entrée placée sous le doigt est choisie, « Ajouter une mesure av
 Toucher simulé sur Chromium : **à confirmer sur un vrai téléphone**. Le banc tactile ne le voit pas : il envoie le lever du doigt à la fenêtre, pas à ce qui est dessous.
 
 ## T1-1 — Au doigt, « 1 » puis « 0 » écrit deux notes, pas la case 10
-**Gênant, à décider.** Ouvert. Avec l'avance automatique (réglage d'origine), il faut 1, ←, 0. Mais la touche annonce « deux chiffres à la suite pour 10-24 ».
+**Gênant, à décider.** **Corrigé le 23/12.** Avec l'avance automatique (réglage d'origine), il faut 1, ←, 0. Mais la touche annonce « deux chiffres à la suite pour 10-24 ».
+Choix : enchaînés en moins d'une demi-seconde, case 10 ; plus lentement, deux notes.
 
 ## T2-2 — Au téléphone, la voix 2 est inaccessible quand elle commence avec la voix 1
-**Gênant.** Ouvert. Le bouton « Voix suivante » est caché sur écran étroit, le menu ne l'a pas, et toucher garde la voix active. On peut créer deux voix, pas écrire dans la seconde. Tablette : bouton présent.
+**Gênant.** **Corrigé le 23/12.** Le bouton « Voix suivante » est caché sur écran étroit, le menu ne l'a pas, et toucher garde la voix active. On peut créer deux voix, pas écrire dans la seconde. Tablette : bouton présent.
 
 ## T5-1 — Téléphone couché : il ne reste que 69 px pour la partition
-**Gênant.** Ouvert. Taille iPhone. Les barres et le pavé prennent tout, les flèches flottantes débordent. Vu à l'œil : on ne voit que le titre.
+**Gênant.** **Corrigé le 23/12.** Taille iPhone. Les barres et le pavé prennent tout, les flèches flottantes débordent. Vu à l'œil : on ne voit que le titre.
 
 ## T3-1 — Boutons étroits au doigt
-**Mineur, à signaler seulement.** « 2, 3, 4, 6, 8 » par ligne : 26 px de large sur tablette ; chiffres du pavé : 30 à 32 px sur téléphone ; flèche de défilement des outils : 26×32.
+**Corrigé le 23/12.** **Mineur, à signaler seulement.** « 2, 3, 4, 6, 8 » par ligne : 26 px de large sur tablette ; chiffres du pavé : 30 à 32 px sur téléphone ; flèche de défilement des outils : 26×32.
+Touches d'au moins 40 px. Reste plus étroit, sur un écran de 320 px seulement : la barre du haut (35 px), faute de place.
 
 # Lot 7 — robustesse
 

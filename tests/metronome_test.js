@@ -16,7 +16,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('métronome');
 
 (async () => {
-    plan(15);
+    plan(18);
     const { page, erreurs, fermer } = await ouvrirApp();
     try {
         // --- La réglette a bien disparu : plus de case à cocher, plus de trace dans le DOM ---------
@@ -79,6 +79,26 @@ const { check, exiger, plan, bilan } = creerHarnais('métronome');
         // Avec subdivision : 4/4 double chaque temps (croche = 2 par temps) -> 8 ; 6/8 le TRIPLE
         // (la croche EST déjà le tiers du temps composé) -> 6 par mesure, ×3 mesures = 18. Total 26.
         check(r.avecSub === 26, 'la subdivision double en binaire, TRIPLE en ternaire — jamais un simple x2 partout');
+
+        // EN BLANCHES (2/2, 3/2), le métronome bat la BLANCHE : deux coups à 2/2, pas quatre. Le décompte aussi.
+        const blanches = await page.evaluate(async () => {
+            const { uniteDeBattement, uniteDeGroupement } = await import('/src/model/duration.js');
+            const ed = window.app.editeur, l = window.app.lecteur, Tone = window.Tone, sortie = {};
+            for (const [b, u] of [[2, 2], [3, 2], [4, 4], [6, 8], [7, 8]]) {
+                ed.nouveau('guitare'); ed.partition.mesures.length = 1; ed.partition.mesures[0].signature = { battements: b, unite: u };
+                const appels = [], vrai = Tone.Transport.schedule.bind(Tone.Transport);
+                Tone.Transport.schedule = (cb, t) => { appels.push(t); return vrai(cb, t); };
+                l.metronomeSubdivision = false; l._programmerMetronome(ed.partition, Tone.Transport.PPQ);
+                Tone.Transport.schedule = vrai;
+                let clics = 0; const c = l._clicMetronome; l._clicMetronome = () => { clics++; };
+                l._programmerDecompte(ed.partition, 0); l._clicMetronome = c;
+                sortie[`${b}/${u}`] = `${appels.length}+${clics}`;
+            }
+            return { ...sortie, ligatures: uniteDeGroupement({ battements: 2, unite: 2 }), battement: uniteDeBattement({ battements: 2, unite: 2 }) };
+        });
+        exiger(blanches['2/2'] === '2+2' && blanches['3/2'] === '3+3', 'à 2/2 le métronome et le décompte battent 2 coups, à 3/2 trois — ' + JSON.stringify(blanches));
+        check(blanches['4/4'] === '4+4' && blanches['6/8'] === '2+2' && blanches['7/8'] === '7+7', 'les autres signatures ne changent pas');
+        check(blanches.ligatures === 1 && blanches.battement === 2, 'et les ligatures de 2/2 restent groupées à la noire');
 
         // Le compte ci-dessus a posé metronomeSubdivision=true DIRECTEMENT (sans passer par le
         // bouton, pour isoler le calcul de répartition des clics) : on remet l'état ET l'habillage
