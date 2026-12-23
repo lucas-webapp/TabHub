@@ -8,6 +8,7 @@
 // pas au doigt sur un téléphone, et feraient du bruit pour des gestes rares.
 import { chercher, trier, libelleDossier } from '../io/bibliotheque.js';
 import { demander, saisir } from './dialogue.js';
+import { creerMenu } from './menu.js';
 
 const CLE_TRI = 'tabhub.triMorceaux', CLE_REPLIES = 'tabhub.dossiersReplies';
 const lireJson = (cle, defaut) => { try { return JSON.parse(localStorage.getItem(cle)) ?? defaut; } catch (e) { return defaut; } };
@@ -36,7 +37,7 @@ export function creerFenetreMorceaux(voile, actions) {
     let tri = lireJson(CLE_TRI, null); if (!['date', 'nom'].includes(tri?.critere)) tri = { critere: 'date', sens: 'desc' };
     const replies = new Set([].concat(lireJson(CLE_REPLIES, [])));
     let choix = null;                 // null = pas de sélection en cours ; sinon l'ensemble des identifiants cochés
-    let corbeilleOuverte = false, detacher = null;
+    let corbeilleOuverte = false;
 
     // LA LISTE SE REDESSINE EN ENTIER, y compris toute seule (un rangement qui finit, le nuage qui répond) : le bouton qui avait le focus
     // n'existe plus, et le clavier repartait du haut de la page. On retient DE QUOI il s'agissait, et on le retrouve dans le nouveau dessin.
@@ -49,30 +50,12 @@ export function creerFenetreMorceaux(voile, actions) {
     const reprendreFocus = (cle) => hote.querySelector(cle)?.focus({ preventScroll: true });
 
     // ---------- le menu « ⋯ » ----------
-    function fermerMenu() { if (!detacher) return; detacher(); detacher = null; menu.hidden = true; }
+    const leMenu = creerMenu(menu, (panneau, ancre) => actions.positionner(panneau, ancre)), fermerMenu = leMenu.fermer;
     function ouvrirMenu(ancre, items) {
-        fermerMenu();
-        menu.replaceChildren(...items.map((it) => {
-            if (!it) return el('hr', 'separateur');
-            const b = el('button', it.danger ? 'menu-danger' : '', it.texte);
-            b.setAttribute('role', 'menuitem');
-            b.addEventListener('click', () => { fermerMenu(); it.faire(); });
-            return b;
-        }));
-        menu.hidden = false;
-        actions.positionner(menu, ancre);
-        const ailleurs = (e) => { if (!menu.contains(e.target)) fermerMenu(); };
-        // EN CAPTURE, et on arrête là : sans quoi le même Échap fermerait aussi la fenêtre derrière le menu.
-        const touche = (e) => {
-            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const cle = ancre instanceof Element ? cleFocus(ancre) : null; fermerMenu(); if (cle) reprendreFocus(cle); return; }
-            const l = [...menu.querySelectorAll('button')], pas = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-            if (pas) { e.preventDefault(); e.stopPropagation(); l[(l.indexOf(document.activeElement) + pas + l.length) % l.length].focus(); }
-        };
-        document.addEventListener('pointerdown', ailleurs, true);
-        document.addEventListener('keydown', touche, true);
-        detacher = () => { document.removeEventListener('pointerdown', ailleurs, true); document.removeEventListener('keydown', touche, true); };
-        menu.querySelector('button')?.focus({ preventScroll: true });
+        // La ligne, ou le bouton « ⋯ », peut avoir été redessinée pendant que le menu était ouvert : on retrouve son équivalent.
+        leMenu.ouvrir(ancre, items, () => { const cle = ancre instanceof Element ? cleFocus(ancre) : null; if (cle) reprendreFocus(cle); });
     }
+    const auPoint = (ev) => ({ x: ev.clientX, y: ev.clientY });
 
     async function demanderDossier(ids) {
         const nom = await saisir({ titre: 'Nouveau dossier', texte: 'Un « / » dans le nom fait un sous-dossier : « Rock/Années 80 ».', etiquette: 'Nom du dossier', libelleOk: 'Créer' });
@@ -115,6 +98,7 @@ export function creerFenetreMorceaux(voile, actions) {
             const n = await saisir({ titre: `Nouveau dossier dans « ${libelleDossier(d)} »`, etiquette: 'Nom du dossier', libelleOk: 'Créer' });
             if (n?.trim()) { actions.creerDossier(`${d}/${n}`); rafraichir(); }
         } },
+        { texte: replies.has(d) ? 'Déplier' : 'Replier', faire: () => { const g = hote.querySelector(`[data-dossier="${CSS.escape(d)}"]`); if (g) g.open = !g.open; } },
         { texte: 'Renommer…', faire: async () => {
             const n = await saisir({ titre: 'Renommer le dossier', etiquette: 'Nom du dossier', valeur: d, libelleOk: 'Renommer' });
             if (n != null) { actions.renommerDossier(d, n); rafraichir(); }
@@ -152,7 +136,7 @@ export function creerFenetreMorceaux(voile, actions) {
         else if (!e.local) { const m = el('span', 'morceau-marque nuage', 'nuage'); m.title = 'Pas encore sur cet appareil : il faut du réseau pour l\'ouvrir'; l.append(m); }
         if (!choix) {
             l.append(boutonMenu(e.titre, (a) => menuMorceau(e, a)));
-            l.addEventListener('contextmenu', (ev) => { ev.preventDefault(); menuMorceau(e, { x: ev.clientX, y: ev.clientY }); });
+            l.addEventListener('contextmenu', (ev) => { ev.preventDefault(); menuMorceau(e, auPoint(ev)); });
             // Glisser vers un dossier : à la souris seulement. Au doigt, glisser veut dire défiler ; « Déplacer vers… » est dans le menu.
             if (matchMedia('(pointer: fine)').matches) {
                 l.draggable = true;
@@ -165,7 +149,10 @@ export function creerFenetreMorceaux(voile, actions) {
         const g = el('details', 'morceaux-groupe'); g.open = !replies.has(d); g.dataset.dossier = d;
         g.style.setProperty('--niveau', d ? d.split('/').length - 1 : 0);
         const s = el('summary'); s.append(el('span', 'dossier-nom', d ? d.slice(d.lastIndexOf('/') + 1) : 'Sans dossier'), el('span', 'dossier-nombre', String(total)));
-        if (d && !choix) s.append(boutonMenu(libelleDossier(d), (a) => menuDossier(d, a)));
+        if (d && !choix) {
+            s.append(boutonMenu(libelleDossier(d), (a) => menuDossier(d, a)));
+            s.addEventListener('contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); menuDossier(d, auPoint(ev)); });
+        }
         g.append(s, ...liste.map(ligne));
         if (!liste.length && !parent) g.append(el('p', 'liste-vide', 'Dossier vide'));
         g.addEventListener('toggle', () => {
@@ -207,6 +194,7 @@ export function creerFenetreMorceaux(voile, actions) {
                 t.append(el('span', 'morceau-titre', e.titre), el('span', 'morceau-detail', dateCourte(e.maj)));
                 r.setAttribute('aria-label', `Restaurer « ${e.titre} »`);
                 r.addEventListener('click', async () => { r.disabled = true; await actions.restaurer(e); rafraichir(); });
+                l.addEventListener('contextmenu', (ev) => { ev.preventDefault(); ouvrirMenu(auPoint(ev), [{ texte: 'Restaurer', faire: () => r.click() }]); });
                 l.append(t, r); c.append(l);
             }
             blocs.push(c);
@@ -227,6 +215,12 @@ export function creerFenetreMorceaux(voile, actions) {
         if (choix) { q('#morceaux-choix-nombre').textContent = `${choix.size} choisi${choix.size > 1 ? 's' : ''}`; for (const b of barre.querySelectorAll('button')) b.disabled = !choix.size; }
     }
 
+    // CLIC DROIT DANS LE VIDE de la liste : ce qu'on peut y créer.
+    hote.addEventListener('contextmenu', (ev) => {
+        if (ev.target.closest('.morceau-ligne, summary') || choix) return;
+        ev.preventDefault();
+        ouvrirMenu(auPoint(ev), [{ texte: 'Nouveau morceau', faire: () => actions.nouveau() }, { texte: 'Nouveau dossier…', faire: () => demanderDossier(null) }, null, { texte: 'Importer…', faire: () => actions.importer() }]);
+    });
     recherche.addEventListener('input', rafraichir);
     recherche.addEventListener('keydown', (e) => {
         // Échap vide d'abord la recherche, puis ferme la fenêtre ; Entrée ouvre le premier trouvé ; ↓ passe à la liste.

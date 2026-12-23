@@ -1040,6 +1040,41 @@ input.champ[type="number"] { width: 54px; text-align: center; }
    hasard. */
 .menu-contextuel .separateur { width: auto; height: 0; border: none; border-top: 1px solid var(--btn-neutral-border-hover); margin: 4px 2px; }
 
+/* RÉGLAGES EN ONGLETS, comme TrainHub : la colonne à gauche, les réglages en carte à droite. La HAUTEUR est fixe : sans elle, la fenêtre
+   changeait de taille sous le doigt à chaque onglet, et le suivant n'était plus où on le visait. */
+.fenetre-reglages { width: min(760px, 100%); height: min(560px, 86vh); height: min(560px, 86dvh); display: flex; flex-direction: column; overflow: hidden; }
+.fenetre-reglages > .fenetre-tete, .fenetre-reglages > .fenetre-pied { flex: none; }
+.reglages-corps { flex: 1 1 auto; min-height: 0; flex-direction: row; gap: 18px; }
+.reglages-onglets { flex: 0 0 160px; display: flex; flex-direction: column; gap: 4px; }
+.reglages-onglet {
+    display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; text-align: left; white-space: nowrap;
+    font-family: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted);
+    background: transparent; border: 1px solid transparent; border-radius: 10px; cursor: pointer;
+}
+.reglages-onglet[hidden] { display: none; }
+.reglages-onglet svg { width: 18px; height: 18px; flex: none; }
+.reglages-onglet[data-page="Avancé"] { margin-top: 12px; }      /* à part : on n'y va pas tous les jours */
+.reglages-onglet:hover { color: var(--text-main); background: var(--fond-bouton-sombre-survol); }
+.reglages-onglet.actif { color: var(--accent); border-color: var(--accent); background: rgba(76, 175, 80, .13); }
+.reglages-pages { flex: 1 1 auto; min-width: 0; overflow-y: auto; }
+.reglages-pages > .rubrique { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.reglages-pages > .rubrique:not(.actif) { display: none; }
+/* Le libellé prend la place, la commande se range à droite, un filet entre deux lignes. */
+.reglages-pages .ligne-champ { min-height: 46px; margin: 0; padding: 5px 0; border-top: 1px solid var(--border); }
+.reglages-pages .ligne-champ[hidden] { display: none; }
+.reglages-pages h3 + .ligne-champ { border-top: none; }
+.reglages-pages .ligne-champ > label { flex: 1 1 100px; color: var(--text-main); }
+.reglages-pages .ligne-champ > .champ { flex: 0 1 240px; }
+/* Le titre redit l'onglet : gardé pour les lecteurs d'écran seulement — sauf « Précision de la lecture », qui dit autre chose qu'« Avancé ». */
+.reglages-pages > .rubrique:not(#rubrique-precision) > h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 700px) {
+    .reglages-corps { flex-direction: column; gap: 10px; padding: 12px; }
+    .reglages-onglets { flex: none; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+    .reglages-onglets::-webkit-scrollbar { display: none; }
+    .reglages-onglet { flex: none; padding: 0 10px; gap: 7px; }
+    .reglages-onglet[data-page="Avancé"] { margin-top: 0; }
+}
+
 .rubrique > h3 {
     margin: 0 0 8px; font-size: var(--fs-2xs); font-weight: 800;
     text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted);
@@ -1201,6 +1236,14 @@ kbd {
     opacity: 0; pointer-events: none; transition: opacity .16s, transform .16s; z-index: 80;
 }
 .message.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* Le message laisse passer les clics (il recouvre la partition) — sauf quand il propose de revenir en arrière. */
+.message.visible:has(button) { pointer-events: auto; }
+.message button {
+    margin: -4px -6px -4px 12px; padding: 5px 12px; min-height: 30px; font: inherit; font-weight: 800; cursor: pointer;
+    color: var(--accent); background: transparent; border: 1px solid var(--accent); border-radius: 7px;
+}
+.message button:hover { background: var(--fond-bouton-sombre-survol); }
+@media (pointer: coarse) { .message button { min-height: 40px; } }
 
 /* ============================================================
    PAVÉ DE SAISIE TACTILE (voir src/ui/pave.js)

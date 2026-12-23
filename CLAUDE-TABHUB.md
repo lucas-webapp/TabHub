@@ -14,8 +14,10 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   2. **FAIT : menu Fichiers en cinq entrées**, `importer()` (un seul sélecteur, plusieurs fichiers), `#fenetre-exporter`. La liste et la corbeille de la fenêtre du
      nuage ont disparu : il n'y a plus qu'une liste, « Mes morceaux ». Fichiers du disque : au pied de « Mes morceaux », là où le navigateur sait lire un dossier.
   3. **FAIT : titre modifiable sur l'onglet** (double-clic ou F2, `ui/onglets.js#saisirTitre`).
-  4. **ABANDONNÉ : Réglages par onglets.** L'utilisateur avait déjà jugé ces onglets « peut-être pas nécessaires » (voir le commentaire de `#fenetre-reglages`) :
-     ne pas le reproposer.
+  4. **FAIT (24/12, à sa demande) : Réglages par onglets** comme TrainHub (`ui/reglages.js` ; une page = une `.rubrique[data-onglet]`). Un test qui touche un réglage
+     doit d'abord cliquer `.reglages-onglet[data-page="…"]`.
+  5. **FAIT (24/12) : « Annuler » dans le message d'une suppression** (`message(texte, durée, {libelle, faire})`) et **clic droit** sur onglets, dossiers, vide de la
+     liste, partition (« Lire à partir d'ici », boucle). Menus communs : `ui/menu.js`. Tenus par `tests/menus_onglets_test.js`.
 - **Audit du son du 23/12** : 15 défauts corrigés, tenus par `tests/lots/2-son/pieges.spec.js`. À retenir : la tête va de NOTE en NOTE (`surLesNotes`), la bande de
   boucle garde les bords de case ; tout instant donné au transport est en temps SONNÉ ; `_retardDeSortie` lit `outputLatency` sur le contexte NATIF (Tone le cache).
   Non vérifié ici : le vrai retard d'un casque Bluetooth, et tout Safari.
@@ -68,7 +70,7 @@ Dépôts dans le conteneur (éphémère, à recloner au besoin) : `/home/user/ta
   - **test de précision de la lecture** (Réglages > « Précision de la lecture », `src/audio/precision.js`) : mesure programmation, rendu, sortie ET ce qui est
     écrit. Sur Safari de l'utilisateur : programmation exacte (0 ms de retard sur 22 notes), attaque médiane du piano 26 ms (écart-type 11,5 ms), et le « décalage » entendu venait de la **partition**
     (silence de triple-croche, mesure de 5 temps), pas du moteur audio.
-- **Ligne de base du balayage : AUCUN rouge** (23/12, 95 bancs, branche de travail, les 35 corrections comprises). `disque`, `garde_fous_fichiers` et `rangement_fichiers`, longtemps notés
+- **Ligne de base du balayage : AUCUN rouge** (23/12, 96 bancs, branche de travail, les 35 corrections comprises). `disque`, `garde_fous_fichiers` et `rangement_fichiers`, longtemps notés
   « rouges d'avant », sont verts dans le conteneur actuel : leur échec venait de l'environnement. S'ils rougissent de nouveau, les rejouer sur le commit d'avant avant de conclure.
 
 ## Git

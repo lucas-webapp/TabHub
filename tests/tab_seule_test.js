@@ -243,7 +243,7 @@ const { check, exiger, plan, bilan } = creerHarnais('TAB seule');
         });
         await page.waitForTimeout(150);
 
-        await page.click('#btn-reglages');
+        await page.click('#btn-reglages'); await page.click('.reglages-onglet[data-page="Affichage"]');
         await page.waitForTimeout(150);
         exiger(!(await page.evaluate(() => document.getElementById('ligne-tab-seule').hidden)), 'guitare : l\'interrupteur « TAB seule » est visible dans Réglages');
         check((await page.evaluate(() => document.getElementById('champ-tab-seule').getAttribute('aria-checked'))) === 'false', 'et éteint par défaut');
@@ -272,7 +272,7 @@ const { check, exiger, plan, bilan } = creerHarnais('TAB seule');
         // Piano : le réglage n'a plus aucun sens (pas de TAB) — masqué, jamais un interrupteur mort.
         await page.evaluate(() => window.app.editeur.definirInstrument('piano'));
         await page.waitForTimeout(150);
-        await page.click('#btn-reglages');
+        await page.click('#btn-reglages'); await page.click('.reglages-onglet[data-page="Affichage"]');
         await page.waitForTimeout(150);
         check(await page.evaluate(() => document.getElementById('ligne-tab-seule').hidden), 'au piano, l\'interrupteur « TAB seule » reste masqué (pas de TAB à en priver)');
         const hauteurPagePiano = await page.evaluate(() => window.app.page.hauteur);

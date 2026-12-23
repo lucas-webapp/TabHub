@@ -78,8 +78,8 @@ const { check, exiger, plan, bilan } = creerHarnais('menu contextuel');
         check(textes.join('|') === 'Supprimer|Supprimer et décaler la suite|Insérer une note à gauche|Insérer une note à droite'
             + '|Ajouter une mesure avant|Ajouter une mesure après|Ajouter des mesures…|Supprimer cette mesure'
             + '|Commencer une nouvelle ligne ici|Deux voix sur cette mesure|Deux voix sur tout le morceau'
-            + '|Aide rythmique à partir d\'ici…|Copier cette mesure',
-            `les treize actions attendues, dans cet ordre, et aucun « Coller » tant que rien n'est copié `
+            + '|Lire à partir d\'ici|Mettre cette mesure en boucle|Aide rythmique à partir d\'ici…|Copier cette mesure',
+            `les quinze actions attendues, dans cet ordre, et aucun « Coller » tant que rien n'est copié `
             + `— reçu : ${textes.join(' | ')}`);
         const boiteMenu = await menu.boundingBox();
         check(Math.abs(boiteMenu.x - p.x) < 20 && Math.abs(boiteMenu.y - p.y) < 20, 'le menu s\'ouvre AU POINT du clic, pas ailleurs');

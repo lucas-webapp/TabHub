@@ -149,7 +149,7 @@ function releves(notes, fin = 4) {
             ed.remplacer(p); ed.allerAMesure(0, 0);
         }, [nbMesures, tempo]);
 
-        await page.evaluate(() => { window.app.remplirReglages(); window.app.ouvrirFenetre('fenetre-reglages'); });
+        await page.evaluate(() => { window.app.remplirReglages(); window.app.ouvrirFenetre('fenetre-reglages'); }); await page.click('.reglages-onglet[data-page="Avancé"]');
         await page.waitForTimeout(250);
         const rubrique = await page.evaluate(() => {
             const r = [...document.querySelectorAll('#fenetre-reglages .rubrique')];

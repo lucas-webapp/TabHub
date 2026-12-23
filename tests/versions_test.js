@@ -267,7 +267,7 @@ const { check, exiger, plan, bilan } = creerHarnais('historique des versions');
             'mais le morceau qu\'on abandonne est archivé quand même, sans rien demander');
 
         // --- 9. L'INTERRUPTEUR : éteindre EFFACE, et arrête d'écrire -----------------------------
-        await page.click('#btn-reglages'); await page.waitForTimeout(450);
+        await page.click('#btn-reglages'); await page.click('.reglages-onglet[data-page="Fichiers"]'); await page.waitForTimeout(450);
         const etatAvant = await page.evaluate(() => ({
             texte: document.getElementById('etat-versions').textContent,
             coche: document.getElementById('champ-versions').getAttribute('aria-checked'),

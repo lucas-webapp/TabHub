@@ -39,7 +39,7 @@ const EXCLURE = ['#rubrique-apparence'];
 
 const ETATS = {
     accueil: async () => {},
-    reglages: async (p) => { await p.evaluate(() => { window.app.remplirReglages(); window.app.ouvrirFenetre('fenetre-reglages'); }); await p.waitForTimeout(300); },
+    reglages: async (p) => { await p.evaluate(() => { window.app.remplirReglages(); window.app.ouvrirFenetre('fenetre-reglages'); window.app.ongletsReglages.montrer('Apparence'); }); await p.waitForTimeout(300); },
     fichiers: async (p) => { await p.click('#btn-fichiers'); await p.waitForTimeout(300); },
     aide: async (p) => { await p.evaluate(() => { window.app.remplirAide(); window.app.ouvrirFenetre('fenetre-aide'); }); await p.waitForTimeout(300); },
     saisie: async (p) => { await p.click('#info-position'); await p.waitForTimeout(400); },
@@ -87,6 +87,8 @@ async function fermerTout(p) { await p.keyboard.press('Escape'); await p.waitFor
             const avec = await ouvrirTH(nav, {});
             for (const [nom, aller] of Object.entries(ETATS)) {
                 await aller(sans.page); await aller(avec.page);
+                // Sans verre.js, l'onglet Apparence n'existe pas (voulu, vérifié plus bas) : on compare les autres pages, l'onglet retiré des deux côtés.
+                if (nom === 'reglages') for (const p of [sans.page, avec.page]) await p.evaluate(() => { window.app.ongletsReglages.montrer('Affichage'); document.querySelector('.reglages-onglet[data-page="Apparence"]').hidden = true; });
                 const a = await V.signature(sans.page, EXCLURE), b = await V.signature(avec.page, EXCLURE);
                 const d = V.comparer(a, b);
                 check(d.n === 0, `éteint, l'état « ${nom} » est IDENTIQUE à celui sans verre.css (${a.length} éléments relevés${d.n ? ', ' + d.n + ' écarts : ' + d.premieres.join(' / ') : ''})`);

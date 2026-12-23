@@ -78,7 +78,7 @@ const morceaux = (p, titres) => p.evaluate(async (titres) => { const a = window.
         await pret(T.page); await morceaux(T.page, ['Un titre bien trop long pour un si petit écran']);
         for (const [nom, f] of [['fenetre-morceaux', () => window.app.ouvrirMorceaux()], ['fenetre-reglages', () => { window.app.remplirReglages(); window.app.ouvrirFenetre('fenetre-reglages'); }], ['fenetre-exporter', () => window.app.ouvrirExport()]]) {
             await T.page.evaluate(() => window.app.fermerFenetres()); await T.page.evaluate(f); await T.page.waitForTimeout(150);
-            const dehors = await T.page.evaluate((nom) => { const w = document.querySelector(`#${nom} .fenetre`).getBoundingClientRect(); return [...document.querySelectorAll(`#${nom} :is(button, input, select)`)].filter((b) => b.offsetParent).filter((b) => { const q = b.getBoundingClientRect(); return q.left < w.left || q.right > w.right; }).map((b) => b.id || b.textContent); }, nom);
+            const dehors = await T.page.evaluate((nom) => { const w = document.querySelector(`#${nom} .fenetre`).getBoundingClientRect(); const pages = nom === 'fenetre-reglages' ? [...document.querySelectorAll('.reglages-onglet:not([hidden])')] : [null]; return pages.flatMap((o) => { o?.click(); return [...document.querySelectorAll(`#${nom} :is(button, input, select):not(.reglages-onglet)`)].filter((b) => b.offsetParent).filter((b) => { const q = b.getBoundingClientRect(); return q.left < w.left || q.right > w.right; }); }).map((b) => b.id || b.textContent); }, nom);
             check(dehors.length === 0, `320 px, ${nom} : rien ne dépasse — ${dehors}`);
         }
     } finally { await T.fermer(); }

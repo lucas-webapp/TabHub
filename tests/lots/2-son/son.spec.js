@@ -11,7 +11,7 @@ async function pret(page, nom, { piano = false } = {}) {
 }
 const tempo = async (page, bpm) => { await page.locator('#champ-tempo').fill(String(bpm)); await page.locator('#champ-tempo').press('Enter'); };
 const vitesse = async (page, v) => { await page.locator('#btn-vitesse').click(); await page.locator('.btn-vitesse-valeur', { hasText: new RegExp(`^${v} `) }).click(); };
-const reglerVolume = async (page, id, v) => { await page.locator('#btn-reglages').click(); await page.locator(id).fill(String(v)); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click(); };
+const reglerVolume = async (page, id, v) => { await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Son"]').click(); await page.locator(id).fill(String(v)); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click(); };
 /** Le niveau entre deux instants du signal, en décibels. */
 const dB = (s, a, b) => 20 * Math.log10(S.energie(s.x, a * s.sr, b * s.sr) + 1e-9);
 

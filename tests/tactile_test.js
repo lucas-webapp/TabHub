@@ -339,7 +339,7 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         // L'interrupteur, lui, se peuple à l'OUVERTURE du panneau (voir remplirReglages) — comme tous
         // les champs de ce panneau. On l'ouvre donc pour le lire, ce qui est aussi le seul moment où
         // l'utilisateur le voit (uniquement sur un appareil tactile, exactement ce que ce banc émule).
-        await page.click('#btn-reglages');
+        await page.click('#btn-reglages'); await page.click('.reglages-onglet[data-page="Affichage"]');
         await page.waitForTimeout(200);
         check(!(await page.evaluate(() => document.getElementById('ligne-pave').hidden)),
             'sur un appareil tactile, le réglage du pavé est bien montré dans les Réglages');

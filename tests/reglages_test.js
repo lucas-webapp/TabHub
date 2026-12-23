@@ -324,7 +324,8 @@ const { check, exiger, plan, bilan } = creerHarnais('réglages');
         const dehors = await doigt.page.evaluate(() => {
             window.app.remplirReglages(); window.app.ouvrirFenetre('fenetre-reglages');
             const corps = document.querySelector('#fenetre-reglages .fenetre'), droite = corps.getBoundingClientRect().right;
-            const l = [...corps.querySelectorAll('button')].filter(b => b.offsetParent && b.getBoundingClientRect().right > droite - 4).map(b => b.id || b.textContent);
+            const l = [];
+            for (const o of corps.querySelectorAll('.reglages-onglet:not([hidden])')) { o.click(); l.push(...[...corps.querySelectorAll('.reglages-pages button')].filter(b => b.offsetParent && b.getBoundingClientRect().right > droite - 4).map(b => b.id || b.textContent)); }
             window.app.fermerFenetres(); return l;
         });
         check(dehors.length === 0, 'au téléphone, aucun bouton des Réglages ne sort de la fenêtre — ' + (dehors.join(', ') || 'aucun'));

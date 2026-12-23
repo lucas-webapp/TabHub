@@ -35,6 +35,7 @@ export function titreOnglet(partition) {
  * @param {HTMLElement} hote la barre elle-même.
  * @param {{titres: string[], actif: number}} etat
  * @param {{surActiver: (i:number)=>void, surFermer: (i:number)=>void, surNouveau: ()=>void,
+ *         surMenu: (i:number, point:{x:number,y:number}, renommer:()=>void)=>void,
  *         renommeur: (i:number)=>(titre:string|null)=>void}} actions
  */
 export function rendreOnglets(hote, etat, actions) {
@@ -61,6 +62,7 @@ export function rendreOnglets(hote, etat, actions) {
         nom.addEventListener('click', (e) => { if (e.detail === 2) saisirTitre(nom, titre, actions.renommeur(i)); else if (e.detail < 2) actions.surActiver(i); });
         nom.addEventListener('keydown', (e) => { if (e.key === 'F2') { e.preventDefault(); saisirTitre(nom, titre, actions.renommeur(i)); } });
         onglet.appendChild(nom);
+        onglet.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); actions.surMenu(i, { x: e.clientX, y: e.clientY }, () => saisirTitre(nom, titre, actions.renommeur(i))); });
 
         // LA CROIX N'APPARAÎT PAS SUR LE DERNIER ONGLET : il y a toujours un morceau ouvert, comme il
         // y a toujours au moins une mesure (voir supprimerMesure). Un bouton qui serait là sans

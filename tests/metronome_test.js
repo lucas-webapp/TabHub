@@ -108,7 +108,7 @@ const { check, exiger, plan, bilan } = creerHarnais('métronome');
         // --- L'INTERRUPTEUR de subdivision, dans Réglages > Son --------------------------------------
         // Il faut OUVRIR les Réglages : un interrupteur dans un panneau fermé n'est pas cliquable, et
         // c'est aussi le geste réel de l'utilisateur.
-        await page.click('#btn-reglages');
+        await page.click('#btn-reglages'); await page.click('.reglages-onglet[data-page="Son"]');
         await page.waitForTimeout(250);
         const avantSub = await page.evaluate(() => document.getElementById('champ-metronome-subdivision').getAttribute('aria-checked'));
         await page.click('#champ-metronome-subdivision');

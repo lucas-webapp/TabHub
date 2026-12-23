@@ -25,6 +25,8 @@ import { brancherClavier } from './edit/keyboard.js';
 import { ACTIONS, toucheDe } from './edit/raccourcis.js';
 import { construireBarreOutils, flecheOutilsSvg, ajusterFleches } from './ui/toolbar.js';
 import { rendreOnglets, titreOnglet } from './ui/onglets.js';
+import { creerMenu } from './ui/menu.js';
+import { brancherOngletsReglages } from './ui/reglages.js';
 import { construirePave, construireDpadFlottant } from './ui/pave.js';
 import { demander, saisir, fermerDialogue } from './ui/dialogue.js';
 import { creerBibliotheque, creerRangement } from './io/bibliotheque.js';
@@ -458,6 +460,7 @@ class TabHubApp {
         this.appliquerPave(this.paveActif);
         this.brancherInterface();
         this.brancherApparence();
+        this.ongletsReglages = brancherOngletsReglages(document.getElementById('fenetre-reglages'));      // après l'Apparence, qui peut masquer sa page
         // La barre d'onglets une première fois : `surChangementEditeur` la redessine ensuite à chaque
         // changement de document, mais rien n'en a encore déclenché à ce stade du démarrage.
         this.rafraichirOnglets();
@@ -1817,6 +1820,19 @@ class TabHubApp {
         } catch (err) {
             this.message(err.message || 'Impossible de démarrer l\'audio');
         }
+        this.rafraichirTransport();
+        this.dessiner();
+    }
+
+    /** La mesure du curseur est-elle dans la boucle posée ? */
+    _mesureEnBoucle() { const b = this.lecteur.boucleLecture, m = this.editeur.curseur.mesure; return !!b && m >= b.debut && m <= b.fin; }
+
+    /** Lire depuis la note sous le curseur, et non du début. Hors de la boucle posée, celle-ci s'efface : elle ramènerait la musique ailleurs. */
+    async lireDepuisLeCurseur() {
+        const p = this.editeur.partition, ici = this.positionDuCurseurEnNoires() + (this.editeur.curseur.decalage || 0), b = this.lecteur.bornesBoucle(p);
+        if (b && (ici < b.debut - 1e-9 || ici >= b.fin - 1e-9)) { const finEtape = this.etapeBoucle(); this.lecteur.retirerBoucle(p); finEtape(); }
+        this.lecteur.arreter();
+        try { await this.lecteur.jouer(p, ici); } catch (err) { this.message(err.message || 'Impossible de démarrer l\'audio'); }
         this.rafraichirTransport();
         this.dessiner();
     }
@@ -3752,6 +3768,7 @@ class TabHubApp {
             surActiver: (i) => this.activerOnglet(i),
             surFermer: (i) => this.fermerOnglet(i),
             surNouveau: () => this.nouvelOnglet(),
+            surMenu: (i, point, renommer) => this.menuOnglet(i, point, renommer),
             // L'IDENTITÉ EST PRISE AU DÉBUT : pendant qu'on tape, le nuage peut fermer un onglet et décaler les numéros.
             renommeur: (i) => { const id = idNuage(this.partitionsParOnglet()[i]); return async (titre) => { if (titre) await this.renommerMorceau(id, titre); this.rafraichirOnglets(); this.el.zone.focus(); }; },
         });
@@ -3799,6 +3816,35 @@ class TabHubApp {
      * JAMAIS LE DERNIER : il y a toujours un morceau ouvert, comme il y a toujours au moins une
      * mesure (voir supprimerMesure). La croix ne s'affiche d'ailleurs pas dans ce cas.
      */
+    /** LE CLIC DROIT SUR UN ONGLET : ce que tous les logiciels à onglets y mettent, et les gestes de « Mes morceaux » sur ce morceau-là. */
+    menuOnglet(i, point, renommer) {
+        const p = this.partitionsParOnglet()[i], id = p && idNuage(p), plusieurs = this.onglets.length > 1;
+        if (!id) return;
+        // PAR IDENTITÉ, jamais par numéro : le nuage peut fermer un onglet pendant que le menu est ouvert, et décaler les suivants.
+        const ici = () => this.partitionsParOnglet().findIndex((x) => idNuage(x) === id), titre = this.titresOnglets()[i];
+        this._menuOnglet ??= creerMenu(document.getElementById('menu-morceau'), (panneau, ancre) => this._positionnerPanneau(panneau, ancre));
+        this._menuOnglet.ouvrir(point, [
+            { texte: 'Renommer', faire: renommer },
+            { texte: 'Dupliquer', faire: async () => { await this.rangerOuverts(); await this.dupliquerMorceau(id, { ouvrir: true }); } },
+            { texte: 'Exporter en .json', faire: async () => { const x = await this._contenuMorceau(id); if (x) this.message(messageEnregistrement(await enregistrerPartition(x), 'Morceau')); } },
+            null,
+            ...(plusieurs ? [{ texte: 'Fermer', faire: () => this.fermerOnglet(ici()) }, { texte: 'Fermer les autres onglets', faire: () => this.fermerAutresOnglets(id) }] : []),
+            { texte: 'Nouvel onglet', faire: () => this.nouvelOnglet() },
+            null,
+            { texte: 'Supprimer ce morceau', danger: true, faire: () => this.supprimerMorceaux([{ id, titre }]) },
+        ], () => this.el.zone.focus());
+    }
+
+    async fermerAutresOnglets(id) {
+        for (;;) {
+            const k = this.partitionsParOnglet().findIndex((p) => idNuage(p) !== id), avant = this.onglets.length;
+            if (k < 0 || avant <= 1) break;
+            await this.fermerOnglet(k);
+            if (this.onglets.length === avant) return;          // la question a été refusée : on s'arrête sur celui-là
+        }
+        this.activerOnglet(this.partitionsParOnglet().findIndex((p) => idNuage(p) === id));
+    }
+
     async fermerOnglet(i) {
         if (this.onglets.length <= 1 || !this.onglets[i]) return;
         this.arreter();
@@ -3928,7 +3974,7 @@ class TabHubApp {
         return !f || (!this._pasEncoreAuNuage(f) && c.maj !== this.nuage.connu(id).base);
     }
 
-    async ouvrirMorceau(id) {
+    async ouvrirMorceau(id, { garderFenetre = false } = {}) {
         const k = this.partitionsParOnglet().findIndex((p) => idNuage(p) === id);
         if (k >= 0) { this.fermerFenetres(); this.activerOnglet(k); return; }
         // Une page blanche n'a pas à rester derrière : le morceau prend sa place.
@@ -3945,7 +3991,7 @@ class TabHubApp {
                 this.ouvrirDansNouvelOnglet(normaliser(p));
             }
         } catch (e) { this.message(e.message || 'Impossible d\'ouvrir ce morceau', 5000); return; }
-        this.fermerFenetres();
+        if (!garderFenetre) this.fermerFenetres();
         const b = blanche ? this.partitionsParOnglet().findIndex((p) => idNuage(p) === blanche) : -1;
         if (b >= 0 && this.onglets.length > 1) this._fermerSansDemander(b);
         this.planifierBrouillon();
@@ -3964,7 +4010,7 @@ class TabHubApp {
         this._preparerAttente();
     }
 
-    async dupliquerMorceau(id) {
+    async dupliquerMorceau(id, { ouvrir = false } = {}) {
         const p = await this._contenuMorceau(id);
         if (!p) { this.message('Ce morceau n\'est pas joignable pour l\'instant'); return; }
         const copie = JSON.parse(JSON.stringify(p));
@@ -3974,22 +4020,33 @@ class TabHubApp {
         const d = this.rangement.dossierDe(id);
         if (d) this.rangement.deplacer([copie.meta.creeLe], d);
         this._preparerAttente();
+        if (ouvrir) await this.ouvrirMorceau(copie.meta.creeLe);
         this.message(`« ${copie.meta.titre} » créé`);
     }
 
     async supprimerMorceaux(liste) {
         this.arreter();
         await this.rangerOuverts();       // la corbeille garde la toute dernière version, y compris d'un morceau ouvert
+        const regarde = idNuage(this.editeur.partition), etaientOuverts = [];
         for (const e of liste) {
             // L'ONGLET D'ABORD : encore ouvert, l'enregistrement automatique le ressortirait aussitôt de la corbeille.
             const k = this.partitionsParOnglet().findIndex((p) => idNuage(p) === e.id);
-            if (k >= 0) this._fermerSansDemander(k);
+            if (k >= 0) { etaientOuverts.push(e.id); this._fermerSansDemander(k); }
             this._attente.delete(e.id);
             await this.bibliotheque.noter(e.id, { supprimeLe: Date.now() });      // sans effet s'il n'est qu'au nuage : sa suppression s'y note
             if (this.nuage) { try { await this.nuage.supprimer(e.id, e.titre); } catch (err) { this.message(err.message || 'Le nuage n\'a pas répondu', 5000); } }
         }
         this.planifierBrouillon();
-        this.message(liste.length > 1 ? `${liste.length} morceaux supprimés` : `« ${liste[0].titre} » supprimé`);
+        this.fenetreMorceaux?.rafraichir();
+        // ANNULER D'UN GESTE (accepté par l'utilisateur) : « Supprimés » existe, mais il faut savoir où chercher. Tout revient, onglets compris.
+        this.message(liste.length > 1 ? `${liste.length} morceaux supprimés` : `« ${liste[0].titre} » supprimé`, 8000, { libelle: 'Annuler', faire: async () => {
+            for (const e of liste) await this.restaurerMorceau(e);
+            for (const id of etaientOuverts) await this.ouvrirMorceau(id, { garderFenetre: true });
+            const k = this.partitionsParOnglet().findIndex((p) => idNuage(p) === regarde);
+            if (k >= 0 && k !== this.ongletActif) this.activerOnglet(k);
+            this.fenetreMorceaux?.rafraichir();
+            if (liste.length > 1) this.message(`${liste.length} morceaux restaurés`);
+        } });
     }
 
     async restaurerMorceau(e) {
@@ -5056,6 +5113,13 @@ class TabHubApp {
             // placer à la souris ou au doigt »). ICI, et c'est tout l'intérêt : le menu contextuel
             // s'ouvre déjà d'un clic droit ou d'un appui long SUR la mesure visée — l'endroit
             // d'insertion est donc choisi par le geste même qui ouvre la fenêtre, sans rien à régler.
+            { texte: 'Lire à partir d\'ici', faire: () => { this.fermerMenuContextuel(); this.lireDepuisLeCurseur(); } },
+            { texte: this._mesureEnBoucle() ? 'Retirer la boucle' : 'Mettre cette mesure en boucle', faire: () => {
+                this.fermerMenuContextuel();
+                const finEtape = this.etapeBoucle();
+                if (this._mesureEnBoucle()) this.lecteur.retirerBoucle(this.editeur.partition); else this.poserBoucleSurMesure(this.editeur.curseur.mesure);
+                finEtape(); this.dessiner();
+            } },
             { texte: 'Aide rythmique à partir d\'ici…', faire: () => {
                 this.fermerMenuContextuel();
                 this.ouvrirAideRythme(this.editeur.curseur.mesure);
@@ -6859,9 +6923,15 @@ class TabHubApp {
         });
     }
 
-    message(texte, duree = 2600) {
+    /** @param {{libelle: string, faire: Function}} [action] un bouton dans le message, pour revenir sur ce qui vient d'être fait. */
+    message(texte, duree = 2600, action = null) {
         const el = this.el.message;
         el.textContent = texte;
+        if (action) {
+            const b = document.createElement('button'); b.type = 'button'; b.textContent = action.libelle;
+            b.addEventListener('click', () => { el.classList.remove('visible'); b.remove(); action.faire(); });
+            el.append(b);
+        }
         el.classList.add('visible');
         clearTimeout(this._minuterieMessage);
         this._minuterieMessage = setTimeout(() => el.classList.remove('visible'), duree);

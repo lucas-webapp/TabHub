@@ -37,9 +37,9 @@ test.describe('A5 — zooms et réglages d\'affichage', () => {
         expect(d.slice(0, 15)).toEqual([]);
     });
     test('tablature seule, et barre d\'outils à gauche', async ({ appli: page }) => {
-        const d = []; await page.locator('#btn-reglages').click(); await page.locator('#champ-tab-seule').click(); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click();
+        const d = []; await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Affichage"]').click(); await page.locator('#champ-tab-seule').click(); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click();
         for (const nom of ['rythmes', 'accords', 'effets', 'deux_voix', 'signatures', 'long']) { await ouvrirMorceau(page, nom); for (const x of await graver(page, { avecPortee: false })) d.push(`tab seule, ${nom} : ${x}`); }
-        await page.locator('#btn-reglages').click(); await page.locator('#champ-tab-seule').click(); await page.locator('#champ-position-outils').selectOption('gauche'); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click(); await page.waitForTimeout(400);
+        await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Affichage"]').click(); await page.locator('#champ-tab-seule').click(); await page.locator('#champ-position-outils').selectOption('gauche'); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click(); await page.waitForTimeout(400);
         await ouvrirMorceau(page, 'long'); for (const x of await graver(page)) d.push('outils à gauche : ' + x);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'outils à gauche : la page tient').toBe(true); expect(d.slice(0, 15)).toEqual([]);
     });

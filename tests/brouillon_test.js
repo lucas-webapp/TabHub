@@ -75,14 +75,14 @@ const CLE = 'tabhub.brouillon', ABIME = 'tabhub.brouillon.illisible';
         await taper(p2, ['Digit7']); await p2.waitForTimeout(850);
         exiger(await p2.evaluate((c) => localStorage.getItem(c), ABIME) === abime, 'et gardé tel quel, même après de nouvelles frappes');
         check(await p2.evaluate((c) => JSON.parse(localStorage.getItem(c)).onglets.length, CLE) === 1, 'pendant que le nouveau travail s\'enregistre à sa place');
-        await p2.click('#btn-reglages');
+        await p2.click('#btn-reglages'); await p2.click('.reglages-onglet[data-page="Fichiers"]');
         check(await p2.isVisible('#btn-brouillon-abime'), 'Réglages propose de le télécharger');
         const attente = p2.waitForEvent('download');
         await p2.click('#btn-brouillon-abime');
         check(fs.readFileSync(await (await attente).path(), 'utf8') === abime, 'et le fichier téléchargé est le texte exact');
         await p2.evaluate((c) => localStorage.removeItem(c), ABIME);
         await p2.reload({ waitUntil: 'domcontentloaded' }); await pret(p2);
-        await p2.click('#btn-reglages');
+        await p2.click('#btn-reglages'); await p2.click('.reglages-onglet[data-page="Fichiers"]');
         check(!(await p2.isVisible('#ligne-brouillon-abime')), 'la ligne n\'existe pas quand il n\'y a rien de côté');
         await p2.close();
 
