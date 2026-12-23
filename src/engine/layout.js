@@ -17,10 +17,10 @@
 // de ce qui est dessiné.
 
 import * as G from './glyphs.js';
-import { dureeEnNoires, crochetsDe, uniteDeGroupement, noiresParMesure, nomDeFraction } from '../model/duration.js';
+import { departsDeGroupes, uniteTempo, tempoAffiche, dureeEnNoires, crochetsDe, uniteDeGroupement, noiresParMesure, nomDeFraction } from '../model/duration.js';
 import {
     signatureEffective, armureEffective, modeEffectif, positionDansMesure, hauteurDeNote, nbCordes, REPERES,
-    numeroDeMesure, capaciteMesure, longueurMesure,
+    numeroDeMesure, capaciteMesure, longueurMesure, figuresPour,
 } from '../model/score.js';
 import { ecrireHauteur, hauteurDepuisPas, alterationsDeLArmure, NOMS_LETTRES, tonaliteDe } from '../model/theory.js';
 import { INSTRUMENTS } from '../model/instruments.js';
@@ -1247,9 +1247,10 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
 
     // Numéro de mesure, au-dessus de la portée de sol — la même place que guitare/basse.
     const numeroPiano = numeroDeMesure(partition, m.index);
-    if (numeroPiano != null) out.push(texte(xDebutMesure + m.enTete + 0.2 * S, yPortee - 1.6 * S, String(numeroPiano), {
+    const texteNumero = numeroPiano == null ? null : texte(xDebutMesure + m.enTete + 0.2 * S, yPortee - 1.6 * S, String(numeroPiano), {
         taille: S * 1.05, police: 'sans-serif', poids: '600', ancre: 'debut', couleur: 'discret',
-    }));
+    });
+    if (texteNumero) out.push(texteNumero);
 
     // Et de combien elle déborde, à l'autre bout — voir poserMesure, qui raconte pourquoi le chiffre
     // vaut mieux qu'un simple signe et pourquoi il est ancré à droite.
@@ -1289,6 +1290,7 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
         const staff = STAVES[iVoix] || STAVES[1];   // filet : jamais plus de deux voix (MAX_VOIX)
         const poses = [];
         let t = 0;
+        const pause = pauseDeMesure(voixRef, m, (xColonnes[0] + xFinMesureNotes) / 2);
         voixRef.evenements.forEach((ref, iEvenement) => {
             const duree = dureeEnNoires(ref.duree);
             const iCol = colonneA(t);
@@ -1299,6 +1301,7 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
             const xFinEvt = iColFin < xColonnes.length ? xColonnes[iColFin] : xFinMesureNotes;
 
             const pose = poserEvenement(out, partition, ref, {
+                pause: pause == null ? null : iEvenement === 0 ? pause : 0,
                 x: xNote, xDebut: xDebutEvt, largeur: largeurPremiereColonne,
                 yPortee: staff.yPortee, yTab: undefined, S, ST: undefined, cordes: 0, clef: staff.clef,
                 memoire, geo, sensImpose: null, decalageSilence: 0, notesParPasEtColonne, cleColonne: `${iVoix}:${iCol}`,
@@ -1324,6 +1327,7 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
         // Voir son pendant guitare/basse. `ST` absent : un grand-portée n'a pas de tablature.
         reporterLiaison(out, ctx, iVoix, m.index, poses, S, undefined, !!ctx.coupeApres);
     });
+    if (texteNumero) degagerNumero(texteNumero, out, debutMusique, ctx.releve, S);
     ctx.releve.haut = Math.min(ctx.releve.haut, etendueVerticale(out, debutMusique).haut);
 
     // Voix 1 absente (mesure jamais jouée à la main gauche) : la portée de fa garde son silence de
@@ -1576,9 +1580,19 @@ function poserEnTete(out, partition, geo, y) {
         const ech = S * 0.95;
         const xt = geo.margeGauche + S * 0.7;
         const yt = yy + S * 2.4;
-        out.push(glyphe(G.NOIRE_TEMPO, xt, yt, ech));
-        const apresFigure = xt + (G.largeurDe(G.NOIRE_TEMPO) * ech) + S * 0.4;
-        const battement = `= ${Math.round(meta.tempo)}`;
+        const figure = uniteTempo(meta), corps = G.NOIRE_TEMPO;
+        let finFigure = xt + G.largeurDe(corps) * ech;
+        if (figure.valeur === 2) {          // la tête évidée d'une blanche, sous la même hampe
+            out.push(glyphe(G.TETE_BLANCHE, xt + 0.664 * ech, yt, ech * 1.12));
+            out.push(ligne(finFigure - 0.06 * ech, yt - 0.18 * ech, finFigure - 0.06 * ech, yt - G.HAUTEUR_TEMPO * ech, 0.12 * ech));
+        } else out.push(glyphe(corps, xt, yt, ech));
+        if (figure.valeur === 8) {          // le crochet au bout de la hampe de la noire
+            out.push(glyphe(G.crochet(1, -1), finFigure - 0.12 * ech, yt - G.HAUTEUR_TEMPO * ech, ech * 0.8));
+            finFigure += S * 0.75;
+        }
+        if (figure.points) { out.push(glyphe(G.POINT, finFigure + S * 0.45, yt, ech)); finFigure += S * 0.6; }
+        const apresFigure = finFigure + S * 0.4;
+        const battement = `= ${tempoAffiche(meta)}`;
         out.push(texte(apresFigure, yt + S * 0.3, battement, {
             taille: S * 1.7, police: 'serif', poids: '700', ancre: 'debut',
         }));
@@ -1847,10 +1861,12 @@ function poserMesure(out, ancrages, partition, m, ctx) {
     // LEVÉE, qui n'en porte pas (voir numeroDeMesure) : c'est la convention de la gravure, et elle
     // fait que « mesure 12 » désigne la même mesure ici que dans n'importe quelle édition imprimée.
     const numero = numeroDeMesure(partition, m.index);
+    let texteNumero = null;
     if (numero != null) {
-        out.push(texte(x + 0.2 * S, yPortee - 1.6 * S, String(numero), {
+        texteNumero = texte(x + 0.2 * S, yPortee - 1.6 * S, String(numero), {
             taille: S * 1.05, police: 'sans-serif', poids: '600', ancre: 'debut', couleur: 'discret',
-        }));
+        });
+        out.push(texteNumero);
     }
 
     // DE COMBIEN LA MESURE DÉBORDE (ou de combien il lui manque), à l'autre bout de la même ligne.
@@ -1937,6 +1953,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
 
         const poses = [];
         let t = 0;
+        const pause = pauseDeMesure(voixRef, m, (xColonnes[0] + xFinMesureNotes) / 2);
         voixRef.evenements.forEach((ref, iEvenement) => {
             const duree = dureeEnNoires(ref.duree);
             const iCol = colonneA(t);
@@ -1951,6 +1968,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
             const xFinEvt = iColFin < xColonnes.length ? xColonnes[iColFin] : xFinMesureNotes;
 
             const pose = poserEvenement(out, partition, ref, {
+                pause: pause == null ? null : iEvenement === 0 ? pause : 0,
                 x: xNote, xDebut: xDebutEvt, largeur: largeurPremiereColonne, yPortee, yTab, yAccords, S, ST, cordes, clef, memoire, geo,
                 sensImpose, decalageSilence, notesParPasEtColonne, cleColonne: iCol, avecPortee,
                 releve: ctx.releve, places: ctx.places, echelleChiffres: m.echelleChiffres,
@@ -1983,6 +2001,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
         // reportée à la suivante si celle-ci en laisse une (voir reporterLiaison).
         reporterLiaison(out, ctx, iVoix, m.index, poses, S, ST, !!ctx.coupeApres);
     });
+    if (texteNumero) degagerNumero(texteNumero, out, debutMusique, ctx.releve, S);
     if (ctx.releve) ctx.releve.haut = Math.min(ctx.releve.haut, etendueVerticale(out, debutMusique).haut);
 
     // Barre de fin de mesure — SUR LA PORTÉE seulement si elle existe (avecPortee) ; sur la TAB,
@@ -2056,6 +2075,41 @@ export function pasDeLaPosition(y, yPortee, S, clef) {
 // Un évènement : les chiffres de la tablature, et leur reflet sur la portée
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * LE NUMÉRO DE MESURE MONTE AU-DESSUS D'UNE NOTE AIGUË. Posé à hauteur fixe, il tombait derrière la tête ou la hampe de la première note
+ * (un mi aigu, case 12) et ne se lisait plus. Seuls comptent les tracés qui passent au-dessus de lui.
+ */
+function degagerNumero(numero, out, depuis, releve, S) {
+    const x1 = numero.x - 0.2 * S, x2 = numero.x + (numero.s.length * 0.65 + 0.2) * S;
+    // Des plus bas aux plus hauts, ce qui le surplombe : franchir une ligne supplémentaire peut l'amener sur la tête de la note.
+    const obstacles = [];
+    for (let i = depuis; i < out.length; i++) {
+        const p = out[i];
+        let g, d;
+        if (p.t === 'ligne') { g = Math.min(p.x1, p.x2); d = Math.max(p.x1, p.x2); }
+        else if (p.t === 'glyphe') { const b = G.boiteDe(p.traits); g = p.x + b.gauche * p.echelle; d = p.x + b.droite * p.echelle; }
+        else if (p.t === 'poly') { g = Math.min(...p.pts.map(q => q[0])); d = Math.max(...p.pts.map(q => q[0])); }
+        else continue;
+        if (g <= x2 && d >= x1) obstacles.push(etendueVerticale(out, i, i + 1));
+    }
+    const depart = numero.y;
+    for (const o of obstacles.sort((a, b) => b.bas - a.bas)) if (o.haut < numero.y + 0.2 * S && o.bas > numero.y - S) numero.y = o.haut - 0.35 * S;
+    if (numero.y !== depart && releve) releve.haut = Math.min(releve.haut, numero.y - 0.9 * S);
+}
+
+/**
+ * Où poser la PAUSE d'une voix vide, ou `null` si la voix n'est pas vide. Un silence qu'on a découpé soi-même (quatre soupirs) reste tel
+ * qu'écrit : on ne remplace que le remplissage d'office d'une mesure neuve, sans quoi raccourcir un silence ne se verrait pas.
+ */
+function pauseDeMesure(voix, m, xMilieu) {
+    const evs = voix.evenements;
+    if (m.ref.levee > 0 || evs.some(e => !e.silence && e.notes.length)) return null;
+    if (evs.length === 1 && evs[0].duree.valeur === 1 && !evs[0].duree.points) return null;      // déjà une pause : rien à changer
+    const neuve = figuresPour(noiresParMesure(m.signature));
+    return evs.length === neuve.length && evs.every((e, i) => !e.duree.nolet && e.duree.valeur === neuve[i].valeur && (e.duree.points || 0) === neuve[i].points)
+        ? xMilieu : null;
+}
+
 function poserEvenement(out, partition, evenement, ctx) {
     const { x, yPortee, yTab, yAccords, S, ST, cordes, clef, memoire, geo, sensImpose = null, decalageSilence = 0, avecPortee = true } = ctx;
     const crochets = crochetsDe(evenement.duree.valeur);
@@ -2104,6 +2158,14 @@ function poserEvenement(out, partition, evenement, ctx) {
     const yAncreTab = sensTab < 0 ? yTab - ECART_ZONE_HAMPE_TAB * S : yTab + (cordes - 1) * ST + ECART_ZONE_HAMPE_TAB * S;
 
     if (estSilence) {
+        // MESURE VIDE : une seule pause au milieu, dans TOUTES les signatures — c'est ainsi qu'on l'écrit, même en 5/8. Voir pauseDeMesure.
+        if (ctx.pause != null) {
+            if (!ctx.pause) return pose;
+            const g = G.SILENCES[1];
+            const y = avecPortee ? yPortee + ((G.LIGNE_SILENCE[1] ?? 1) + decalageSilence) * S : yAncreTab + decalageSilence * S;
+            out.push(glyphe(g, ctx.pause - (G.largeurDe(g) / 2) * S, y, S));
+            return pose;
+        }
         // La pause et la demi-pause sont le MÊME rectangle : seule leur position les distingue — la
         // première suspendue sous la 4e ligne, la seconde posée sur la médiane. Les confondre décale
         // la lecture d'un temps entier, l'erreur la plus coûteuse qu'un silence puisse porter. Cette
@@ -2322,13 +2384,14 @@ const ECART_ZONE_HAMPE_TAB = 0.4;     // × S, entre cette zone et la TAB elle-m
  * par-dessus un silence.
  */
 export function grouperLigatures(poses, signature) {
-    const unite = uniteDeGroupement(signature);
+    const unite = uniteDeGroupement(signature), departs = departsDeGroupes(signature);
     const groupes = [];
     let courant = [];
     let t = 0;
     for (const p of poses) {
         const d = dureeEnNoires(p.ref.duree);
-        const numeroTemps = Math.floor(t / unite + 1e-9);
+        // MESURE IRRÉGULIÈRE : un paquet de deux ou trois croches à la fois (voir groupesIrreguliers). Au-delà de la mesure, le dernier.
+        const numeroTemps = departs ? departs.filter(x => x <= t + 1e-9).length : Math.floor(t / unite + 1e-9);
         const ligaturable = p.crochets > 0 && !p.estSilence;
         if (!ligaturable || (courant.length && courant[0].temps !== numeroTemps)) {
             if (courant.length > 1) groupes.push(courant.map(x => x.p));
@@ -2544,7 +2607,8 @@ function poserNolets(out, poses, groupes, S, yPortee, signature) {
         while (j + 1 < poses.length) {
             const suivant = poses[j + 1].ref.duree.nolet;
             if (!suivant || suivant.dans !== nolet.dans || suivant.valent !== nolet.valent) break;
-            if (surUnTemps(poses[j + 1])) break;
+            // Un quintolet ou un sextolet peut s'étendre sur DEUX temps : il ne se coupe qu'une fois complet.
+            if (surUnTemps(poses[j + 1]) && !(nolet.dans > 4 && j + 1 - i < nolet.dans)) break;
             if (groupeDe.get(poses[j]) !== groupeDe.get(poses[j + 1])) break;
             j++;
         }

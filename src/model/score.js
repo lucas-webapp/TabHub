@@ -30,7 +30,7 @@
 // armure et barres de reprise restent des propriétés de la MESURE, partagées par toutes ses voix —
 // deux voix de la même mesure ne peuvent pas être en 3/4 et 6/8 à la fois, ce serait deux mesures.
 
-import { dureeEnNoires, noiresParMesure, uniteDeGroupement, positionTernaire, positionDepuisTernaire } from './duration.js';
+import { dureeEnNoires, noiresParMesure, uniteDeGroupement, groupesValides, UNITES_TEMPO, positionTernaire, positionDepuisTernaire } from './duration.js';
 import { INSTRUMENTS, accordageParDefaut, hauteurDeCase } from './instruments.js';
 
 export const FORMAT = 'tabhub-partition';
@@ -217,8 +217,20 @@ export function figuresPour(noires) {
  * @param {number} noires   durée du passage à couvrir
  * @param {number} depuis   sa position dans la mesure, en noires depuis le début
  */
-export function figuresSilencePour(noires, depuis = 0) {
+export function figuresSilencePour(noires, depuis = 0, temps = 0) {
     const EPS = 1e-9;
+    // EN MESURE COMPOSÉE (`temps` = noire pointée), on compte temps par temps : un temps entier se tait d'un seul soupir pointé, et rien
+    // n'enjambe un temps. Aligné sur la noire comme ailleurs, un 12/8 donnait « demi-soupir, soupir » là où il fallait un soupir pointé.
+    if (Math.abs(temps - 1.5) < EPS || Math.abs(temps - 0.75) < EPS) {
+        const sortie = [];
+        for (let pos = depuis, reste = noires; reste > EPS;) {
+            const debut = Math.floor(pos / temps + EPS) * temps, d = Math.min(reste, debut + temps - pos);
+            const figures = d > temps - EPS ? [{ valeur: temps > 1 ? 4 : 8, points: 1 }] : figuresSilencePour(d, pos - debut);
+            if (!figures.length) break;
+            sortie.push(...figures); pos += d; reste -= d;
+        }
+        return sortie;
+    }
     const sortie = [];
     let reste = noires, pos = depuis;
     while (reste > EPS) {
@@ -790,7 +802,10 @@ export function normaliser(brut) {
             titre: String(brut.meta?.titre ?? 'Sans titre').slice(0, 200),
             sousTitre: String(brut.meta?.sousTitre ?? '').slice(0, 200),
             artiste: String(brut.meta?.artiste ?? '').slice(0, 200),
-            tempo: borne(brut.meta?.tempo, 20, 400, 120),
+            // À LA DEMI-UNITÉ : « noire pointée = 63 » vaut 94,5 à la noire. Arrondi, le nombre écrit ne se retrouvait pas.
+            tempo: borne(2 * (brut.meta?.tempo ?? 120), 40, 800, 240) / 2,
+            // Écrit seulement s'il n'est pas la noire : un morceau d'avant garde exactement son contenu, donc sa place au nuage.
+            ...(brut.meta?.uniteTempo !== 'noire' && Object.hasOwn(UNITES_TEMPO, brut.meta?.uniteTempo ?? '') ? { uniteTempo: brut.meta.uniteTempo } : {}),
             // Absent d'un fichier antérieur = BINAIRE, l'interprétation d'usage d'une partition qui
             // ne dit rien : `!!undefined` donne bien `false`, aucune migration à écrire.
             ternaire: !!brut.meta?.ternaire,
@@ -817,6 +832,8 @@ export function normaliser(brut) {
                 battements: borne(mb.signature.battements, 1, 32, 4),
                 unite: [1, 2, 4, 8, 16, 32].includes(Number(mb.signature.unite)) ? Number(mb.signature.unite) : 4,
             };
+            const { battements, unite } = mesure.signature;
+            if (groupesValides(mb.signature.groupes, battements, unite)) mesure.signature.groupes = [...mb.signature.groupes];
         }
         if (mb?.armure !== null && mb?.armure !== undefined) mesure.armure = borne(mb.armure, -7, 7, 0);
         // Un fichier ANTÉRIEUR au mode n'en porte pas : la mesure qui fixe une armure sans mode est

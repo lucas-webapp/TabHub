@@ -44,7 +44,7 @@ const poser = (p, l) => p.evaluate(async (l) => { const a = window.app; await a.
 
         // ===== 2. DANS « MES MORCEAUX » =============================================================================================
         await p.evaluate(() => { window.app.rangement.creer('Rock'); return window.app.ouvrirMorceaux(); }); await p.waitForTimeout(250);
-        await p.locator('[data-dossier="Rock"] > summary').click({ button: 'right' }); check((await menu(p)).join() === 'Nouveau sous-dossier…,Replier,Renommer…,Retirer le dossier…', 'clic droit sur un dossier');
+        await p.locator('[data-dossier="Rock"] > summary').click({ button: 'right' }); check((await menu(p)).join() === 'Nouveau sous-dossier…,Replier,Renommer…,Exporter le dossier,Retirer le dossier…', 'clic droit sur un dossier');
         await choisir(p, 'Replier'); check(await p.evaluate(() => !document.querySelector('[data-dossier="Rock"]').open), 'il se replie depuis le menu');
         const bas = await p.evaluate(() => { const r = document.getElementById('morceaux-liste').getBoundingClientRect(), d = [...document.querySelectorAll('#morceaux-liste > *')].pop().getBoundingClientRect(); return { x: r.left + 40, y: Math.min(r.bottom - 6, d.bottom + 12), libre: r.bottom - d.bottom }; });
         if (bas.libre > 14) { await p.mouse.click(bas.x, bas.y, { button: 'right' }); check((await menu(p)).join() === 'Nouveau morceau,Nouveau dossier…,Importer…', 'clic droit dans le vide : ce qu\'on peut créer'); await p.keyboard.press('Escape'); }
@@ -68,7 +68,7 @@ const poser = (p, l) => p.evaluate(async (l) => { const a = window.app; await a.
         // ===== 4. LES RÉGLAGES EN ONGLETS ===========================================================================================
         await p.click('#btn-reglages'); await p.waitForTimeout(200);
         const vus = () => p.evaluate(() => [...document.querySelectorAll('.reglages-pages > .rubrique')].filter((x) => x.offsetParent).map((x) => x.dataset.onglet).join());
-        const noms = await p.evaluate(() => [...document.querySelectorAll('.reglages-onglet:not([hidden])')].map((b) => b.dataset.page)); check(noms.join() === 'Instrument,Son,Affichage,Fichiers,Apparence,Avancé', noms.join(', '));
+        const noms = await p.evaluate(() => [...document.querySelectorAll('.reglages-onglet:not([hidden])')].map((b) => b.dataset.page)); check(noms.join() === 'Instrument,Son,Affichage,Nouveau,Fichiers,Apparence,Avancé', noms.join(', '));
         const taille = () => p.evaluate(() => Math.round(document.querySelector('.fenetre-reglages').getBoundingClientRect().height)), h = await taille(); let fixe = true, seule = true;
         for (const x of noms) { await p.click(`.reglages-onglet[data-page="${x}"]`); seule &&= await vus() === x; fixe &&= await taille() === h; }
         check(seule && fixe, 'une page à la fois, et la fenêtre ne change pas de taille');

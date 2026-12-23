@@ -104,6 +104,7 @@ export function creerFenetreMorceaux(voile, actions) {
             if (n != null) { actions.renommerDossier(d, n); rafraichir(); }
         } },
         null,
+        { texte: 'Exporter le dossier', faire: () => actions.exporterPlusieurs(actions.entrees().filter((e) => !e.supprime && (e.dossier === d || e.dossier.startsWith(d + '/'))).map((e) => e.id)) },
         { texte: 'Retirer le dossier…', danger: true, faire: async () => {
             const r = await demander({ titre: `Retirer le dossier « ${libelleDossier(d)} » ?`, texte: 'Ses morceaux ne sont pas supprimés : ils remontent d\'un niveau.',
                 boutons: [{ cle: 'annuler', libelle: 'Annuler' }, { cle: 'ok', libelle: 'Retirer', style: 'danger' }] });
@@ -245,6 +246,7 @@ export function creerFenetreMorceaux(voile, actions) {
     q('#morceaux-dossier').addEventListener('click', () => demanderDossier(null));
     q('#morceaux-selection').addEventListener('click', () => { choix = choix ? null : new Set(); rafraichir(); });
     q('#morceaux-choix-deplacer').addEventListener('click', (e) => menuDeplacer(e.currentTarget, [...choix]));
+    q('#morceaux-choix-exporter').addEventListener('click', () => actions.exporterPlusieurs([...choix]));
     q('#morceaux-choix-supprimer').addEventListener('click', () => supprimer(actions.entrees().filter((e) => choix.has(e.id))));
 
     return {

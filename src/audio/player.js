@@ -13,7 +13,7 @@ import { midiVersNomTone } from '../model/theory.js';
 import { aplatir, hauteurDeNote, dureeTotale, signatureEffective, capaciteMesure, longueurMesure, positionDebutMesure,
          parcoursDeLecture, aDesReprises,
          grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne } from '../model/score.js';
-import { dureeEnNoires, uniteDeBattement, noiresParMesure } from '../model/duration.js';
+import { departsDeGroupes, dureeEnNoires, uniteDeBattement, noiresParMesure } from '../model/duration.js';
 
 /** Réduction du volume par rapport au 0 dB de Tone.js : une polyphonie à six voix sature vite. */
 const TRIM_DB = -9;
@@ -121,6 +121,9 @@ const TRIM_BEND_DB = -6;
 const TRIM_ETOUFFEE_DB = 0;
 /** LE CORPS de l'instrument sous le bruit — voir la voix étouffée pour ce qu'il apporte. */
 const TRIM_CORPS_ETOUFFEE_DB = -6;
+
+/** Ce clic tombe-t-il en tête d'un paquet ? Toujours vrai en mesure régulière. */
+const surUnDepart = (departs, x) => !departs || departs.some((d) => Math.abs(d - x) < 1e-6);
 
 /**
  * LA VOIX GLISSANTE ÉCHANTILLONNÉE NE SE RECALE PAS — 0 dB, comme l'échantillonneur.
@@ -1121,7 +1124,7 @@ export class Lecteur {
         partition.mesures.forEach((mesure, i) => {
             const capacite = capaciteMesure(partition, i);
             const unite = uniteDeBattement(signatureEffective(partition, i));
-            const nTemps = Math.max(1, Math.round(capacite / unite));
+            const nTemps = Math.max(1, Math.round(capacite / unite)), departs = departsDeGroupes(signatureEffective(partition, i));
             // Une seule subdivision (donc AUCUNE, en pratique) quand le temps est déjà la plus petite
             // unité qu'on sache reconnaître (x/8 non composé, voir uniteDeBattement) : rien de plus
             // fin à cliquer entre deux temps qui sont déjà des croches.
@@ -1139,7 +1142,9 @@ export class Lecteur {
                         // le contresens qu'une levée est faite d'éviter. Le premier accent tombe sur
                         // la mesure d'après, à sa vraie place.
                         const accent = t === 0 && s === 0 && !(mesure.levee > 0);
-                        const sub = s > 0;
+                        // MESURE IRRÉGULIÈRE : toutes les croches cliquent, mais seules les têtes de paquet se détachent
+                        // (« UN deux TROIS quatre CINQ six sept ») : sept coups égaux ne disaient pas où l'on était.
+                        const sub = s > 0 || !surUnDepart(departs, t * unite);
                         // LE MÉTRONOME SWINGUE AVEC LA MUSIQUE, sinon son clic de contretemps
                         // taperait au milieu du temps quand la musique joue aux deux tiers — deux
                         // pulsations concurrentes, et le repère devient un piège. Les clics de TEMPS,
@@ -1208,14 +1213,17 @@ export class Lecteur {
         const nTemps = Math.max(1, Math.round(longueur / unite));
         // EN SECONDES AU TEMPO COURANT : un décompte se compte à la vitesse de ce qui suit. Les tics
         // ne servent à rien ici — on ne programme pas sur le transport, justement (voir ci-dessus).
+        const departs = departsDeGroupes(sig);
         const parTemps = Tone.Ticks(Math.round(unite * Tone.Transport.PPQ)).toSeconds();
         // Une petite avance : un son posé exactement à `now()` arrive parfois déjà en retard, et le
         // premier clic du décompte est celui qu'il ne faut surtout pas manquer.
         const depart = Tone.now() + 0.08;
-        for (let t = 0; t < nTemps; t++) {
-            try { this._clicMetronome(t === 0, depart + t * parTemps, false); } catch (e) { /* ignoré, comme une note manquée */ }
+        const total = nTemps * (this.mesuresDecompte || 1);
+        for (let t = 0; t < total; t++) {
+            const k = t % nTemps;
+            try { this._clicMetronome(k === 0, depart + t * parTemps, !surUnDepart(departs, k * unite)); } catch (e) { /* ignoré, comme une note manquée */ }
         }
-        this._finDecompte = depart + nTemps * parTemps;
+        this._finDecompte = depart + total * parTemps;
         return this._finDecompte;
     }
 

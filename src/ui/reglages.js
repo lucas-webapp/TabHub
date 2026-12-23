@@ -4,7 +4,7 @@
 import { icone } from './icons.js';
 
 const CLE = 'tabhub.ongletReglages';
-const ICONES = { Instrument: 'guitare', Son: 'son', Affichage: 'affichage', Fichiers: 'dossier', Apparence: 'palette', Avancé: 'curseurs' };
+const ICONES = { Instrument: 'guitare', Son: 'son', Affichage: 'affichage', Nouveau: 'plus', Fichiers: 'dossier', Apparence: 'palette', Avancé: 'curseurs' };
 
 export function brancherOngletsReglages(voile) {
     const barre = voile.querySelector('.reglages-onglets'), corps = voile.querySelector('.reglages-pages');

@@ -16,7 +16,7 @@
 
 import { creerPartition, creerMesure, creerEvenement, creerNote, figuresPour,
          figuresSilencePour, armureEffective, modeEffectif } from './score.js';
-import { uniteDeGroupement, dureeEnNoires, noiresParMesure } from './duration.js';
+import { uniteDeGroupement, estComposee, dureeEnNoires, noiresParMesure } from './duration.js';
 import { tonaliteDe, LETTRE_VERS_PC } from './theory.js';
 import { hauteurDeCase } from './instruments.js';
 
@@ -56,9 +56,9 @@ import { hauteurDeCase } from './instruments.js';
  * finesse de clic déguisée en choix musical.
  */
 export function subdivisionsPour(signature) {
-    const { battements = 4, unite = 4 } = signature || {};
+    const { unite = 4 } = signature || {};
     // Mesure composée : le temps est pointé, sa division naturelle est en trois.
-    if (unite >= 8 && battements % 3 === 0) return [3, 6, 12];
+    if (estComposee(signature)) return [3, 6, 12];
     // Mesure simple à la noire (4/4, 3/4, 2/4, 2/2…).
     if (unite <= 4) return [4, 3, 8];
     // x/8 non composé : le temps est une croche.
@@ -658,7 +658,7 @@ export function figuresDeCourse(cellules, unite, silence = false) {
     const debut = cellules[0].debut;
     const total = cellules.reduce((s, c) => s + c.duree, 0);
     const surTemps = (x) => Math.abs(x / unite - Math.round(x / unite)) < 1e-6;
-    const decouper = () => (silence ? figuresSilencePour(total, debut) : figuresPour(total))
+    const decouper = () => (silence ? figuresSilencePour(total, debut, unite) : figuresPour(total))
         .map(f => ({ ...f, nolet: null }));
 
     // 1. Des temps entiers : pas de nolet à écrire, même en ternaire.

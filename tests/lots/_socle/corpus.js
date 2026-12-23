@@ -33,6 +33,24 @@ const MORCEAUX = {
     effets: { instrument: 'guitare', tempo: 80, mesures: ['8:2/5h 8:2/7 8:2/7p 8:2/5 4:2/5s 4:2/9', '4:1/8b 4:1/5 8:3/0x 8:3/0x 4:0/5!a', '4:5/0!m 4:5/3!m 4:4/2!s 4:4/3!s', '2:3/5 2:3/7~', '1:3/7'] },
     reprises: { instrument: 'guitare', tempo: 140, mesures: ['4:0/0 4:0/1 4:0/3 4:0/5', '1:1/1', '1:1/3', '1:2/0'], champs: { 0: { repriseDebut: true }, 1: { volta: [1], repriseFin: true }, 2: { volta: [2] } }, parcours: [0, 1, 0, 2, 3] },
     signatures: { instrument: 'guitare', tempo: 120, mesures: ['4:0/0 4:0/2 4:0/3', '8:1/0 8:1/1 8:1/3 8:0/0 8:0/1 8:0/3', '8:2/0 8:2/2 8:1/0 8:1/1 8:1/3 8:0/0 8:0/1', '4:0/5 4:0/3 4:0/1 4:0/0 4:1/3'], champs: { 0: { signature: { battements: 3, unite: 4 } }, 1: { signature: { battements: 6, unite: 8 } }, 2: { signature: { battements: 7, unite: 8 } }, 3: { signature: { battements: 5, unite: 4 } } } },
+    // TOUTES LES FAMILLES DE MESURE, une par morceau : simples, composées, irrégulières (découpage d'usage ou choisi).
+    ...Object.fromEntries([
+        ['valse_3_4', 140, [3, 4], ['4:5/3 4:3/0+2/0 4:3/0+2/0', '4.:1/1 8:1/3 4:0/0', '8:2/0 8:2/2 8:1/0 8:1/1 8:1/3 8:0/0', '2.:1/1']],
+        ['marche_2_4', 100, [2, 4], ['8.:2/2 16:2/2 4:1/3', '8:0/0 16:0/2 16:0/3 4:0/5', '16:1/0 16:1/1 16:1/3 16:1/1 8:r 8:2/2', '2:2/0']],
+        ['cinq_quatre', 130, [5, 4], ['4.:4/0 8:3/2 4.:2/2 8:2/3 4:1/1', '8:1/3 8:1/1 4:2/2 2.:2/0', '2.:3/2 2:4/3']],
+        ['sept_quatre', 120, [7, 4], ['4:5/0 8:5/3 8:4/0 4:4/2 4:4/2 4:4/0 4:5/3 4:5/0', '2.:3/2 1:4/2']],
+        ['alla_breve', 120, [2, 2], ['2:3/2 4:2/2 4:1/1', '4.:1/3 8:1/1 2:2/2', '1:3/0']],
+        ['trois_deux', 120, [3, 2], ['2:2/2 2:1/1 2:0/0', '2.:0/3 4:0/1 2:0/0', '4:1/3 4:1/1 1:2/2']],
+        ['gigue_6_8', 120, [6, 8], ['8:2/0 8:2/2 8:2/4 8:1/0 8:1/3 8:0/0', '4:0/2 8:0/3 4:0/5 8:0/3', '4.:0/2 8:r 16:1/3 16:1/1 8:1/0', '2.:2/0']],
+        ['glissade_9_8', 130, [9, 8], ['8:0/2 8:0/3 8:0/5 4:0/7 8:0/5 4.:0/3', '4.:0/2 4.:1/3 8:1/0 8:2/2 8:2/0', '2.:2/2 4.:r']],
+        ['blues_12_8', 120, [12, 8], ['4:5/0 8:5/0 4:4/2 8:4/2 4:4/4 8:4/4 4:4/2 8:4/2', '4.:0/0 8:r 8:0/3 8:0/5 4.:0/3 4.:0/0', '2.:1/3 2.:1/0']],
+        ['menuet_3_8', 110, [3, 8], ['8:1/1 8:1/3 8:0/0', '4:0/1 8:0/0', '16:1/3 16:1/1 16:1/0 16:1/1 8:1/3', '4.:1/1']],
+        ['cinq_huit', 120, [5, 8, [2, 3]], ['8:2/0 8:2/2 8:1/0 8:1/1 8:1/3', '4:0/0 4.:0/3', '8:0/1 16:0/0 16:1/3 8:1/1 4:1/0']],
+        ['sept_huit', 140, [7, 8], ['8:3/2 8:2/0 8:3/2 8:2/2 8:3/2 8:2/3 8:2/2', '4:1/1 4:1/3 4.:0/0', '4:0/3 8:0/1 8:0/0 8:r 4:1/3']],
+        ['sept_huit_322', 140, [7, 8, [3, 2, 2]], ['8:3/2 8:2/0 8:2/2 8:3/2 8:2/2 8:3/2 8:2/3', '4.:1/1 4:1/3 4:0/0']],
+        ['huit_huit', 140, [8, 8], ['8:3/2 8:2/0 8:2/2 8:3/2 8:2/0 8:2/2 8:1/1 8:1/3', '4.:0/0 4.:0/3 4:0/5']],
+        ['onze_huit', 150, [11, 8], ['8:3/2 8:2/0 8:2/2 8:3/2 8:2/0 8:2/2 8:1/1 8:1/3 8:0/0 8:0/1 8:0/3', '4.:0/0 4.:0/3 4.:0/5 4:0/7']],
+    ].map(([nom, tempo, [battements, unite, groupes], mesures]) => [nom, { instrument: 'guitare', tempo, mesures, champs: { 0: { signature: { battements, unite, ...(groupes ? { groupes } : {}) } } } }])),
     levee: { instrument: 'guitare', tempo: 120, mesures: ['4:1/0', '4:1/1 4:1/3 4:0/0 4:0/1', '1:0/3'], champs: { 0: { levee: 1 } } },
     extremes: { instrument: 'guitare', tempo: 100, armure: 5, mesures: ['4:0/24 4:5/0 4:0/19 4:5/1', '8:0/22 8:0/23 8:0/24 8:0/21 8:5/12 8:5/14 8:4/11 8:3/13', '16:0/12 16:0/13 16:0/14 16:0/15 16:1/12 16:1/13 16:1/14 16:1/15 16:2/12 16:2/13 16:2/14 16:2/15 16:3/12 16:3/13 16:3/14 16:3/15'] },
     piano_extremes: { instrument: 'piano', tempo: 100, armure: -4, mesures: [['4:96 4:61 4:63 4:84', '4:24 4:36 4:59 4:28'], ['8:66 8:68 8:70 8:73 8:75 8:78 8:80 8:82', '2:30+42 2:34+46']] },
@@ -106,4 +124,7 @@ async function ouvrirMorceau(page, nom) {
     await page.waitForTimeout(150);
 }
 
-module.exports = { MORCEAUX, NOMS: Object.keys(MORCEAUX), CORDES, attendu, mesuresDe, ouvrirMorceau };
+/** Les morceaux « une famille de mesure chacun ». */
+const PAR_SIGNATURE = Object.keys(MORCEAUX).filter((n) => { const s = MORCEAUX[n].champs?.[0]?.signature; return s && n !== 'signatures'; });
+
+module.exports = { PAR_SIGNATURE, MORCEAUX, NOMS: Object.keys(MORCEAUX), CORDES, attendu, mesuresDe, ouvrirMorceau };

@@ -23,7 +23,7 @@ import { stockageInterdit } from './io/stockage.js';      // EN PREMIER : voir l
 import { Editeur } from './edit/commands.js';
 import { brancherClavier } from './edit/keyboard.js';
 import { ACTIONS, toucheDe } from './edit/raccourcis.js';
-import { construireBarreOutils, flecheOutilsSvg, ajusterFleches } from './ui/toolbar.js';
+import { FAMILLES_SIGNATURES, construireBarreOutils, flecheOutilsSvg, ajusterFleches } from './ui/toolbar.js';
 import { rendreOnglets, titreOnglet } from './ui/onglets.js';
 import { creerMenu } from './ui/menu.js';
 import { brancherOngletsReglages } from './ui/reglages.js';
@@ -51,10 +51,10 @@ import { preparerRangement, choisirDossier, oublierRacine, nomRacineAffiche, ran
          lireMorceauSurDisque, listerVersions, demanderStockageDurable, morceauxSurDisque,
          fichiersDuMorceau, supprimerFichiers, etatRangement } from './io/fichiers.js';
 import { INSTRUMENTS, ACCORDAGES, libelleAccordage } from './model/instruments.js';
-import { normaliser, aplatir, hauteurDeNote, nbCordes, positionDansMesure, positionDebutMesure, capaciteMesure, longueurMesure, sectionsDe, armureEffective, signatureEffective, creerPartition,
+import { creerVoix, creerMesure, normaliser, aplatir, hauteurDeNote, nbCordes, positionDansMesure, positionDebutMesure, capaciteMesure, longueurMesure, sectionsDe, armureEffective, signatureEffective, creerPartition,
          numeroDeMesure, indexDeNumero, nbMesuresNumerotees } from './model/score.js';
 import { nomDeHauteur, hauteurDepuisPas } from './model/theory.js';
-import { VALEURS_FIGURES, uniteDeGroupement, dureeEnNoires, nomDeFraction, nomDeFigure, noiresParMesure } from './model/duration.js';
+import { VALEURS_FIGURES, uniteDeGroupement, departsDeGroupes, lireSignature, nomDeSignature, UNITES_TEMPO, uniteTempo, tempoAffiche, dureeEnNoires, nomDeFraction, nomDeFigure, noiresParMesure } from './model/duration.js';
 
 /** Les figures dans l'ordre de VALEURS_FIGURES — pour dire à l'écran ce qu'un étirement vise. */
 const NOMS_FIGURES = ['ronde', 'blanche', 'noire', 'croche', 'double-croche', 'triple-croche'];
@@ -256,9 +256,25 @@ function ecranEtroit() {
     return window.matchMedia?.('(max-width: 720px)').matches ?? false;
 }
 
+/** Les valeurs d'un morceau neuf (Réglages > Nouveau). Absentes ou illisibles : celles d'origine. */
+const CLE_NEUF = 'tabhub.nouveau';
+function valeursDuNeuf() {
+    let v = null; try { v = JSON.parse(localStorage.getItem(CLE_NEUF)); } catch (e) { /* celles d'origine */ }
+    const nombre = (x, min, max, defaut) => (Number.isFinite(x) ? Math.min(max, Math.max(min, Math.round(x))) : defaut);
+    return { instrument: INSTRUMENTS[v?.instrument] ? v.instrument : '', signature: nomDeSignature(lireSignature(v?.signature) || { battements: 4, unite: 4 }), tempo: nombre(v?.tempo, 20, 400, 120),
+             mesures: nombre(v?.mesures, 1, 128, 4), artiste: String(v?.artiste ?? '').slice(0, 200) };
+}
+function partitionNeuve(instrumentOuvert = 'guitare') {
+    const v = valeursDuNeuf(), p = creerPartition(v.instrument || instrumentOuvert), signature = lireSignature(v.signature);
+    p.meta.tempo = v.tempo; p.meta.artiste = v.artiste;
+    const capacite = signature.battements * (4 / signature.unite);
+    p.mesures = Array.from({ length: v.mesures }, (_, i) => creerMesure({ voix: [creerVoix(capacite)], ...(i ? {} : { signature, armure: 0, mode: 'majeur' }) }));
+    return p;
+}
+
 class TabHubApp {
     constructor() {
-        this.editeur = new Editeur();
+        this.editeur = new Editeur(partitionNeuve());
         this.lecteur = new Lecteur();
         // Voir Lecteur.brancherReveilAudio : sur téléphone, iOS suspend l'audio dès qu'on quitte
         // l'application. Sans ce rattrapage, TabHub redevient définitivement muet au retour.
@@ -460,6 +476,8 @@ class TabHubApp {
         this.appliquerPave(this.paveActif);
         this.brancherInterface();
         this.brancherApparence();
+        this.brancherNouveauMorceau();
+        this.brancherDepot();
         this.ongletsReglages = brancherOngletsReglages(document.getElementById('fenetre-reglages'));      // après l'Apparence, qui peut masquer sa page
         // La barre d'onglets une première fois : `surChangementEditeur` la redessine ensuite à chaque
         // changement de document, mais rien n'en a encore déclenché à ce stade du démarrage.
@@ -1129,7 +1147,7 @@ class TabHubApp {
         // dans la barre du haut. Le panneau d'édition, lui, se remplit à son ouverture.
         if ((raison === 'document' || raison === 'meta') && !this.el.panneauEnTete.hidden) this.remplirEditeurEnTete();
         if (raison === 'document' || raison === 'tempo') {
-            this.el.tempo.value = this.editeur.partition.meta.tempo;
+            this.rafraichirTempo();
             this.lecteur.definirTempo(this.editeur.partition.meta.tempo);
             // L'infobulle de la vitesse cite le tempo écrit (« 50 % — le morceau reste écrit à
             // 120 bpm ») : elle doit donc se refaire quand ce tempo change. La VITESSE, elle, ne
@@ -1605,7 +1623,7 @@ class TabHubApp {
         b.classList.toggle('ralenti', pourcent !== 100);
         b.title = pourcent === 100
             ? 'Vitesse de travail : tempo écrit — touchez pour ralentir'
-            : `Vitesse de travail : ${pourcent} % du tempo écrit (le morceau reste écrit à ${this.editeur.partition.meta.tempo} bpm) — touchez pour changer`;
+            : `Vitesse de travail : ${pourcent} % du tempo écrit (le morceau reste écrit à ${tempoAffiche(this.editeur.partition.meta)}) — touchez pour changer`;
         b.setAttribute('aria-label', b.title);
     }
 
@@ -3040,17 +3058,17 @@ class TabHubApp {
     async importer(fichiers) {
         const estMidi = (f) => /\.midi?$/i.test(f.name) || /midi/i.test(f.type);
         if (fichiers.length === 1 && estMidi(fichiers[0])) return this.chargerFichierMidi(fichiers[0]);
-        const lus = [], refuses = [];
+        const lus = [], refuses = [], dossiers = {};
         for (const f of fichiers) {
             if (estMidi(f)) { refuses.push(f.name); continue; }
             let brut = null;
             try { brut = JSON.parse(await f.text()); } catch { /* illisible : dit plus bas, ou par chargerFichier */ }
-            if (brut?.format === 'tabhub-sauvegarde' && Array.isArray(brut.morceaux)) lus.push(...brut.morceaux.filter(estUnMorceau).map((m) => normaliser(m)));
+            if (brut?.format === 'tabhub-sauvegarde' && Array.isArray(brut.morceaux)) { lus.push(...brut.morceaux.filter(estUnMorceau).map((m) => normaliser(m))); Object.assign(dossiers, brut.dossiers); }
             else if (fichiers.length === 1) return this.chargerFichier(f);
             else if (estUnMorceau(brut)) lus.push(normaliser(brut));
             else refuses.push(f.name);
         }
-        await this.integrerSauvegarde(lus, refuses);
+        await this.integrerSauvegarde(lus, refuses, dossiers);
     }
 
     async chargerFichier(fichier) {
@@ -3589,7 +3607,7 @@ class TabHubApp {
     async nouveau() {
         if (!(await this.peutEcraserLeMorceau('Nouvelle tablature'))) return;
         this.arreter();
-        this.editeur.nouveau(this.editeur.partition.piste.instrument);
+        this.editeur.remplacer(partitionNeuve(this.editeur.partition.piste.instrument));
         this.message('Nouvelle tablature');
     }
 
@@ -3787,11 +3805,63 @@ class TabHubApp {
         this._installerOnglet(i);
     }
 
+    /** Le tempo tel qu'on le lit : dans SA figure (« noire pointée = 60 »), alors que le morceau le garde à la noire. */
+    rafraichirTempo() {
+        const meta = this.editeur.partition.meta, u = uniteTempo(meta), b = document.getElementById('btn-unite-tempo');
+        this.el.tempo.value = tempoAffiche(meta);
+        this.el.tempo.min = Math.ceil(20 / u.noires); this.el.tempo.max = Math.floor(400 / u.noires);
+        b.textContent = u === UNITES_TEMPO.noire ? 'Tempo' : `${u.nom} =`;
+    }
+    tempoSaisi() { const v = parseInt(this.el.tempo.value, 10); return Number.isFinite(v) ? v * uniteTempo(this.editeur.partition.meta).noires : NaN; }
+    menuUniteTempo(ancre) {
+        this._menuTempo ??= creerMenu(document.getElementById('menu-morceau'), (panneau, a) => this._positionnerPanneau(panneau, a));
+        const actuelle = uniteTempo(this.editeur.partition.meta);
+        this._menuTempo.ouvrir(ancre, Object.entries(UNITES_TEMPO).map(([id, u]) => ({ texte: `${u.nom} = ${Math.round(this.editeur.partition.meta.tempo / u.noires)}${u === actuelle ? '  ✓' : ''}`,
+            faire: () => { this.editeur.definirUniteTempo(id); this.dessiner(); this.el.zone.focus(); } })), () => ancre.focus());
+    }
+
+    /** N-OLETS au-delà du triolet, qui garde son bouton : dans la fenêtre de questions, chacun dit ce qu'il fait. */
+    async choisirNolet() {
+        const choix = { duolet: [2, 3, 'Duolet (2 pour 3)'], triolet: [3, 2, 'Triolet (3 pour 2)'], quintolet: [5, 4, 'Quintolet (5 pour 4)'], sextolet: [6, 4, 'Sextolet (6 pour 4)'], septolet: [7, 4, 'Septolet (7 pour 4)'] };
+        const pointee = !!this.editeur.evenementCourant()?.duree.points;
+        const r = await demander({ titre: 'N-olet', texte: 'La figure sous le curseur se partage en autant de notes égales, dans la même durée.',
+            boutons: Object.entries(choix).filter(([id]) => id !== 'duolet' || pointee).map(([cle, [, , libelle]]) => ({ cle, libelle })) });
+        if (choix[r]) { this.editeur.poserNolet(choix[r][0], choix[r][1]); if (this.editeur.derniereErreur) { this.message(this.editeur.derniereErreur); this.editeur.derniereErreur = null; } this.dessiner(); }
+        this.el.zone.focus();
+    }
+
+    /** Réglages > Nouveau : lu à l'ouverture, écrit à chaque changement. */
+    brancherNouveauMorceau() {
+        const q = (n) => document.getElementById('neuf-' + n), champs = ['instrument', 'signature', 'tempo', 'mesures', 'artiste'];
+        for (const [id, i] of Object.entries(INSTRUMENTS)) q('instrument').add(new Option(i.nom, id));
+        for (const [nom, liste] of FAMILLES_SIGNATURES) { const g = document.createElement('optgroup'); g.label = nom; for (const t of liste) g.append(new Option(nomDeSignature(lireSignature(t)))); q('signature').append(g); }
+        const montrer = () => { const v = valeursDuNeuf(); for (const n of champs) q(n).value = v[n]; };
+        for (const n of champs) q(n).addEventListener('change', () => {
+            try { localStorage.setItem(CLE_NEUF, JSON.stringify({ instrument: q('instrument').value, signature: q('signature').value, tempo: parseInt(q('tempo').value, 10), mesures: parseInt(q('mesures').value, 10), artiste: q('artiste').value.trim() })); }
+            catch (e) { this.message('Ce navigateur ne retient pas les réglages'); }
+            montrer();          // une valeur hors bornes revient corrigée sous les yeux
+        });
+        montrer();
+    }
+
+    /** DES FICHIERS LÂCHÉS SUR LA FENÊTRE s'importent, comme partout. Sans ça, le navigateur quittait TabHub pour afficher le .json. */
+    brancherDepot() {
+        const fichiers = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+        window.addEventListener('dragover', (e) => { if (!fichiers(e)) return; e.preventDefault(); document.body.classList.add('depot'); });
+        window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('depot'); });
+        window.addEventListener('drop', (e) => {
+            if (!fichiers(e)) return;
+            e.preventDefault(); document.body.classList.remove('depot');
+            const l = [...e.dataTransfer.files];
+            if (l.length) { this.fermerFenetres(); this.importer(l); }
+        });
+    }
+
     /** Un onglet de plus, sur un morceau neuf, et on s'y place — comme un « Nouveau » qui ne
      *  remplacerait rien. C'est pourquoi il ne passe PAS par le garde-fou d'écrasement : il n'écrase
      *  précisément rien (voir peutEcraserLeMorceau, qui protège le contraire). */
     nouvelOnglet() {
-        this.ouvrirDansNouvelOnglet(creerPartition(this.editeur.partition.piste.instrument));
+        this.ouvrirDansNouvelOnglet(partitionNeuve(this.editeur.partition.piste.instrument));
     }
 
     /** Un onglet de plus, sur CE morceau (nouvelOnglet y met un morceau neuf ; le nuage, un morceau reçu). */
@@ -4072,6 +4142,7 @@ class TabHubApp {
             renommer: (e, titre) => this.renommerMorceau(e.id, titre),
             dupliquer: (e) => this.dupliquerMorceau(e.id),
             exporter: async (e) => { const p = await this._contenuMorceau(e.id); if (p) this.message(messageEnregistrement(await enregistrerPartition(p), 'Morceau')); else this.message('Ce morceau n\'est pas joignable pour l\'instant'); },
+            exporterPlusieurs: (ids) => this.exporterPlusieurs(ids),
             supprimer: (liste) => this.supprimerMorceaux(liste),
             restaurer: (e) => this.restaurerMorceau(e),
             deplacer: range((ids, d) => this.rangement.deplacer(ids, d)),
@@ -4266,7 +4337,7 @@ class TabHubApp {
     /** Retire l'onglet `i`, sans question : son morceau est déjà rangé ou supprimé. Le dernier onglet laisse place à une page blanche. */
     _fermerSansDemander(i) {
         if (this.onglets.length <= 1) {
-            this.editeur.remplacer(creerPartition(this.editeur.partition.piste.instrument));
+            this.editeur.remplacer(partitionNeuve(this.editeur.partition.piste.instrument));
         } else if (i === this.ongletActif) {
             this.onglets.splice(i, 1);
             this._installerOnglet(Math.max(0, i - 1));
@@ -4395,10 +4466,7 @@ class TabHubApp {
         }
         for (const p of this.partitionsOuvertes()) if (idNuage(p) && (!this.partitionVierge(p) || parId.has(idNuage(p)))) parId.set(idNuage(p), p);
         const morceaux = [...parId.values()];
-        const contenu = JSON.stringify({
-            format: 'tabhub-sauvegarde', version: 1, exporteLe: new Date().toISOString(), morceaux,
-        }, null, 2);
-        telecharger(contenu, `tabhub-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+        this._telechargerSauvegarde(morceaux);
         this.message(`${morceaux.length} morceau${morceaux.length > 1 ? 'x' : ''} exporté${morceaux.length > 1 ? 's' : ''} dans un seul fichier`);
     }
 
@@ -4418,7 +4486,7 @@ class TabHubApp {
                     this.message('Ce fichier n\'est pas une sauvegarde complète TabHub. Pour un seul morceau : Fichiers > Importer.', 5000);
                     return;
                 }
-                await this.integrerSauvegarde(brut.morceaux.filter(estUnMorceau).map(m => normaliser(m)));
+                await this.integrerSauvegarde(brut.morceaux.filter(estUnMorceau).map(m => normaliser(m)), [], brut.dossiers || {});
             } catch (err) {
                 this.message('Sauvegarde illisible : ' + (err?.message || 'erreur'), 5000);
             }
@@ -4426,7 +4494,26 @@ class TabHubApp {
         champ.click();
     }
 
-    async integrerSauvegarde(partitions, refuses = []) {
+    /** Le fichier d'une sauvegarde. LES DOSSIERS EN FONT PARTIE : sans eux, tout revenait en vrac après un changement d'ordinateur. */
+    _telechargerSauvegarde(morceaux, nom = 'sauvegarde') {
+        const dossiers = Object.fromEntries(morceaux.map((p) => [idNuage(p), this.rangement.dossierDe(idNuage(p))]).filter(([id, d]) => id && d));
+        telecharger(JSON.stringify({ format: 'tabhub-sauvegarde', version: 1, exporteLe: new Date().toISOString(), dossiers, morceaux }, null, 2), `tabhub-${nom}-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+    }
+
+    /** Une sélection, ou un dossier : un seul fichier, que « Importer… » relit comme une sauvegarde. */
+    async exporterPlusieurs(ids) {
+        await this.rangerOuverts();
+        const lus = []; let absents = 0;
+        for (const id of ids) { const p = await this._contenuMorceau(id); if (p) lus.push(p); else absents++; }
+        if (!lus.length) { this.message('Rien à exporter'); return; }
+        if (lus.length === 1) this.message(messageEnregistrement(await enregistrerPartition(lus[0]), 'Morceau'));
+        else {
+            this._telechargerSauvegarde(lus, 'selection');
+            this.message(`${lus.length} morceaux exportés dans un seul fichier` + (absents ? ` — ${absents} pas joignable${absents > 1 ? 's' : ''} pour l'instant` : ''), absents ? 6000 : 2600);
+        }
+    }
+
+    async integrerSauvegarde(partitions, refuses = [], dossiers = {}) {
         await this.rangerOuverts();
         const ici = this.bibliotheque.disponible();
         const enLigne = !!this.nuage?.etat().connecte;
@@ -4444,6 +4531,8 @@ class TabHubApp {
                 cible.meta.titre = `${p.meta.titre || 'Sans titre'} (sauvegarde du ${new Date().toLocaleDateString('fr-FR')})`.slice(0, 200);
                 copies++;
             }
+            const dossier = Object.hasOwn(dossiers, id) && typeof dossiers[id] === 'string' ? dossiers[id] : '';
+            if (dossier && !this.rangement.dossierDe(idNuage(cible))) { const n = this.rangement.creer(dossier); if (n) this.rangement.deplacer([idNuage(cible)], n); }
             if (ici && await this._rangerPartition(cible)) { this.nuage?.oublierSuppression(idNuage(cible)); poses++; if (enLigne) await this.nuage.deposer(idNuage(cible), cible.meta.titre, cible).catch(() => { /* rangé ici : il repartira avec _preparerAttente */ }); }
             else if (enLigne) { await this.nuage.deposer(idNuage(cible), cible.meta.titre, cible); poses++; }
             else if (this.onglets.length < 8) { this.ouvrirDansNouvelOnglet(cible); poses++; }
@@ -4521,7 +4610,7 @@ class TabHubApp {
         // Popover Fichiers : un seul câblage par délégation plutôt que six `surClic` séparés — les
         // boutons sont fixes (voir index.html), leur `data-action` suffit à les distinguer.
         const actionsFichiers = {
-            nouveau: () => this.nouveau(), ouvrir: () => this.ouvrir(), exporter: () => this.ouvrirExport(), 'exporter-json': () => this.exporterJson(),
+            nouveau: () => this.nouveau(), enregistrer: () => this.enregistrer(), ouvrir: () => this.ouvrir(), exporter: () => this.ouvrirExport(), 'exporter-json': () => this.exporterJson(),
             pdf: () => this.exporterPdf(), 'midi-exporter': () => this.exporterMidiFichier(),
             'musicxml-exporter': () => this.exporterMusicXMLFichier(),
             'tout-exporter': () => this.exporterToutesLesTablatures(),
@@ -4593,12 +4682,13 @@ class TabHubApp {
                 if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); this.fermerEditeurEnTete(); }
             });
         }
-        this.el.tempo.addEventListener('change', () => { clearTimeout(this._tempoTape); this.editeur.definirTempo(parseInt(this.el.tempo.value, 10)); });
+        this.el.tempo.addEventListener('change', () => { clearTimeout(this._tempoTape); this.editeur.definirTempo(this.tempoSaisi() || this.editeur.partition.meta.tempo); });
+        surClic('btn-unite-tempo', (e) => this.menuUniteTempo(e.currentTarget));
         // PENDANT LA LECTURE, les flèches du champ s'entendent aussitôt ; un nombre TAPÉ attend une demi-seconde. Chiffre après chiffre, « 140 »
         // passait par 1 puis 14, et la musique tombait à 20 à la noire en chemin.
         this.el.tempo.addEventListener('input', (e) => {
             clearTimeout(this._tempoTape);
-            const poser = () => { const v = parseInt(this.el.tempo.value, 10); if (v >= 20) this.lecteur.definirTempo(v); };
+            const poser = () => { const v = this.tempoSaisi(); if (v >= 20) this.lecteur.definirTempo(v); };
             if (e.inputType) this._tempoTape = setTimeout(poser, 500); else poser();
         });
 
@@ -4639,6 +4729,10 @@ class TabHubApp {
         });
         // Le décompte : PAS d'effet sur une lecture en cours, comme le métronome juste au-dessus — il
         // ne se joue qu'au départ, et rien ne se passerait à le basculer en plein morceau.
+        const mesuresDecompte = document.getElementById('champ-mesures-decompte');
+        this.lecteur.mesuresDecompte = localStorage.getItem('tabhub.mesuresDecompte') === '2' ? 2 : 1;
+        mesuresDecompte.value = String(this.lecteur.mesuresDecompte);
+        mesuresDecompte.addEventListener('change', () => { this.lecteur.mesuresDecompte = Number(mesuresDecompte.value); localStorage.setItem('tabhub.mesuresDecompte', mesuresDecompte.value); });
         surClic('btn-decompte', () => {
             this.lecteur.decompteActif = !this.lecteur.decompteActif;
             localStorage.setItem(CLE_DECOMPTE, this.lecteur.decompteActif ? '1' : '0');
@@ -4737,7 +4831,7 @@ class TabHubApp {
             }, 120);
         });
 
-        this.el.tempo.value = this.editeur.partition.meta.tempo;
+        this.rafraichirTempo();
         this.rafraichirBoutonsHistorique();
     }
 
@@ -5059,6 +5153,7 @@ class TabHubApp {
                 ? [{ texte: `Jouer cette reprise N fois… (actuellement ${this.editeur.mesureCourante().nbFois})`,
                      faire: () => { this.fermerMenuContextuel(); this.demanderNbFois(); } }]
                 : []),
+            { texte: 'Répéter cette mesure', faire: action(() => this.editeur.dupliquerMesure()) },
             { texte: 'Supprimer cette mesure', faire: action(() => this.editeur.supprimerMesure()) },
             null,
             // RETOUR À LA LIGNE (retour utilisateur : « permets-moi de faire un retour à la ligne
@@ -5120,6 +5215,7 @@ class TabHubApp {
                 if (this._mesureEnBoucle()) this.lecteur.retirerBoucle(this.editeur.partition); else this.poserBoucleSurMesure(this.editeur.curseur.mesure);
                 finEtape(); this.dessiner();
             } },
+            { texte: 'N-olet (quintolet, sextolet…)', faire: () => { this.fermerMenuContextuel(); this.choisirNolet(); } },
             { texte: 'Aide rythmique à partir d\'ici…', faire: () => {
                 this.fermerMenuContextuel();
                 this.ouvrirAideRythme(this.editeur.curseur.mesure);
@@ -5182,7 +5278,7 @@ class TabHubApp {
         this._positionnerPanneau(popover, this.el.btnFichiers);
         // AU CLAVIER : on entre dans le menu en l'ouvrant, les flèches y circulent. Les touches s'arrêtent là — Tab et les flèches sont des
         // gestes d'écriture sur la partition. Échap se traite ICI aussi : confié à l'écouteur général, il laissait souvent le menu ouvert.
-        const boutons = () => [...popover.querySelectorAll('button')].filter((b) => !b.hidden);
+        const boutons = () => [...popover.querySelectorAll('button')].filter((b) => b.offsetParent);
         popover.onkeydown = (e) => {
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.fermerPopoverFichiers(); this.el.btnFichiers.focus(); return; }
             const pas = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key], l = boutons();
@@ -5645,7 +5741,10 @@ class TabHubApp {
         const debut = positionDebutMesure(partition, i);
         const capacite = longueurMesure(partition, i);
         const temps = uniteDeGroupement(signatureEffective(partition, i)) || 1;
-        const cale = debut + Math.round((position - debut) / temps) * temps;
+        // En 7/8, le temps qu'on entend est le PAQUET de croches : une boucle calée au milieu de l'un d'eux boiterait.
+        const departs = departsDeGroupes(signatureEffective(partition, i));
+        const cale = departs ? debut + [...departs, capacite].reduce((a, b) => (Math.abs(position - debut - b) < Math.abs(position - debut - a) ? b : a))
+            : debut + Math.round((position - debut) / temps) * temps;
         // BORNÉ À LA MESURE : arrondir le dernier temps vers le haut donnerait une position au-delà
         // de la barre, c'est-à-dire déjà dans la mesure suivante — la bande y gagnerait un bout de
         // mesure que le doigt n'a jamais survolé.

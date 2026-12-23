@@ -29,14 +29,14 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="TabHub">
-    <link rel="stylesheet" href="style.css?v=202612240000">
+    <link rel="stylesheet" href="style.css?v=202612240200">
     <!-- L'EFFET VERRE (option, Réglages > Apparence) : verre.js pose data-glass / data-glass-bg sur <html> d'après les réglages de
          l'appareil, et il DOIT se charger ici, sans defer, pour le faire avant le premier affichage (sinon l'appli paraîtrait un
          instant sans verre, puis serait repeinte). verre.css n'a d'effet que sous html[data-glass="1"] : éteint, le rendu est celui
          d'avant — hors le réglage lui-même, qui se voit toujours. -->
-    <link rel="stylesheet" href="verre.css?v=202612240000">
-    <link rel="stylesheet" href="verre-surfaces.css?v=202612240000">
-    <script src="verre.js?v=202612240000" data-app="tabhub"></script>
+    <link rel="stylesheet" href="verre.css?v=202612240200">
+    <link rel="stylesheet" href="verre-surfaces.css?v=202612240200">
+    <script src="verre.js?v=202612240200" data-app="tabhub"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Bibliothèques vendues en local plutôt qu'appelées sur un CDN, comme dans HarmoHub : l'appli
          doit pouvoir tourner hors ligne, et une version figée ne peut pas changer sous nos pieds.
@@ -249,7 +249,7 @@
              fabriqués par un <template> dans ui/toolbar.js, justement parce que leur place naturelle
              est un balisage statique et que main.js les retrouve par leurs id : de retour dans
              index.html, le gabarit et le commentaire qui l'expliquait disparaissent tous les deux. -->
-        <label class="info-transport etiquette-tempo" for="champ-tempo">Tempo</label>
+        <button type="button" class="info-transport etiquette-tempo" id="btn-unite-tempo" aria-haspopup="true" title="Figure du tempo : noire, noire pointée… touchez pour changer">Tempo</button>
         <input type="number" id="champ-tempo" class="champ" min="20" max="400" step="1" value="120" aria-label="Tempo en battements par minute">
         <!-- VITESSE DE TRAVAIL, À LA PLACE DE L'UNITÉ « BPM ». Ralentir pour déchiffrer est le geste
              le plus banal du travail instrumental, et il ne doit PAS passer par le champ Tempo :
@@ -292,7 +292,7 @@
              ne font pas la même chose : l'un met en place AVANT la première note, l'autre tient la
              pulsation PENDANT. On veut couramment l'un sans l'autre.
              L'ICÔNE : trois clics, puis une note — ce que le bouton fait, dans l'ordre où il le fait. -->
-        <button type="button" id="btn-decompte" class="btn-icone" title="Décompte d'une mesure avant la lecture" aria-label="Décompte d'une mesure avant la lecture" aria-pressed="false">
+        <button type="button" id="btn-decompte" class="btn-icone" title="Décompte avant la lecture" aria-label="Décompte avant la lecture" aria-pressed="false">
             <svg class="icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="3.6" cy="13" r="1.3" fill="currentColor" stroke="none"/>
                 <circle cx="8.4" cy="13" r="1.3" fill="currentColor" stroke="none"/>
@@ -491,6 +491,13 @@
                         <span class="interrupteur-curseur"></span>
                     </button>
                 </div>
+                <div class="ligne-champ">
+                    <label for="champ-mesures-decompte">Longueur du décompte</label>
+                    <select id="champ-mesures-decompte" class="champ">
+                        <option value="1">1 mesure</option>
+                        <option value="2">2 mesures</option>
+                    </select>
+                </div>
             </div>
 <div class="rubrique" data-onglet="Affichage">
                 <h3>Affichage</h3>
@@ -543,6 +550,31 @@
                     <button type="button" id="champ-tab-seule" class="interrupteur" role="switch" aria-checked="false">
                         <span class="interrupteur-curseur"></span>
                     </button>
+                </div>
+            </div>
+            <!-- CE QU'ON REFAISAIT À CHAQUE MORCEAU : qui écrit de la basse en 6/8 n'a pas à le redire. Ne touche jamais un morceau existant. -->
+            <div class="rubrique" data-onglet="Nouveau">
+                <h3>Nouveau morceau</h3>
+                <p class="note-reglage">Avec quoi commence une nouvelle tablature. Les morceaux déjà écrits ne changent pas.</p>
+                <div class="ligne-champ">
+                    <label for="neuf-instrument">Instrument</label>
+                    <select id="neuf-instrument" class="champ"><option value="">Celui du morceau ouvert</option></select>
+                </div>
+                <div class="ligne-champ">
+                    <label for="neuf-signature">Signature</label>
+                    <select id="neuf-signature" class="champ"></select>
+                </div>
+                <div class="ligne-champ">
+                    <label for="neuf-tempo">Tempo</label>
+                    <input type="number" id="neuf-tempo" class="champ" min="20" max="400" step="1">
+                </div>
+                <div class="ligne-champ">
+                    <label for="neuf-mesures">Nombre de mesures</label>
+                    <input type="number" id="neuf-mesures" class="champ" min="1" max="128" step="1">
+                </div>
+                <div class="ligne-champ">
+                    <label for="neuf-artiste">Artiste</label>
+                    <input type="text" id="neuf-artiste" class="champ" maxlength="200" placeholder="Vide">
                 </div>
             </div>
             <div class="rubrique" data-onglet="Fichiers">
@@ -687,6 +719,7 @@
             <div class="morceaux-choix" id="morceaux-choix" hidden>
                 <span id="morceaux-choix-nombre" aria-live="polite"></span>
                 <button type="button" class="btn-neutre" id="morceaux-choix-deplacer">Déplacer vers…</button>
+                <button type="button" class="btn-neutre" id="morceaux-choix-exporter">Exporter</button>
                 <button type="button" class="btn-neutre" id="morceaux-choix-supprimer">Supprimer…</button>
             </div>
             <p class="note-reglage" id="morceaux-note" hidden></p>
@@ -1073,6 +1106,7 @@
 <div class="menu-contextuel" id="popover-fichiers" role="menu" aria-label="Fichiers" hidden>
     <button type="button" data-action="nouveau">Nouvelle tablature</button>
     <button type="button" data-action="morceaux">Mes morceaux…</button>
+    <button type="button" class="menu-telephone" data-action="enregistrer">Enregistrer</button>
     <button type="button" data-action="versions">Versions précédentes…</button>
     <hr class="separateur">
     <button type="button" data-action="ouvrir">Importer…</button>
@@ -1101,6 +1135,6 @@
     </div>
 </div>
 
-<script type="module" src="src/main.js?v=202612240000"></script>
+<script type="module" src="src/main.js?v=202612240200"></script>
 </body>
 </html>

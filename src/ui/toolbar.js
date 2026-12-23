@@ -10,10 +10,18 @@
 // soit un court texte présenté à son poids naturel. C'est ce qui distingue ce jeu de boutons d'un
 // simple rang de lettres : chacun montre exactement, ou presque, ce qu'il pose sur la page.
 
+import { lireSignature, nomDeSignature } from '../model/duration.js';
 import { ACTIONS, toucheDe } from '../edit/raccourcis.js';
 import * as G from '../engine/glyphs.js';
 import { icone } from './icons.js';
-import { armureEffective, modeEffectif } from '../model/score.js';
+import { armureEffective, modeEffectif, signatureEffective } from '../model/score.js';
+
+/** Les signatures de la liste, par famille — la même pour la barre d'outils et le réglage « Nouveau morceau ». */
+export const FAMILLES_SIGNATURES = [
+    ['Simples', ['2/4', '3/4', '4/4', '5/4', '6/4', '7/4', '2/2', '3/2']],
+    ['Composées (ternaires)', ['3/8', '6/8', '9/8', '12/8']],
+    ['Irrégulières', ['5/8', '2+3/8', '7/8', '3+2+2/8', '8/8']],
+];
 
 const TITRES_GROUPES = { duree: 'Durée', effet: 'Effets', mesure: 'Mesure', repere: 'Repères' };
 
@@ -448,17 +456,37 @@ export function construireBarreOutils(hote, editeur, actionsFichier = {}) {
     cadres.ecriture = gMesure;
 
     const selSignature = document.createElement('select');
-    selSignature.className = 'champ';
+    selSignature.className = 'champ champ-signature';
     selSignature.title = 'Signature rythmique de la mesure courante';
     selSignature.setAttribute('aria-label', 'Signature rythmique');
-    for (const [b, u] of [[2,4],[3,4],[4,4],[5,4],[6,4],[3,8],[6,8],[7,8],[9,8],[12,8],[2,2]]) {
-        const o = document.createElement('option');
-        o.value = `${b}/${u}`; o.textContent = `${b}/${u}`;
-        selSignature.appendChild(o);
+    // PAR FAMILLE, comme on les cherche ; « Autre… » pour toutes les autres, et pour choisir soi-même le découpage d'une irrégulière.
+    const option = (hote, s) => { const o = document.createElement('option'); o.value = o.textContent = nomDeSignature(s); hote.appendChild(o); };
+    for (const [nom, liste] of FAMILLES_SIGNATURES) {
+        const g = document.createElement('optgroup'); g.label = nom;
+        for (const t of liste) option(g, lireSignature(t));
+        selSignature.appendChild(g);
     }
-    selSignature.addEventListener('change', () => {
-        const [b, u] = selSignature.value.split('/').map(Number);
-        editeur.definirSignature(b, u);
+    const autre = document.createElement('option'); autre.value = 'autre'; autre.textContent = 'Autre…'; selSignature.appendChild(autre);
+    const montrerSignature = (s) => {
+        // UNE SIGNATURE HORS LISTE S'AJOUTE : la case restait vide sur un 11/8 importé, comme si le morceau n'en avait pas.
+        const nom = nomDeSignature(s);
+        if (![...selSignature.options].some((o) => o.value === nom)) { selSignature.querySelector('.hors-liste')?.remove(); option(selSignature, s); selSignature.lastChild.className = 'hors-liste'; }
+        selSignature.value = nom;
+    };
+    selSignature.addEventListener('change', async () => {
+        const actuelle = signatureEffective(editeur.partition, editeur.curseur.mesure);
+        let s = lireSignature(selSignature.value);
+        if (selSignature.value === 'autre') {
+            montrerSignature(actuelle);          // tant que rien n'est validé, la liste dit la vérité
+            const t = await actionsFichier.demanderTexte?.({
+                titre: 'Signature rythmique', etiquette: 'Signature', valeur: actuelle.groupes ? `${actuelle.groupes.join('+')}/${actuelle.unite}` : `${actuelle.battements}/${actuelle.unite}`, placeholder: '11/8',
+                texte: 'Par exemple 11/8. Pour choisir comment les croches se groupent, écris l\'addition : 2+2+3/8 ou 3+2+2/8.',
+            });
+            if (t === null || t === undefined) { actionsFichier.rendreLeFocus?.(); return; }
+            s = lireSignature(t);
+            if (!s) { actionsFichier.signalerErreur?.('Signature non comprise : écris-la comme 7/8 ou 3+2+2/8.'); actionsFichier.rendreLeFocus?.(); return; }
+        }
+        editeur.definirSignature(s.battements, s.unite, s.groupes);
         actionsFichier.rendreLeFocus?.();
     });
     gMesure.appendChild(selSignature);
@@ -521,8 +549,9 @@ export function construireBarreOutils(hote, editeur, actionsFichier = {}) {
         });
         gMesure.appendChild(b);
     };
-    transposer(-1, '♭', 'Transposer tout le morceau d\'un demi-ton vers le BAS');
-    transposer(1, '♯', 'Transposer tout le morceau d\'un demi-ton vers le HAUT');
+    // « −½ » ET « +½ » : ♭ et ♯ se lisaient comme « altérer cette note », et déplaçaient tout le morceau.
+    transposer(-1, '−½', 'Transposer tout le morceau d\'un demi-ton vers le BAS');
+    transposer(1, '+½', 'Transposer tout le morceau d\'un demi-ton vers le HAUT');
 
     // --- Tempo et Métronome : remontés depuis la barre de transport (retour utilisateur) -----------
     // TEMPO ET MÉTRONOME NE VIVENT PLUS ICI. Ils y avaient été remontés depuis la barre de transport
@@ -541,7 +570,7 @@ export function construireBarreOutils(hote, editeur, actionsFichier = {}) {
     aRafraichir.push(() => {
         const sig = editeur.mesureCourante().signature
             || (() => { let i = editeur.curseur.mesure; while (i >= 0 && !editeur.partition.mesures[i].signature) i--; return editeur.partition.mesures[Math.max(0, i)].signature; })();
-        if (sig) selSignature.value = `${sig.battements}/${sig.unite}`;
+        if (sig) montrerSignature(sig);
         // L'armure ET le mode EN VIGUEUR ici — hérités de la dernière mesure qui les a fixés, chacun
         // par sa propre remontée (voir armureEffective/modeEffectif) : une mesure peut fort bien tenir
         // son armure d'un endroit et son mode d'un autre, si le morceau n'a changé que l'un des deux.

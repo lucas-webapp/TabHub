@@ -9,8 +9,8 @@
 // indexe la table par touche ; la palette la parcourt pour fabriquer ses boutons et leurs infobulles.
 // Ajouter une action, c'est ajouter une ligne — elle apparaît des deux côtés, forcément d'accord.
 
-import { VALEURS_FIGURES, FIGURES } from '../model/duration.js';
-import { REPERES } from '../model/score.js';
+import { VALEURS_FIGURES, FIGURES, uniteDeGroupement } from '../model/duration.js';
+import { REPERES, signatureEffective } from '../model/score.js';
 
 /**
  * Décrit une combinaison de touches sous forme canonique : « ctrl+shift+arrowleft ».
@@ -113,7 +113,7 @@ export const ACTIONS = [
     // reste entièrement du ressort de la couche ui/.
     { id: 'point', touches: ['.'], libelle: 'Note pointée', groupe: 'duree', apercu: { type: 'glyphe', nom: 'POINT' },
       actif: ed => !!ed.evenementCourant().duree.points, faire: parLot(ed => ed.basculerPoint()) },
-    { id: 'triolet', touches: ['alt+3'], libelle: 'Triolet', groupe: 'duree', apercu: { type: 'glypheNolet', chiffre: 3 },
+    { id: 'triolet', touches: ['alt+3'], libelle: 'Triolet — ou duolet sur une figure pointée, en 6/8', groupe: 'duree', apercu: { type: 'glypheNolet', chiffre: 3 },
       actif: ed => !!ed.evenementCourant().duree.nolet, faire: parLot(ed => ed.basculerTriolet()) },
     { id: 'silence', touches: ['r'], libelle: 'Silence', groupe: 'duree', apercu: { type: 'silence', valeur: 4 },
       actif: ed => ed.evenementCourant().silence, faire: parLot(ed => ed.basculerSilence()) },
@@ -176,6 +176,7 @@ export const ACTIONS = [
       groupe: 'mesure', apercu: { type: 'icone', nom: 'memeRythme' },
       palette: ed => ed.curseur.mesure > 0, faire: ed => ed.reprendreRythmePrecedent() },
     { id: 'ajouterMesure', touches: ['alt+m'], libelle: 'Ajouter une mesure', groupe: 'mesure', apercu: { type: 'icone', nom: 'plus' }, faire: ed => ed.ajouterMesure() },
+    { id: 'dupliquerMesure', touches: ['ctrl+d'], libelle: 'Répéter cette mesure juste après', palette: false, faire: ed => ed.dupliquerMesure() },
     { id: 'supprimerMesure', touches: ['alt+backspace'], libelle: 'Supprimer la mesure', groupe: 'mesure', apercu: { type: 'icone', nom: 'moins' }, faire: ed => ed.supprimerMesure() },
     // N'apparaît que si la mesure courante est réellement invalide (voir Editeur.ecartMesure) — un
     // bouton toujours visible, sur une mesure déjà juste, n'aurait rien à faire et ne ferait
@@ -251,6 +252,9 @@ export const ACTIONS = [
       // italique grisé, au milieu de « 4/4 » et « CM » bien nets, le bouton se lisait comme
       // DÉSACTIVÉ. Gras dans les deux états — gris éteint, vert allumé — il dit ce qu'il est.
       groupe: 'ecriture', apercu: { type: 'texteGras', texte: 'Ternaire' },
+      // ABSENT EN 6/8 ET EN 7/8 : la mesure y dit déjà comment le temps se divise, et le bouton n'y changeait rien au son. Il reste s'il est
+      // allumé (d'autres mesures du morceau peuvent s'en servir), pour pouvoir l'éteindre.
+      palette: ed => !!ed.partition.meta.ternaire || uniteDeGroupement(signatureEffective(ed.partition, ed.curseur.mesure)) === 1,
       actif: ed => !!ed.partition.meta.ternaire, faire: ed => ed.basculerTernaire() },
     // Les six repères de navigation, dérivés de la MÊME table que le modèle et le moteur de rendu
     // (voir model/score.js, REPERES) : un repère ajouté là apparaît ici sans qu'on y touche, et ne

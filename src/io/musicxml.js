@@ -38,7 +38,7 @@
 // est le seul à connaître le navigateur. Tout le reste s'éprouve sans navigateur (voir
 // tests/musicxml_test.js), y compris la validation de l'arbre XML.
 
-import { dureeEnNoires } from '../model/duration.js';
+import { dureeEnNoires, uniteTempo, tempoAffiche } from '../model/duration.js';
 import {
     signatureEffective, armureEffective, modeEffectif, capaciteMesure, dureeEcrite, numeroDeMesure,
     hauteurDeNote, nbCordes, decouperEnEvenements,
@@ -218,12 +218,13 @@ function poserMots(flux, texte, placement = 'above', gras = false) {
     flux.fermer('direction');
 }
 
-function poserTempo(flux, bpm) {
+function poserTempo(flux, bpm, meta) {
     flux.ouvrir('direction', ' placement="above"');
     flux.ouvrir('direction-type');
     flux.ouvrir('metronome');
-    flux.seule('beat-unit', 'quarter');
-    flux.seule('per-minute', String(bpm));
+    flux.seule('beat-unit', uniteTempo(meta).xml);
+    if (uniteTempo(meta).points) flux.seule('beat-unit-dot', '');
+    flux.seule('per-minute', String(tempoAffiche(meta)));
     flux.fermer('metronome');
     flux.fermer('direction-type');
     // `<sound>` EN PLUS du métronome gravé : l'un se lit, l'autre se joue. Un lecteur qui n'aurait
@@ -528,7 +529,7 @@ function poserMesure(flux, partition, iMesure, chaines, etatPrecedent) {
     }
 
     // --- Directions, une seule fois par mesure (sur la première portée) -------------------------
-    if (iMesure === 0) poserTempo(flux, partition.meta.tempo || 120);
+    if (iMesure === 0) poserTempo(flux, partition.meta.tempo || 120, partition.meta);
     if (iMesure === 0 && partition.meta.ternaire) poserMots(flux, 'Swing  ♫ = ♩♪', 'above', true);
     // LE CAPODASTRE EN TEXTE, parce qu'il n'est plus un élément du fichier — voir poserAccordage, qui
     // explique pourquoi il est fondu dans l'accordage. Une case 0 avec capodastre n'est pas le

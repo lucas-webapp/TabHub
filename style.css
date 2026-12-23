@@ -1026,6 +1026,8 @@ input.champ[type="number"] { width: 54px; text-align: center; }
     min-height: var(--h-bouton);
     padding: 8px 10px; border-radius: 7px; cursor: pointer;
 }
+/* LE MENU DE LA PARTITION EST LONG : serré à la souris, il tient entier sous le clic. Au doigt, il garde ses 44 px et défile. */
+@media (pointer: fine) { #menu-contextuel button { min-height: 27px; padding: 4px 10px; } }
 .menu-contextuel button:hover:not(:disabled) { background: var(--fond-bouton-sombre-survol); }
 .menu-contextuel button:disabled { color: var(--text-muted); cursor: default; }
 /* `--border` (#333) sur `--card-bg` (#161616) — un contraste minime déjà éprouvé ailleurs, mais qui
@@ -1850,7 +1852,7 @@ body.avec-pave .dpad-flottant { display: grid; }
 /* Les deux boutons de transposition (voir ui/toolbar.js) : un ♭ et un ♯ à leur taille de lecture,
    nettement plus grands qu'un libellé de bouton ordinaire — ce sont des SIGNES musicaux, et un
    bémol rendu au corps du texte courant se confond avec un « b » minuscule. */
-.btn-transposer { font-size: 17px; font-weight: 700; line-height: 1; padding-bottom: 2px; }
+.btn-transposer { font-weight: 700; white-space: nowrap; }
 
 /* ---------------------------------------------------------------------------------------------
    HISTORIQUE DES VERSIONS (voir io/versions.js et main.js#remplirListeVersions)
@@ -2269,7 +2271,10 @@ body.avec-pave .dpad-flottant { display: grid; }
 .morceaux-tri .actif { border-color: var(--btn-green-border); color: var(--text-main); }
 .morceaux-choix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text-main); font-weight: 700; }
 .morceaux-choix[hidden] { display: none; }
-@media (max-width: 720px) { #btn-morceaux { display: none; } .morceaux-barre > .btn-neutre { flex: 1 1 auto; } }
+/* AU TÉLÉPHONE, « Mes morceaux » prend la place d'« Enregistrer » : l'enregistrement est automatique, retrouver un morceau ne l'est pas.
+   « Enregistrer » reste, dans le menu Fichiers. */
+.menu-telephone { display: none !important; }
+@media (max-width: 720px) { #btn-enregistrer { display: none; } .menu-telephone { display: flex !important; } .morceaux-barre > .btn-neutre { flex: 1 1 auto; } }
 .morceaux-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .morceaux-liste > * { flex: none; }
 .morceaux-groupe { margin-left: calc(var(--niveau, 0) * 18px); border-radius: 10px; border: 1px solid transparent; }
@@ -2298,3 +2303,13 @@ button.morceau-ouvrir { cursor: pointer; }
 #menu-morceau { z-index: 75; max-height: 60vh; overflow-y: auto; }   /* au-dessus de la fenêtre, sous les dialogues */
 #menu-morceau .menu-danger { color: #ff8f8f; }
 @media (pointer: coarse) { .morceau-menu { width: 40px; height: 40px; } .morceaux-groupe > summary { min-height: 44px; } }
+
+/* LE NOM DU TEMPO EST UN BOUTON : il montre la figure qui bat (♩, ♩.) et permet d'en changer. */
+button.etiquette-tempo { background: none; border: 1px solid transparent; border-radius: 7px; padding: 4px 6px; font-family: inherit; cursor: pointer; white-space: nowrap; }
+button.etiquette-tempo:hover { border-color: var(--border); color: var(--text-main); }
+/* On peut lâcher ses fichiers n'importe où : le cadre le dit pendant qu'on les tient. */
+body.depot::after { content: 'Lâche tes fichiers pour les importer'; position: fixed; inset: 10px; z-index: 90; display: grid; place-items: center; pointer-events: none;
+    font-weight: 800; font-size: var(--fs-lg, 20px); color: var(--accent); background: rgba(0, 0, 0, .6); border: 2px dashed var(--accent); border-radius: 14px; }
+/* La liste des signatures ne prend pas la largeur de sa plus longue entrée : au téléphone, elle poussait la barre hors de l'écran. */
+[data-groupe="ecriture"] select.champ-signature { width: 70px; }
+@media (max-width: 480px) { [data-groupe="ecriture"] select.champ-signature { width: 52px; } }

@@ -51,9 +51,11 @@ export function nomDeFigure(duree) {
     if (!base) return '';
     let nom = base.toLowerCase();
     if (duree.points) nom += ' pointée';
-    if (duree.nolet) nom += duree.nolet.dans === 3 ? ' de triolet' : ` de ${duree.nolet.dans}-olet`;
+    if (duree.nolet) nom += ` de ${NOMS_NOLETS[duree.nolet.dans] || duree.nolet.dans + '-olet'}`;
     return nom;
 }
+
+export const NOMS_NOLETS = { 2: 'duolet', 3: 'triolet', 4: 'quartolet', 5: 'quintolet', 6: 'sextolet', 7: 'septolet' };
 
 /** Nombre de crochets (ou de ligatures) d'une figure : 0 pour la noire et au-delà, 1 par division. */
 export function crochetsDe(valeur) {
@@ -96,14 +98,77 @@ export function noiresParMesure(signature) {
  * à 6/8 s'afficherait en trois paires au lieu de deux groupes de trois, et se lirait comme du 3/4.
  */
 export function uniteDeGroupement(signature) {
-    const { battements = 4, unite = 4 } = signature || {};
+    const { unite = 4 } = signature || {};
     // Mesure composée : dénominateur 8 ou 16 avec un numérateur multiple de 3 (6/8, 9/8, 12/8, 3/8).
-    if (unite >= 8 && battements % 3 === 0) return 3 * (4 / unite);
+    if (estComposee(signature)) return 3 * (4 / unite);
     // Mesure simple : on groupe à la noire (4/4, 3/4), sauf en x/8 non composé (5/8, 7/8) où l'unité
     // reste la croche faute de découpage évident.
     if (unite >= 8) return 4 / unite;
     return 1;
 }
+
+/** 6/8, 9/8, 12/8 : le temps se divise en trois. Un 9/8 découpé autrement (2+2+2+3) n'en est plus une. */
+export function estComposee(signature) {
+    const { battements = 4, unite = 4 } = signature || {};
+    return unite >= 8 && battements % 3 === 0 && !signature?.groupes;
+}
+
+/**
+ * LES MESURES IRRÉGULIÈRES (5/8, 7/8, 8/8, 10/8, 11/8…) : par paquets de deux ou trois croches, rendus en nombre d'unités ; `null` si la
+ * mesure est régulière. C'est ce qui se ligature, et ce que le métronome fait entendre : sans ces paquets, un 7/8 n'était que sept
+ * croches isolées. Le découpage écrit par l'utilisateur (`signature.groupes`, « 3+2+2 ») l'emporte sur celui d'usage : 5 = 3+2,
+ * 7 = 2+2+3, 8 = 3+3+2, 10 = 3+3+2+2, 11 = 3+3+3+2.
+ */
+export function groupesIrreguliers(signature) {
+    const { battements = 4, unite = 4, groupes = null } = signature || {};
+    if (groupes) return groupes;
+    if (unite < 8 || estComposee(signature) || battements < 4) return null;
+    if (battements === 4) return [2, 2];
+    if (battements === 7) return [2, 2, 3];
+    const deux = battements % 3 === 1 ? 2 : 1;          // 10 = 3+3+2+2, 8 = 3+3+2
+    return [...Array((battements - 2 * deux) / 3).fill(3), ...Array(deux).fill(2)];
+}
+
+/** Le début de chaque paquet, en noires depuis la barre ; `null` si la mesure est régulière. */
+export function departsDeGroupes(signature) {
+    const g = groupesIrreguliers(signature);
+    if (!g) return null;
+    let n = 0;
+    return g.map((x) => { const d = n * (4 / signature.unite); n += x; return d; });
+}
+
+/** « 7/8 », « 3+2+2/8 » (écriture des partitions) ou « 7/8 3+2+2 » → une signature, `null` si ça n'en est pas une. */
+export function lireSignature(texte) {
+    const m = /^\s*(\d+(?:\s*\+\s*\d+)*)\s*\/\s*(\d+)\s*(?:[:( ]\s*(\d+(?:\s*\+\s*\d+)+)\s*\)?)?\s*$/.exec(String(texte ?? ''));
+    if (!m) return null;
+    const nombres = (t) => t.split('+').map(Number), haut = nombres(m[1]), unite = Number(m[2]);
+    const battements = haut.reduce((a, b) => a + b, 0), groupes = m[3] ? nombres(m[3]) : haut.length > 1 ? haut : null;
+    if (battements < 1 || battements > 32 || ![1, 2, 4, 8, 16, 32].includes(unite)) return null;
+    if (groupes && groupes.reduce((a, b) => a + b, 0) !== battements) return null;
+    return { battements, unite, ...(groupesValides(groupes, battements, unite) ? { groupes } : {}) };
+}
+
+/** Un découpage n'a de sens qu'en croches ou plus court, et s'il dit autre chose que la règle d'usage (« 3+3 » en 6/8 : rien à retenir). */
+export function groupesValides(groupes, battements, unite) {
+    if (!Array.isArray(groupes) || groupes.length < 2 || unite < 8) return false;
+    if (!groupes.every((g) => Number.isInteger(g) && g > 0) || groupes.reduce((a, b) => a + b, 0) !== battements) return false;
+    const usage = groupesIrreguliers({ battements, unite }) || (battements % 3 === 0 ? Array(battements / 3).fill(3) : []);
+    return groupes.join() !== usage.join();
+}
+
+/** Comment la signature s'écrit dans la liste : « 7/8 », ou « 7/8 (3+2+2) » quand le découpage n'est pas celui d'usage. */
+export const nomDeSignature = (s) => `${s.battements}/${s.unite}${s.groupes ? ` (${s.groupes.join('+')})` : ''}`;
+
+/** LA FIGURE DU TEMPO : « noire pointée = 60 » en 6/8. `noires` = ce qu'elle vaut ; le tempo reste enregistré à la noire, comme en MIDI. */
+export const UNITES_TEMPO = {
+    noire: { nom: 'Noire', valeur: 4, points: 0, noires: 1, xml: 'quarter' },
+    noirePointee: { nom: 'Noire pointée', valeur: 4, points: 1, noires: 1.5, xml: 'quarter' },
+    croche: { nom: 'Croche', valeur: 8, points: 0, noires: 0.5, xml: 'eighth' },
+    blanche: { nom: 'Blanche', valeur: 2, points: 0, noires: 2, xml: 'half' },
+};
+export const uniteTempo = (meta) => UNITES_TEMPO[meta?.uniteTempo] || UNITES_TEMPO.noire;
+/** Le nombre que lit le musicien. */
+export const tempoAffiche = (meta) => Math.round((meta?.tempo || 120) / uniteTempo(meta).noires);
 
 /**
  * CE QUE BAT LE MÉTRONOME, en noires. C'est le temps, sauf quand la signature compte en BLANCHES (2/2, 3/2) : on y bat la

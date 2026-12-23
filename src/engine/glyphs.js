@@ -177,6 +177,8 @@ export const ACCENT_DESSOUS = bravura('accentDessous');
 export const STACCATO = bravura('staccatoDessus');
 /** Figure de noire de l'indication de tempo (« ♩ = 150 »), tête et hampe d'un seul tenant. */
 export const NOIRE_TEMPO = bravura('noireTempo');
+/** Hauteur de sa hampe, en interlignes : la croche et la blanche du tempo se composent dessus. */
+export const HAUTEUR_TEMPO = 2.752;
 
 // ---------------------------------------------------------------------------------------------
 // Épaisseurs de trait, en interlignes — ce que la police ne fournit pas.

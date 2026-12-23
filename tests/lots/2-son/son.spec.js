@@ -1,6 +1,6 @@
 // LOT 2 — SON : ce qui sort des haut-parleurs est-il ce qui est écrit ? Le signal est enregistré puis analysé (_socle/son.js).
 const { test, expect, ouvrir, taper, controler } = require('../_socle/appli');
-const { NOMS, MORCEAUX, attendu, ouvrirMorceau } = require('../_socle/corpus');
+const { NOMS, PAR_SIGNATURE, MORCEAUX, attendu, ouvrirMorceau } = require('../_socle/corpus');
 const S = require('../_socle/son');
 
 const SANS_LONG = NOMS.filter((n) => n !== 'long');
@@ -17,7 +17,8 @@ const dB = (s, a, b) => 20 * Math.log10(S.energie(s.x, a * s.sr, b * s.sr) + 1e-
 
 test.describe('S1 — tout le corpus, note à note', () => {
     // Dans le grave, une fenêtre d'analyse courte prend les vibrations de la corde pour des attaques : la basse au piano en demande une longue.
-    for (const piano of [false, true]) for (const nom of SANS_LONG) test(`« ${nom} », ${piano ? 'piano' : 'son de secours'} @unique`, async ({ page }) => {
+    // Au piano, les morceaux « par signature » n'apprendraient rien de plus : c'est le même calcul des instants, déjà écouté au son de secours.
+    for (const piano of [false, true]) for (const nom of SANS_LONG.filter((n) => !piano || !PAR_SIGNATURE.includes(n))) test(`« ${nom} », ${piano ? 'piano' : 'son de secours'} @unique`, async ({ page }) => {
         await pret(page, nom, { piano }); const a = attendu(nom);
         S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a, { piano, N: piano && nom === 'basse' ? 4096 : 1024 });
     });
@@ -100,8 +101,23 @@ test.describe('S7 — métronome et décompte', () => {
         for (let m = 0; m < 3; m++) for (let t = 0; t < temps; t++) attendus.push(m * mesure + t * noires * 0.5);
         const vus = e.filter((x) => x - e[0] < 2 * mesure - 0.05).map((x) => +(x - e[0]).toFixed(2)), voulus = attendus.filter((x) => x < 2 * mesure - 0.05);
         expect(vus.length, `${vus.join(' ')} pour ${voulus.join(' ')}`).toBe(voulus.length); vus.forEach((x, i) => expect(Math.abs(x - voulus[i])).toBeLessThan(0.035));
-        const aigu = (t) => { const f = (hz) => S.presence(s, t, t + 0.03, 69 + 12 * Math.log2(hz / 440)).niveau; return f(1500) > f(1000); };
+        const aigu = (t) => { const f = (hz) => S.presence(s, t, t + 0.03, 69 + 12 * Math.log2(hz / 440)).niveau; return f(1500) > Math.max(f(1000), f(1250)); };
         voulus.forEach((x, i) => expect(aigu(e[i]), `clic ${i + 1} ${i % temps ? 'ordinaire' : 'accentué'}`).toBe(i % temps === 0));
+    });
+    // Sept coups égaux ne disent pas où l'on est : les têtes de paquet se détachent, les croches entre elles s'effacent.
+    for (const [nom, groupes] of [['cinq_huit', [2, 3]], ['sept_huit', [2, 2, 3]], ['sept_huit_322', [3, 2, 2]], ['huit_huit', [3, 3, 2]], ['onze_huit', [3, 3, 3, 2]]]) test(`mesure irrégulière ${groupes.join('+')} : le métronome fait entendre les paquets @unique`, async ({ page }) => {
+        await pret(page, nom); await page.evaluate(() => { const e = window.app.editeur; e.partition.mesures.forEach((m) => m.voix[0].evenements.forEach((x) => { x.notes = []; x.silence = true; })); e.prevenir('edition'); }); await page.locator('#btn-metronome').click();
+        const n = groupes.reduce((a, b) => a + b), croche = 30 / MORCEAUX[nom].tempo, s = await S.ecouterLecture(page, 2 * n * croche + 0.3), e = S.attaques(s), tetes = new Set(); let k = 0; for (const g of groupes) { tetes.add(k); k += g; }
+        expect(e.length).toBeGreaterThanOrEqual(2 * n);
+        const force = (i) => S.energie(s.x, e[i] * s.sr, (e[i] + 0.04) * s.sr);
+        for (let i = 0; i < 2 * n; i++) { expect(Math.abs(e[i] - e[0] - i * croche), `clic ${i + 1}`).toBeLessThan(0.03); }
+        const forts = [...Array(2 * n).keys()].filter((i) => tetes.has(i % n)).map(force), faibles = [...Array(2 * n).keys()].filter((i) => !tetes.has(i % n)).map(force);
+        expect(Math.min(...forts), 'la plus faible tête de paquet sonne plus fort que la plus forte des autres croches').toBeGreaterThan(Math.max(...faibles) * 1.2);
+    });
+    for (const [nom, mesures, clics] of [['melodie', 2, 8], ['gigue_6_8', 1, 2], ['gigue_6_8', 2, 4], ['sept_huit', 1, 7]]) test(`décompte de ${mesures} mesure(s) sur « ${nom} » : ${clics} clics, puis la musique pile après @unique`, async ({ page }) => {
+        await pret(page, nom); await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Son"]').click(); await page.locator('#champ-mesures-decompte').selectOption(String(mesures)); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click();
+        await page.locator('#btn-decompte').click(); const a = attendu(nom), sig = MORCEAUX[nom].champs?.[0].signature || { battements: 4, unite: 4 }, avant = mesures * sig.battements * 4 / sig.unite * a.spn;
+        const s = await S.ecouterLecture(page, avant + a.duree * a.spn + 1), e = S.attaques(s); expect(e.length).toBe(a.coups.length + clics); expect(Math.abs(e[clics] - e[0] - avant), 'la première note tombe pile après').toBeLessThan(0.035);
     });
     test('décompte : une mesure de clics, puis la musique pile après @unique', async ({ page }) => {
         await pret(page, 'melodie'); await page.locator('#btn-decompte').click(); const a = attendu('melodie'), s = await S.ecouterLecture(page, 2 + a.duree * a.spn + 1), e = S.attaques(s);

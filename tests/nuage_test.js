@@ -47,7 +47,7 @@ const attendre = (ms) => new Promise(r => setTimeout(r, ms));
 
         // --- 2. Le menu Fichiers ne porte plus le nuage ; la sauvegarde de secours y reste -------------------
         await page.click('#btn-fichiers');
-        const entrees = await page.$$eval('#popover-fichiers button', (l) => l.map((b) => b.dataset.action).join());
+        const entrees = await page.$$eval('#popover-fichiers button', (l) => l.filter((b) => b.offsetParent).map((b) => b.dataset.action).join());
         const ancienne = await page.$('#popover-fichiers [data-action="nuage"], #pastille-nuage, #btn-fichiers .pastille-nuage');
         exiger(entrees === 'nouveau,morceaux,versions,ouvrir,exporter' && !ancienne, 'le menu Fichiers tient en cinq entrées, sans le nuage (il a son bouton) — ' + entrees);
         await page.keyboard.press('Escape'); await page.evaluate(() => window.app.ouvrirNuage());

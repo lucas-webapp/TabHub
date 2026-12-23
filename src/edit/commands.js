@@ -22,7 +22,7 @@ import {
     signatureEffective, armureEffective, modeEffectif, nbCordes, dureeEcrite, capaciteMesure, REPERES,
     decouperEnEvenements, figuresSilencePour, MAX_VOIX, aplatir, LIENS,
 } from '../model/score.js';
-import { dureeEnNoires, noiresParMesure, uniteDeGroupement, VALEURS_FIGURES } from '../model/duration.js';
+import { dureeEnNoires, noiresParMesure, uniteDeGroupement, estComposee, groupesValides, uniteTempo, UNITES_TEMPO, VALEURS_FIGURES } from '../model/duration.js';
 import { INSTRUMENTS, accordageParDefaut, accordagePredefini, identifierAccordage, hauteurDeCase } from '../model/instruments.js';
 import { silencesAlignes } from '../model/rythme.js';
 
@@ -349,6 +349,7 @@ export class Editeur {
 
     /** Déplace le curseur d'une corde. Ne franchit PAS les bords : une TAB n'a pas de corde 7. */
     deplacerCorde(delta) {
+        this._chiffreClos();
         const n = nbCordes(this.partition);
         const suivant = this.curseur.corde + delta;
         if (suivant < 0 || suivant >= n) return false;
@@ -418,6 +419,7 @@ export class Editeur {
      * évènement de trop reste possible, mais par un geste explicite (Entrée).
      */
     deplacerEvenement(delta) {
+        this._chiffreClos();
         // La voix visée par une mesure DIFFÉRENTE de la courante peut ne pas y exister (la voix 2
         // ne couvre pas forcément tout le morceau) : on retombe alors sur la dernière voix
         // disponible de cette mesure-là — dans l'immense majorité des cas la voix 0, toujours
@@ -468,7 +470,7 @@ export class Editeur {
             if (mesure === this.partition.mesures.length - 1) {
                 if (delta <= 0) { evenement = voixDe(mesure).evenements.length - 1; break; }
                 this.memoriser('avancer');
-                this.partition.mesures.push(creerMesure());
+                this._ajouterVides(this.partition.mesures.length, 1);
             }
             evenement -= voixDe(mesure).evenements.length;
             mesure += 1;
@@ -656,6 +658,12 @@ export class Editeur {
             courant = suivant;
         }
     }
+
+    /**
+     * UN AUTRE GESTE ENTRE DEUX CHIFFRES, et ce sont deux notes : « 2 », flèche, « 4 » faisait une case 24 dès qu'on écrivait vite, et
+     * « 1 », croche pointée, « 3 » une case 13. Revenir SUR la case pour la compléter reste possible : c'est l'autre chemin (memeCase).
+     */
+    _chiffreClos() { if (this._dernierChiffre) this._dernierChiffre.apres = null; }
 
     /**
      * Saisie d'un chiffre de case.
@@ -875,7 +883,7 @@ export class Editeur {
         c.decalage = 0;
         const voix = this.voixCourante();
         if (c.evenement + 1 < voix.evenements.length) { c.evenement += 1; return true; }
-        if (c.mesure + 1 >= this.partition.mesures.length) this.partition.mesures.push(creerMesure());
+        if (c.mesure + 1 >= this.partition.mesures.length) this._ajouterVides(this.partition.mesures.length, 1);
         c.mesure += 1;
         c.voix = Math.min(c.voix, this.partition.mesures[c.mesure].voix.length - 1);
         c.evenement = 0;
@@ -1099,7 +1107,7 @@ export class Editeur {
         const sig = signatureEffective(this.partition, iMesure);
         const alignes = silencesAlignes(sig, voix?.evenements || [], debut, duree);
         if (alignes) return alignes;
-        const figures = figuresSilencePour(duree, debut);
+        const figures = figuresSilencePour(duree, debut, uniteDeGroupement(sig));
         const juste = Math.abs(figures.reduce((t, f) => t + dureeEnNoires(f), 0) - duree) < 1e-6;
         return juste ? figures.map(f => creerEvenement(f, [], { silence: true })) : decouperEnEvenements(duree);
     }
@@ -1283,7 +1291,7 @@ export class Editeur {
                 total += dureeEnNoires(voix.evenements[j].duree);
                 j++;
             }
-            const figures = figuresSilencePour(total, pos);
+            const figures = figuresSilencePour(total, pos, uniteDeGroupement(signatureEffective(this.partition, Math.max(0, this.partition.mesures.findIndex(m => m.voix.includes(voix))))));
             // Un passage inalignable (une durée qu'aucune suite de figures ne couvre exactement, ce
             // que `definirSignature` peut laisser derrière lui) : on garde l'existant plutôt que de
             // perdre du temps de mesure. Mieux vaut un chapelet qu'une mesure qui ne totalise plus.
@@ -1335,6 +1343,7 @@ export class Editeur {
             this.derniereErreur = 'Il resterait un silence plus court qu\'une triple-croche, que TabHub ne sait pas écrire.';
             return true;
         };
+        const dejaEnTrop = this.ecartMesure(this.curseur.mesure, this.curseur.voix);
         if (!dejaMemorise) this.memoriser();
         evenement.duree = nouvelleDuree;
 
@@ -1380,14 +1389,17 @@ export class Editeur {
                 ? { mesure: this.curseur.mesure, voix: this.curseur.voix, evenement: iEvt, dette }
                 : null;
         } else if (delta < -1e-9) {
-            let libere = -delta, k = iEvt + 1;
+            // UNE MESURE QUI DÉBORDAIT SE RÈGLE D'ABORD : le temps rendu rembourse ce qui dépasse, le reste seulement devient du silence.
+            // Il devenait tout entier du silence, et la mesure débordait toujours autant après qu'on l'avait raccourcie.
+            const rembourse = Math.min(-delta, Math.max(0, dejaEnTrop));
+            let libere = -delta - rembourse, k = iEvt + 1;
             while (k < voix.evenements.length && estSilence(voix.evenements[k])) {
                 libere += dureeEnNoires(voix.evenements[k].duree);
                 k++;
             }
             voix.evenements.splice(iEvt + 1, k - (iEvt + 1),
                 ...this._silences(voix, positionDe(voix, iEvt + 1), libere));
-            if (refuserSiFaux(avant.total)) return false;
+            if (refuserSiFaux(avant.total - rembourse)) return false;
         }
         // PAS DE FUSION DES SILENCES ICI, et c'est un choix que j'ai dû corriger.
         //
@@ -1410,6 +1422,7 @@ export class Editeur {
 
     /** Change la durée de l'évènement courant, et la retient pour les suivants. */
     appliquerDuree(valeur) {
+        this._chiffreClos();
         if (!VALEURS_FIGURES.includes(valeur)) return false;
         const nouvelleDuree = { ...this.evenementCourant().duree, valeur };
         if (!this._essaierNouvelleDuree(nouvelleDuree)) return false;
@@ -1419,6 +1432,7 @@ export class Editeur {
     }
 
     basculerPoint() {
+        this._chiffreClos();
         const points = this.evenementCourant().duree.points ? 0 : 1;
         const nouvelleDuree = { ...this.evenementCourant().duree, points };
         if (!this._essaierNouvelleDuree(nouvelleDuree)) return false;
@@ -1451,6 +1465,16 @@ export class Editeur {
      */
     basculerTriolet() {
         this.derniereErreur = null;
+        // EN 6/8, LE TEMPS EST DÉJÀ EN TROIS : sur une noire pointée, la division qui manque est le DUOLET (deux pour trois).
+        const e = this.voixCourante()?.evenements[this.curseur.evenement];
+        const duolet = e && !e.duree.nolet && e.duree.points && estComposee(signatureEffective(this.partition, this.curseur.mesure));
+        return duolet ? this.poserNolet(2, 3) : this.poserNolet(3, 2);
+    }
+
+    /** `dans` notes dans la durée de la figure visée, écrites comme `valent` notes ordinaires : (3, 2) triolet, (5, 4) quintolet, (2, 3) duolet. */
+    poserNolet(dans, valent) {
+        this._chiffreClos();
+        this.derniereErreur = null;
         const voix = this.voixCourante();
         const i = this.curseur.evenement;
         const e = voix?.evenements[i];
@@ -1459,23 +1483,21 @@ export class Editeur {
 
         // LA FIGURE IMMÉDIATEMENT PLUS COURTE : une valeur double (noire 4 → croche 8). Une
         // triple-croche n'en a pas, et on le DIT plutôt que d'écrire une durée qui n'existe pas.
-        const plusCourte = e.duree.valeur * 2;
+        const plusCourte = e.duree.valeur * (valent === 3 ? 2 : valent), points = valent === 3 ? 0 : e.duree.points;
+        if (valent === 3 && !e.duree.points) { this.derniereErreur = 'Deux ou quatre notes pour trois : cela se pose sur une figure pointée.'; return false; }
         if (!VALEURS_FIGURES.includes(plusCourte)) {
-            this.derniereErreur = 'Cette figure est déjà la plus courte : il n\'y a rien de plus bref '
-                + 'pour en faire trois. Allongez-la d\'abord.';
+            this.derniereErreur = `Cette figure est ${e.duree.valeur === 32 ? 'déjà la plus courte' : 'trop courte'} : il n'y a rien de plus bref `
+                + `pour en faire ${['', '', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept'][dans]}. Allongez-la d\'abord.`;
             return false;
         }
         this.memoriser();
-        const nolet = { dans: 3, valent: 2 };
+        const nolet = { dans, valent };
         // ON GARDE L'ÉVÈNEMENT, on ne le remplace pas : il porte peut-être un accent, un palm mute,
         // un nom d'accord, une liaison. Seule sa durée change.
-        e.duree = { valeur: plusCourte, points: e.duree.points, nolet: { ...nolet } };
-        const compagnons = [
-            creerEvenement({ valeur: plusCourte, points: e.duree.points, nolet: { ...nolet } }, [], { silence: true }),
-            creerEvenement({ valeur: plusCourte, points: e.duree.points, nolet: { ...nolet } }, [], { silence: true }),
-        ];
+        e.duree = { valeur: plusCourte, points, nolet: { ...nolet } };
+        const compagnons = Array.from({ length: dans - 1 }, () => creerEvenement({ valeur: plusCourte, points, nolet: { ...nolet } }, [], { silence: true }));
         voix.evenements.splice(i + 1, 0, ...compagnons);
-        this.dureeCourante = { valeur: plusCourte, points: e.duree.points, nolet: { ...nolet } };
+        this.dureeCourante = { valeur: plusCourte, points, nolet: { ...nolet } };
         // LE CURSEUR VA SUR LA PREMIÈRE CASE VIDE, pas sur celle qu'on vient de garder. La note qui
         // était là est la première du triolet — la frappe suivante doit écrire la DEUXIÈME, sinon
         // elle écraserait celle qu'on voulait justement conserver. Sur un silence, en revanche, il
@@ -1514,9 +1536,17 @@ export class Editeur {
             return d && d.dans === nolet.dans && d.valent === nolet.valent;
         };
         let debut = i;
-        while (debut > 0 && meme(debut - 1) && !surUnTemps(debut)) debut--;
+        // Comme au dessin : un quintolet ou un sextolet peut passer par-dessus un temps, il se compte alors depuis le début de sa série.
         let fin = i;
-        while (fin + 1 < voix.evenements.length && meme(fin + 1) && !surUnTemps(fin + 1)) fin++;
+        if (nolet.dans > 4) {
+            let serie = i;
+            while (serie > 0 && meme(serie - 1)) serie--;
+            debut = serie + Math.floor((i - serie) / nolet.dans) * nolet.dans;
+            while (fin + 1 < voix.evenements.length && meme(fin + 1) && fin + 1 < debut + nolet.dans) fin++;
+        } else {
+            while (debut > 0 && meme(debut - 1) && !surUnTemps(debut)) debut--;
+            while (fin + 1 < voix.evenements.length && meme(fin + 1) && !surUnTemps(fin + 1)) fin++;
+        }
 
         const groupe = voix.evenements.slice(debut, fin + 1);
         const total = groupe.reduce((t, e) => t + dureeEnNoires(e.duree), 0);
@@ -2018,6 +2048,19 @@ export class Editeur {
     }
 
     /**
+     * DES MESURES VIDES À LA TAILLE DE LA SIGNATURE EN COURS. Une mesure neuve naissait toujours longue de quatre noires : en 2/4 ou en 6/8,
+     * celle qui s'ajoute toute seule en bout de morceau débordait dès sa naissance, en 5/4 il lui manquait un temps.
+     * Devant la première mesure, la neuve reprend la signature et l'armure du début : elles s'y lisent, et le morceau garde les siennes.
+     */
+    _ajouterVides(at, n) {
+        const p = this.partition, neuves = Array.from({ length: n }, () => creerMesure());
+        const ancienne = p.mesures[0];
+        p.mesures.splice(at, 0, ...neuves);
+        if (at === 0 && ancienne) for (const cle of ['signature', 'armure', 'mode']) if (ancienne[cle] != null) { neuves[0][cle] = ancienne[cle]; ancienne[cle] = null; }
+        neuves.forEach((m, k) => { m.voix = [creerVoix(capaciteMesure(p, at + k))]; });
+    }
+
+    /**
      * Ajoute `combien` mesures vides avant ou après la mesure courante, et s'y place.
      *
      * LE COMPTE, et non pas seulement « une ». Alt+M en ajoutait une : préparer un morceau de
@@ -2033,8 +2076,7 @@ export class Editeur {
         const n = Math.max(1, Math.min(Math.round(combien) || 1, 512));
         this.memoriser();
         const at = apres ? this.curseur.mesure + 1 : this.curseur.mesure;
-        const neuves = Array.from({ length: n }, () => creerMesure());
-        this.partition.mesures.splice(at, 0, ...neuves);
+        this._ajouterVides(at, n);
         this.curseur.mesure = at;
         this.curseur.evenement = 0;
         // ET LA VOIX AVEC : une mesure neuve n'en a qu'UNE, alors qu'on peut très bien venir d'en
@@ -2044,6 +2086,24 @@ export class Editeur {
         this.corrigerCurseur();
         this.prevenir('edition');
         return n;
+    }
+
+    /**
+     * LA MÊME MESURE UNE DEUXIÈME FOIS, juste après : copier, avancer, coller en insérant faisaient trois gestes pour le plus courant d'un
+     * morceau (un riff qui revient). Seules les notes se répètent : une reprise ou un titre de section appartiennent à leur place.
+     */
+    dupliquerMesure() {
+        const i = this.curseur.mesure, m = this.partition.mesures[i];
+        if (m.levee > 0) { this.derniereErreur = 'Une levée ne se répète pas : place-toi sur une mesure complète.'; return false; }
+        this.memoriser();
+        const neuve = creerMesure({ voix: renouvelerIds(cloner(m)).voix });
+        this.partition.mesures.splice(i + 1, 0, neuve);
+        // Ce qui ferme la mesure passe à la dernière des deux : la fin de reprise resterait sinon au milieu du motif.
+        for (const cle of ['barre', 'repriseFin', 'nbFois']) if (cle in m) { neuve[cle] = m[cle]; m[cle] = creerMesure()[cle]; }
+        this.curseur.mesure = i + 1; this.curseur.evenement = 0; this.curseur.decalage = 0;
+        this.corrigerCurseur();
+        this.prevenir('edition');
+        return true;
     }
 
     /**
@@ -2359,7 +2419,7 @@ export class Editeur {
                 }
             }
             while (this.partition.mesures.length < debut + bloc.length) {
-                this.partition.mesures.push(creerMesure());
+                this._ajouterVides(this.partition.mesures.length, 1);
                 ajoutees++;
             }
             // Les levées des places écrasées, relevées AVANT le splice pour être rendues après.
@@ -2503,10 +2563,10 @@ export class Editeur {
      * et, si le compte ne tombe plus juste, sa dette — que la mesure affiche et que les deux
      * règlements savent solder. Redécouper une voix écrite serait détruire sans qu'on l'ait demandé.
      */
-    definirSignature(battements, unite) {
+    definirSignature(battements, unite, groupes = null) {
         this.memoriser();
         const depart = this.curseur.mesure;
-        this.partition.mesures[depart].signature = { battements, unite };
+        this.partition.mesures[depart].signature = { battements, unite, ...(groupesValides(groupes, battements, unite) ? { groupes: [...groupes] } : {}) };
         const videe = (voix) => voix.evenements.every(e => e.silence || !e.notes.length);
         for (let i = depart; i < this.partition.mesures.length; i++) {
             // La mesure de départ vient de recevoir la signature ; les suivantes ne sont concernées
@@ -3116,8 +3176,16 @@ export class Editeur {
 
     definirTempo(bpm) {
         this.memoriser('tempo');
-        this.partition.meta.tempo = Math.max(20, Math.min(400, Math.round(bpm)));
+        this.partition.meta.tempo = Math.max(20, Math.min(400, Math.round(bpm * 2) / 2));
         this.prevenir('tempo');
+    }
+
+    /** LA FIGURE DU TEMPO. Le morceau garde sa vitesse, seul le nombre change (♩ = 120 se lit ♩. = 80), comme dans MuseScore. */
+    definirUniteTempo(id) {
+        if (!Object.hasOwn(UNITES_TEMPO, id) || UNITES_TEMPO[id] === uniteTempo(this.partition.meta)) return;
+        this.memoriser();
+        if (id === 'noire') delete this.partition.meta.uniteTempo; else this.partition.meta.uniteTempo = id;
+        this.prevenir('tempo'); this.prevenir('edition');
     }
 
     // -- Documents --------------------------------------------------------------------------------------
