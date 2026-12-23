@@ -846,7 +846,7 @@ class TabHubApp {
         // celle qu'on suit le plus naturellement à l'oreille) : `aplatir` liste toujours les
         // évènements d'une mesure voix par voix, dans l'ordre, donc le premier qui correspond au
         // temps courant est déjà celui de la voix la plus basse en index.
-        const lieu = this.lieuDeLaPosition(t, plat);
+        const lieu = this.lieuDeLaPosition(t, plat, { surLesNotes: true });
         if (!lieu) return [];
         const { x, ancrage: a } = lieu;
         const S = this.page.geo.S;
@@ -935,7 +935,7 @@ class TabHubApp {
      * @param {Array} [plat]     `aplatir(partition)` déjà calculé, si l'appelant l'a sous la main.
      * @returns {{x: number, ancrage: object}|null}
      */
-    lieuDeLaPosition(position, plat = null, { fermeture = false } = {}) {
+    lieuDeLaPosition(position, plat = null, { fermeture = false, surLesNotes = false } = {}) {
         if (!this.page) return null;
         const liste = plat || aplatir(this.editeur.partition);
         const EPS = 1e-9;
@@ -961,7 +961,19 @@ class TabHubApp {
             const a = ancrageDe(dans);
             if (!a) return null;
             const avance = dans.duree > 0 ? Math.max(0, Math.min(1, (position - dans.debut) / dans.duree)) : 0;
-            return { x: a.xDebut + (a.xFin - a.xDebut) * avance, ancrage: a, systeme: systemeDe(a) };
+            let x1 = a.xDebut, x2 = a.xFin;
+            // LA TÊTE DE LECTURE VA DE NOTE EN NOTE, pas de bord de case en bord de case (retour utilisateur : « problème d'alignement
+            // avec le curseur »). La note est gravée vers le milieu de sa case : le trait en partait trop à gauche, et chaque note
+            // s'entendait AVANT qu'il l'atteigne — jusqu'à 19 px, soit presque un quart de temps. La bande de boucle, elle, garde les
+            // bords : elle entoure des notes, elle ne les vise pas.
+            if (surLesNotes) {
+                x1 = a.x;
+                const fin = dans.debut + dans.duree, borne = this.lecteur.bornesBoucle?.(this.editeur.partition)?.fin ?? Infinity;
+                const suite = fin < borne - EPS && liste.find(e => e.voix === dans.voix && Math.abs(e.debut - fin) < EPS);
+                const b = suite && ancrageDe(suite);
+                if (b && systemeDe(b) === systemeDe(a)) x2 = b.x;
+            }
+            return { x: x1 + (x2 - x1) * avance, ancrage: a, systeme: systemeDe(a) };
         }
         // AUCUNE COLONNE NE CONTIENT L'INSTANT : c'est le cas de la FIN d'une boucle, qui tombe
         // pile sur la barre de mesure — un instant qu'aucun évènement ne couvre, puisqu'il marque
@@ -2513,6 +2525,9 @@ class TabHubApp {
             await this.lecteur.demarrer();
             const p = this.partitionRythme();
             this.lecteur.arreter();
+            // La boucle que l'utilisateur avait posée sur SA partition : mise de côté, rendue à la sortie.
+            this._rythme.boucleAvant = this.lecteur.instantaneBoucle();
+            this.lecteur.retirerBoucle();
             this._rythme.boucle = true;
             this.majBoutonBoucleRythme();
             // LA TÊTE DE LECTURE SUIT LE TRANSPORT, pas une horloge à nous : `surPosition` est
@@ -2533,13 +2548,14 @@ class TabHubApp {
     /** Arrête la boucle et éteint la tête de lecture. */
     arreterBoucleRythme() {
         if (!this._rythme) return;
+        const tournait = this._rythme.boucle;
         this._rythme.boucle = false;
         this._rythme.detacherTete?.();
         this._rythme.detacherTete = null;
         this.lecteur.arreter();
         // LA BOUCLE DU SÉQUENCEUR N'EST PAS CELLE DE LA PARTITION : on la retire en partant, sinon
         // la prochaine lecture du morceau tournerait en rond sur ses deux premières mesures.
-        this.lecteur.definirBoucle(this.editeur.partition, null, null);
+        if (tournait) this.lecteur.restaurerBoucle(this.editeur.partition, this._rythme.boucleAvant);
         this._rythme.grille?.poserTete(null);
         this.majBoutonBoucleRythme();
     }
@@ -4520,8 +4536,14 @@ class TabHubApp {
                 if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); this.fermerEditeurEnTete(); }
             });
         }
-        this.el.tempo.addEventListener('change', () => this.editeur.definirTempo(parseInt(this.el.tempo.value, 10)));
-        this.el.tempo.addEventListener('input', () => this.lecteur.definirTempo(parseInt(this.el.tempo.value, 10) || 120));
+        this.el.tempo.addEventListener('change', () => { clearTimeout(this._tempoTape); this.editeur.definirTempo(parseInt(this.el.tempo.value, 10)); });
+        // PENDANT LA LECTURE, les flèches du champ s'entendent aussitôt ; un nombre TAPÉ attend une demi-seconde. Chiffre après chiffre, « 140 »
+        // passait par 1 puis 14, et la musique tombait à 20 à la noire en chemin.
+        this.el.tempo.addEventListener('input', (e) => {
+            clearTimeout(this._tempoTape);
+            const poser = () => { const v = parseInt(this.el.tempo.value, 10); if (v >= 20) this.lecteur.definirTempo(v); };
+            if (e.inputType) this._tempoTape = setTimeout(poser, 500); else poser();
+        });
 
         surClic('btn-mesures-ligne-bascule', () => this.basculerGroupeMesuresLigne());
         this.construireBoutonsMesuresLigne();
@@ -5095,10 +5117,10 @@ class TabHubApp {
         this.el.btnFichiers.setAttribute('aria-expanded', 'true');
         this._positionnerPanneau(popover, this.el.btnFichiers);
         // AU CLAVIER : on entre dans le menu en l'ouvrant, les flèches y circulent. Les touches s'arrêtent là — Tab et les flèches sont des
-        // gestes d'écriture sur la partition. Échap est traité par _fermerAuClicAilleurs, d'où le focus à rendre ici.
+        // gestes d'écriture sur la partition. Échap se traite ICI aussi : confié à l'écouteur général, il laissait souvent le menu ouvert.
         const boutons = () => [...popover.querySelectorAll('button')].filter((b) => !b.hidden);
         popover.onkeydown = (e) => {
-            if (e.key === 'Escape') { this.el.btnFichiers.focus(); return; }
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.fermerPopoverFichiers(); this.el.btnFichiers.focus(); return; }
             const pas = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key], l = boutons();
             if (pas) { e.preventDefault(); l[(l.indexOf(document.activeElement) + pas + l.length) % l.length].focus(); }
             e.stopPropagation();

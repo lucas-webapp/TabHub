@@ -67,6 +67,9 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **S8** Volumes à 0 = silence, à 100 = pas de saturation, y compris sur les accords pleins.
 - **S9** Écrire pendant la lecture ; taper une note fait entendre cette note ; le son revient après une mise en veille du navigateur (« plus de son »).
 - **S10** La tête de lecture est sur la note qu'on entend (écart image et son).
+- **S11 à S17** (`pieges.spec.js`, 23/12) : trait orange posé SUR la note à l'attaque, jamais dans la mesure d'avant une boucle, en attente du casque sans fil ;
+  départs à froid, double clic, arrêt pendant le décompte ; boucle à contretemps en ternaire, boucle posée au second passage d'une reprise ; glissé et bend au
+  bout d'une liaison, glissé final non coupé ; accords rapides sur le son de secours ; écriture continue pendant la lecture ; tempo tapé chiffre par chiffre.
 
 ### 3. Affichage
 - **A1** Chaque écran : la page ne déborde pas, aucun bouton hors de l'écran ou caché sous un autre, aucun texte coupé.

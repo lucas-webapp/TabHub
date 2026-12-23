@@ -136,6 +136,8 @@ const TRIM_GLISSANDO_DB = 0;
 /** Fondu de sortie et queue laissée à l'échantillon : sans le fondu, couper un piano en pleine
  *  résonance fait un clic net ; sans la queue, la note s'arrête plus sèchement que ses voisines
  *  jouées par l'échantillonneur (qui, lui, a `release: 1`). */
+/** Un bend : l'attente avant de pousser, puis la montée, en fraction de la durée sonnante. */
+const BEND = [0.18, 0.42];
 const FONDU_GLISSANDO = 0.12, QUEUE_GLISSANDO = 0.35;
 
 export class Lecteur {
@@ -280,6 +282,13 @@ export class Lecteur {
      */
     async demarrer() {
         if (this.pret) return;
+        // UNE SEULE MISE EN PLACE, même si deux gestes la demandent avant qu'elle ait fini (double clic sur Lecture au tout premier
+        // lancement) : chacun bâtissait son moteur, et deux limiteurs se retrouvaient en série sur la sortie.
+        this._demarrage ??= this._mettreEnPlace().finally(() => { this._demarrage = null; });
+        return this._demarrage;
+    }
+
+    async _mettreEnPlace() {
         const Tone = globalThis.Tone;
         if (!Tone) throw new Error('Tone.js absent : vérifiez vendor/tone.min.js dans index.html.');
         await Tone.start();
@@ -319,7 +328,9 @@ export class Lecteur {
             oscillator: { type: 'triangle' },
             envelope: { attack: 0.006, decay: 0.42, sustain: 0.14, release: 1.1 },
         });
-        doublure.maxPolyphony = 16;
+        // 64 ET NON 16 : une note relâchée garde sa voix pendant toute son extinction (1,1 s). Des accords de six cordes en croches à 180
+        // en occupent donc plus de quarante à la fois, et au-delà du plafond Tone ABANDONNE la note — deux sur trois manquaient.
+        doublure.maxPolyphony = 64;
         doublure.chain(filtreDoublure, volumeDoublure, Tone.Destination);
 
         // Puis le vrai PIANO échantillonné — la même bibliothèque publique (Salamander) que HarmoHub,
@@ -499,10 +510,11 @@ export class Lecteur {
         // sustain, qui s'éteint avant même la double-croche la plus rapide de la partition. Une voix
         // à part, comme le bend : elle doit pouvoir sonner MÊME quand le morceau lui-même est
         // silencieux à cet instant (un contretemps, une mesure de silence).
-        this.metronome = new Tone.Synth({
+        this._creerMetronome = () => new Tone.Synth({
             oscillator: { type: 'triangle' },
             envelope: { attack: 0.001, decay: 0.04, sustain: 0, release: 0.02 },
         }).toDestination();
+        this.metronome = this._creerMetronome();
 
         // Rejoue les DEUX volumes déjà mémorisés (valeur par défaut, ou déjà réglés par
         // l'utilisateur avant ce tout premier `demarrer()`, voir definirVolumeGeneral/Metronome et
@@ -675,14 +687,6 @@ export class Lecteur {
                 // Prolonge tant que la chaîne de liaisons continue sur la même corde, DANS LA MÊME VOIX.
                 let duree = entree.duree;
                 let courante = note, suivante = suivantMemeVoix.get(entree);
-                while (courante.lien === 'tie' && suivante) {
-                    const noteSuivante = suivante.ref.notes.find(n => n.corde === note.corde);
-                    if (!noteSuivante) break;
-                    consommees.add(`${suivante.mesure}:${suivante.voix}:${suivante.evenement}:${note.corde}`);
-                    duree += suivante.duree;
-                    courante = noteSuivante;
-                    suivante = suivantMemeVoix.get(suivante);
-                }
 
                 // UN SLIDE EST UN SEUL SON DONT LA HAUTEUR GLISSE — pas deux notes plaquées côte à
                 // côte (retour utilisateur : « ajouter l'effet slide, pas uniquement le hammer-on.
@@ -696,17 +700,26 @@ export class Lecteur {
                 // durées cumulées, notes marquées consommées, plus aucune attaque pour elles — en
                 // retenant au passage l'instant et la hauteur de chaque palier. Une CHAÎNE de slides
                 // (5 → 7 → 9) donne ainsi un glissando à plusieurs paliers, d'un seul tenant.
-                const etapes = [];
-                while (courante.lien === 'slide' && suivante) {
+                //
+                // LIAISONS ET SLIDES DANS LA MÊME BOUCLE, dans l'ordre où ils sont écrits : en deux boucles à la suite, « slide puis
+                // liaison » rejouait la note tenue. Et les instants se comptent en temps SONNÉ, comme les attaques : en ternaire, un
+                // slide arrivait sur la croche écrite, un sixième de temps avant celle qu'on entend.
+                const etapes = [], sonne = (x) => sonneDepuisEcrit(this._grilleTernaire, entree.debut + x) - sonneDepuisEcrit(this._grilleTernaire, entree.debut);
+                while ((courante.lien === 'tie' || courante.lien === 'slide') && suivante) {
                     const noteSuivante = suivante.ref.notes.find(n => n.corde === note.corde);
                     if (!noteSuivante) break;
                     const midiSuivant = hauteurDeNote(partition, noteSuivante);
-                    if (midiSuivant == null) break;
+                    if (courante.lien === 'slide' && midiSuivant == null) break;
                     consommees.add(`${suivante.mesure}:${suivante.voix}:${suivante.evenement}:${note.corde}`);
                     // `arriveeA` : l'instant, compté depuis le début du son, où cette hauteur doit être
                     // atteinte — c'est-à-dire l'attaque qu'aurait eue la note absorbée. Le glissando
                     // arrive donc PILE sur le temps, comme joué.
-                    etapes.push({ midi: midiSuivant, arriveeA: duree });
+                    if (courante.lien === 'slide') etapes.push({ midi: midiSuivant, arriveeA: sonne(duree) });
+                    // LE BEND D'UNE NOTE TENUE : elle n'est pas rejouée, mais elle est bien poussée, à sa place. Il était perdu.
+                    if (noteSuivante.bend && !note.bend) {
+                        const [attente, montee] = BEND;
+                        etapes.push({ midi: midiSuivant + noteSuivante.bend.demiTons, arriveeA: sonne(duree + suivante.duree * (attente + montee)), montee: suivante.duree * montee });
+                    }
                     duree += suivante.duree;
                     courante = noteSuivante;
                     suivante = suivantMemeVoix.get(suivante);
@@ -804,7 +817,7 @@ export class Lecteur {
         // si une boucle est active (voir _appliquerBoucle juste en dessous) : les tics du transport
         // ne traversent alors plus jamais cette position, ce point d'arrêt reste programmé mais
         // inatteignable, exactement comme prévu.
-        Tone.Transport.schedule(() => { this.arreter(); }, `${Math.round((this.duree + 0.05) * PPQ)}i`);
+        Tone.Transport.schedule(() => { this.arreter({ finDuMorceau: true }); }, `${Math.round((this.duree + 0.05) * PPQ)}i`);
 
         this._appliquerBoucle(partition, PPQ);
     }
@@ -987,8 +1000,11 @@ export class Lecteur {
     reprogrammerSiEnCours(partition) {
         const Tone = globalThis.Tone;
         if (!Tone?.Transport || this.etat === 'arret') return false;
+        // REPRISES DÉPLIÉES OU NON, le même tic ne désigne plus le même endroit : poser une boucle au deuxième passage envoyait la musique
+        // plusieurs mesures plus loin. On retient l'endroit de la partition, et on y revient sur la nouvelle ligne du temps.
+        const deplie = !!this._parcours, ici = this._sonneDepuisJoue(Tone.Transport.ticks / Tone.Transport.PPQ);
         this.programmer(partition);
-        if (this.boucleLecture) this._appliquerBoucle(partition, Tone.Transport.PPQ);
+        if (!!this._parcours !== deplie) Tone.Transport.ticks = Math.round(this._joueDepuisSonne(ici) * Tone.Transport.PPQ);
         return true;
     }
 
@@ -1066,8 +1082,11 @@ export class Lecteur {
         const EPSILON = 1;
         const bornes = this.bornesBoucle(partition);
         if (!bornes) return;
-        const ticksDebut = Math.max(0, Math.round(bornes.debut * PPQ) - EPSILON);
-        const ticksFin = Math.max(ticksDebut + 1, Math.round(bornes.fin * PPQ) - EPSILON);
+        // EN TEMPS SONNÉ, comme les notes : en ternaire, une boucle posée sur un contretemps partait un sixième de temps trop tôt.
+        const tic = (ecrit) => Math.round(sonneDepuisEcrit(this._grilleTernaire, ecrit) * PPQ);
+        const ticksDebut = Math.max(0, tic(bornes.debut) - EPSILON);
+        const ticksFin = Math.max(ticksDebut + 1, tic(bornes.fin) - EPSILON);
+        this._ticDebutBoucle = tic(bornes.debut);
         Tone.Transport.loopStart = `${ticksDebut}i`;
         Tone.Transport.loopEnd = `${ticksFin}i`;
         Tone.Transport.loop = true;
@@ -1196,7 +1215,8 @@ export class Lecteur {
         for (let t = 0; t < nTemps; t++) {
             try { this._clicMetronome(t === 0, depart + t * parTemps, false); } catch (e) { /* ignoré, comme une note manquée */ }
         }
-        return depart + nTemps * parTemps;
+        this._finDecompte = depart + nTemps * parTemps;
+        return this._finDecompte;
     }
 
     /**
@@ -1243,7 +1263,7 @@ export class Lecteur {
      * L'exponentielle donne une montée régulière À L'OREILLE, ce que fait un doigt sur une corde.
      */
     _jouerBend(e, secondes, temps) {
-        const ATTENTE = 0.18, MONTEE = 0.42;   // en fraction de la durée sonnante
+        const [ATTENTE, MONTEE] = BEND;
         // Un seul palier : on tient la hauteur écrite, puis on pousse jusqu'à la hauteur visée.
         this._jouerGlissando(e.bend.midi, [{
             depuis: secondes * ATTENTE,
@@ -1311,7 +1331,7 @@ export class Lecteur {
         let debutPalier = 0;
         for (const etape of e.glisse.etapes) {
             const arrivee = enSecondes(etape.arriveeA);
-            const glissement = Math.min((arrivee - enSecondes(debutPalier)) * PART_GLISSEE, PLAFOND_GLISSE);
+            const glissement = etape.montee ? enSecondes(etape.montee) : Math.min((arrivee - enSecondes(debutPalier)) * PART_GLISSEE, PLAFOND_GLISSE);
             // Tenir la hauteur jusqu'au départ du doigt, puis glisser pour arriver pile sur le temps.
             paliers.push({ depuis: Math.max(0, arrivee - glissement), a: arrivee, midi: etape.midi });
             debutPalier = etape.arriveeA;
@@ -1437,15 +1457,20 @@ export class Lecteur {
      *  n'est pas une voix qu'on relâche, il faut l'arrêter nommément (voir this._glissandos). */
     _taireGlissandos() {
         if (!this._glissandos) return;
+        const quand = globalThis.Tone.immediate();
         for (const { source, gain } of [...this._glissandos]) {
-            try { source.stop(); } catch (e) { /* pas encore démarrée : sans objet */ }
-            try { source.dispose(); gain.dispose(); } catch (e) { /* déjà jetée */ }
+            // UN FONDU DE 20 ms, puis on jette : couper net au milieu d'une onde fait un « clac ».
+            try { gain.gain.cancelScheduledValues(quand); gain.gain.setValueAtTime(gain.gain.value, quand); gain.gain.linearRampToValueAtTime(0, quand + 0.02); } catch (e) { /* déjà jetée */ }
+            setTimeout(() => { try { source.dispose(); gain.dispose(); } catch (e) { /* déjà jetée */ } }, 150);
         }
         this._glissandos.clear();
     }
 
     async jouer(partition, depuis = null) {
+        // ARRÊTER PENDANT LA MISE EN PLACE (le tout premier lancement prend un instant) doit annuler ce départ-là, pas être oublié.
+        const demande = this._demande = (this._demande || 0) + 1;
         await this.demarrer();
+        if (demande !== this._demande) return;
         const Tone = globalThis.Tone;
         if (this.etat === 'lecture') return;
         // LE DÉCOMPTE SUR UN VRAI DÉPART, JAMAIS SUR UNE REPRISE. Reprendre après une pause, c'est
@@ -1468,6 +1493,7 @@ export class Lecteur {
         // `start(quand)` diffère le départ du transport à cet instant de l'horloge audio, sans rien
         // changer à ce qui y est programmé : pendant le décompte, les tics restent à leur place et la
         // tête de lecture attend au point de départ, exactement comme il faut.
+        this._finDecompte = 0;
         const quand = vraiDepart && this.decompteActif ? this._programmerDecompte(partition, depuis ?? 0) : null;
         // L'AFFICHAGE D'ABORD, L'HORLOGE ENSUITE. Prévenir l'interface pose la tête de lecture au
         // point de départ et fait défiler la partition jusque-là : du travail lourd sur le fil
@@ -1508,14 +1534,33 @@ export class Lecteur {
      * l'instant présent. AVANT le départ réel (le dixième de seconde du lancement, ou le décompte), la tête attend à sa place.
      */
     _ticsEntendus(Tone) {
-        const t = Tone.context.currentTime, horloge = Tone.Transport._clock;
+        const t = Tone.context.currentTime - this._retardDeSortie(Tone), horloge = Tone.Transport._clock;
         if (this.etat !== 'lecture' || !this._depart || !horloge?.getTicksAtTime) return Tone.Transport.ticks;
-        return t <= this._depart.instant ? this._depart.tics : horloge.getTicksAtTime(t);
+        if (t <= this._depart.instant) return this._depart.tics;
+        const tics = horloge.getTicksAtTime(t);
+        // La boucle revient UN TIC avant son début (voir _appliquerBoucle), pour ne pas manquer la première note. La tête, elle, n'a rien
+        // à faire dans la mesure d'avant : elle y clignotait, et la page défilait jusqu'à la ligne précédente si c'était en début de ligne.
+        const d = this._ticDebutBoucle;
+        return Tone.Transport.loop && tics < d && tics >= d - 2 ? d : tics;
+    }
+
+    /**
+     * LE TEMPS QUE MET LE SON À ATTEINDRE L'OREILLE, une fois rendu : infime sur des haut-parleurs, 0,1 à 0,3 s sur un casque sans fil. Le
+     * navigateur l'annonce (`outputLatency`) ; la tête de lecture attend d'autant. Lissé, car la valeur tremble d'une image à l'autre, et
+     * borné, car certains systèmes annoncent n'importe quoi. Absent : 0, le comportement d'avant.
+     */
+    _retardDeSortie(Tone) {
+        // Tone n'expose qu'une ENVELOPPE du contexte, sans cette valeur : on la lit sur le vrai.
+        const c = Tone.context.rawContext, brut = Number((c?._nativeAudioContext || c?._nativeContext || c)?.outputLatency), v = Number.isFinite(brut) ? Math.max(0, Math.min(0.5, brut)) : 0;
+        this._retard = this._retard === undefined ? v : this._retard + (v - this._retard) * 0.05;
+        return this._retard;
     }
 
     pause() {
         const Tone = globalThis.Tone;
         if (this.etat !== 'lecture') return;
+        // Pendant le DÉCOMPTE, rien n'a commencé : il n'y a rien à mettre en pause, on revient à l'arrêt et le prochain départ recompte.
+        if (this._enDecompte()) { this.arreter(); return; }
         Tone.Transport.pause();
         this.synthe?.releaseAll?.();
         // La voix de bend est un Tone.Synth monophonique, à part du synthé principal (voir demarrer) :
@@ -1530,9 +1575,23 @@ export class Lecteur {
         this._prevenir();
     }
 
-    arreter() {
+    /** Les clics du décompte sont confiés d'avance à la carte son : le transport, lui, n'est pas encore parti. */
+    _enDecompte() { return !!this._finDecompte && globalThis.Tone?.context.currentTime < this._finDecompte; }
+
+    /** @param {boolean} finDuMorceau la fin naturelle : ce qui sonne encore va au bout de sa durée, on ne le coupe pas. */
+    arreter({ finDuMorceau = false } = {}) {
         const Tone = globalThis.Tone;
-        if (Tone) { Tone.Transport.stop(); Tone.Transport.ticks = 0; }
+        this._demande = (this._demande || 0) + 1;
+        if (this.metronome && this._enDecompte()) {
+            // On ne reprend pas un clic déjà confié à la carte son : on jette la voix qui le porte, et on en fait une neuve.
+            this.metronome.dispose();
+            this.metronome = this._creerMetronome();
+            this.definirVolumeMetronome(this.volumeMetronome);
+        }
+        this._finDecompte = 0;
+        // Tant que l'audio n'est pas en place, rien ne joue. Et y poser quand même un arrêt le ferait tomber APRÈS le premier départ, qui
+        // partait puis se taisait aussitôt.
+        if (Tone && this.pret) { Tone.Transport.stop(); Tone.Transport.ticks = 0; }
         this.synthe?.releaseAll?.();
         // La voix de bend est un Tone.Synth monophonique, à part du synthé principal (voir demarrer) :
         // son `releaseAll` n'existe pas, et sans ce relâchement explicite une note bendée continuait
@@ -1540,7 +1599,7 @@ export class Lecteur {
         // sustain (voir demarrer), reste un Tone.Synth du même genre : le même filet de sécurité.
         for (const v of this._voixBend || []) { try { v.voix.triggerRelease(); } catch (e) { /* rien en cours : sans objet */ } }
         try { this.metronome?.triggerRelease?.(); } catch (e) { /* rien en cours : sans objet */ }
-        this._taireGlissandos();
+        if (!finDuMorceau) this._taireGlissandos();
         this.etat = 'arret';
         this.position = 0;
         this._arreterSuivi();

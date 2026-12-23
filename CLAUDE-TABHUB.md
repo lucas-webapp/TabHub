@@ -16,6 +16,9 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   3. **FAIT : titre modifiable sur l'onglet** (double-clic ou F2, `ui/onglets.js#saisirTitre`).
   4. **ABANDONNÉ : Réglages par onglets.** L'utilisateur avait déjà jugé ces onglets « peut-être pas nécessaires » (voir le commentaire de `#fenetre-reglages`) :
      ne pas le reproposer.
+- **Audit du son du 23/12** : 15 défauts corrigés, tenus par `tests/lots/2-son/pieges.spec.js`. À retenir : la tête va de NOTE en NOTE (`surLesNotes`), la bande de
+  boucle garde les bords de case ; tout instant donné au transport est en temps SONNÉ ; `_retardDeSortie` lit `outputLatency` sur le contexte NATIF (Tone le cache).
+  Non vérifié ici : le vrai retard d'un casque Bluetooth, et tout Safari.
 - **Exploration du 23/12** (robot, clavier seul, petits écrans) : défauts corrigés et tenus par `tests/exploration_test.js` ; robot rejouable dans le lot 7.
   Constaté et laissé tel quel : Entrée et Tab servent à écrire, donc les boutons des barres ne s'atteignent pas au clavier. `Ctrl+O` ouvre « Mes morceaux ».
 - **FAIT LE 23/12 — les 35 défauts des lots de tests sont corrigés** (`tests/reports/bugs.md`, un banc pour chacun ; règles à ne pas défaire : `README.md`, « Ce que les lots de tests

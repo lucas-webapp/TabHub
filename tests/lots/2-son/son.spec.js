@@ -147,7 +147,7 @@ test('S10 — la tête de lecture est sur la note qu\'on entend @unique', async 
     const tous = [];
     for (const nom of ['rythmes', 'ternaire', 'reprises']) {
         if (nom === 'rythmes') await pret(page, nom); else await ouvrirMorceau(page, nom);
-        const a = attendu(nom); await page.evaluate(() => { window.__tete = []; const c = window.Tone.getContext().rawContext, f = () => { const l = window.app.lecteur; if (l.etat === 'lecture') window.__tete.push([c.currentTime, l.position]); if (window.__tete) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+        const a = attendu(nom); await page.evaluate(() => { window.__tete = []; const c = window.Tone.getContext().rawContext, f = () => { const l = window.app.lecteur; if (l.etat === 'lecture') window.__tete.push([c.currentTime - (l._retard || 0), l.position]); if (window.__tete) requestAnimationFrame(f); }; requestAnimationFrame(f); });
         const s = await S.ecouterLecture(page, a.duree * a.spn + 1), tete = await page.evaluate(() => { const t = window.__tete; window.__tete = null; return t; }), e = S.attaques(s), defauts = [];
         // Le temps ÉCRIT de chaque coup : sans reprise ni ternaire c'est celui de l'attente ; sinon on compare au départ de la mesure (reprises) ou au demi-temps (ternaire).
         const ecrit = (c) => { if (nom === 'ternaire') { const r = c.t % 1; return Math.abs(r - 2 / 3) < 1e-6 ? c.t - r + 0.5 : c.t; } if (nom === 'reprises') { const i = Math.floor(c.t / 4); return MORCEAUX.reprises.parcours[i] * 4 + c.t % 4; } return c.t; };

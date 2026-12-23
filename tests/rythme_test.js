@@ -516,7 +516,7 @@ const { check, exiger, plan, bilan } = creerHarnais('aide rythmique');
         await page.click('#btn-rythme-boucle');
         await page.waitForTimeout(400);
         check((await page.evaluate(() => window.app.lecteur.etat === 'arret'
-            && window.app.lecteur.boucleLecture.debut === null)) === true,
+            && window.app.lecteur.boucleLecture === null)) === true,
             'arrêter la boucle la RETIRE du lecteur : sans ça, la prochaine lecture du morceau tournerait '
             + 'en rond sur ses premières mesures');
 
