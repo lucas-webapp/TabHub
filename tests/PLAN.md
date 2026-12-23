@@ -8,8 +8,8 @@ d'abord l'organisation, « puis tout lancer à la suite » à la reprise. **Ce f
 | Lot | Ce qu'il traque | Écrans | Tests écrits | Lancé | Défauts |
 |---|---|---|---|---|---|
 | 1 `1-ecriture` | ce qu'on tape n'est pas ce qui s'écrit | souris et clavier | ☑ | ☑ 23/12 | 8 |
-| 2 `2-son` | ce qu'on entend n'est pas ce qui est écrit | un seul (le son ne dépend pas de l'écran) | ☐ | ☐ | |
-| 3 `3-affichage` | déborde, se chevauche, est coupé, ne suit pas | les cinq | ☐ | ☐ | |
+| 2 `2-son` | ce qu'on entend n'est pas ce qui est écrit | un seul (le son ne dépend pas de l'écran) | ☑ | ☑ 23/12 | 3 |
+| 3 `3-affichage` | déborde, se chevauche, est coupé, ne suit pas | les cinq | ☑ | ☑ 23/12 | 8 |
 | 4 `4-fichiers` | un export ou un import perd ou change la musique | un seul | ☐ | ☐ | |
 | 5 `5-morceaux` | un morceau perdu, écrasé ou mélangé (onglets, versions, nuage) | un seul | ☐ | ☐ | |
 | 6 `6-tactile` | ne marche pas au doigt | tablette, Android, taille iPhone | ☐ | ☐ | |

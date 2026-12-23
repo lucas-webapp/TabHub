@@ -106,7 +106,7 @@ test.describe('E7 — transposer, accorder, capodastre', () => {
             await page.locator('#btn-reglages').click(); const sel = page.locator('#champ-accordage'), capo = page.locator('#champ-capo');
             const ids = (await sel.locator('option').evaluateAll((l) => l.map((o) => o.value))).filter((v) => v !== 'personnalise'); expect(ids.length).toBeGreaterThan(2);
             for (const id of ids) { await sel.selectOption(id); expect((await contenu(page)).mesures, id).toEqual(m); }
-            await sel.selectOption('standard'); await page.locator('#repli-instrument-avance summary').click(); await capo.selectOption('3'); expect((await contenu(page)).mesures).toEqual(m);
+            await sel.selectOption('standard'); if (!(await capo.isVisible())) await page.locator('#repli-instrument-avance summary').click(); await capo.selectOption('3'); expect((await contenu(page)).mesures).toEqual(m);
             const c = CORDES[nom === 'basse' ? 'basse4' : 'guitare'][m[0].voix[0].evenements[0].notes[0].corde];
             expect(await page.evaluate(() => window.app.editeur.partition.piste.accordage.cordes[window.app.editeur.partition.mesures[0].voix[0].evenements[0].notes[0].corde])).toBe(c);
             await capo.selectOption('0'); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click(); await sain(page, nom);

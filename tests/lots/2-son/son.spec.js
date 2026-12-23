@@ -1,0 +1,158 @@
+// LOT 2 — SON : ce qui sort des haut-parleurs est-il ce qui est écrit ? Le signal est enregistré puis analysé (_socle/son.js).
+const { test, expect, ouvrir, taper, controler } = require('../_socle/appli');
+const { NOMS, MORCEAUX, attendu, ouvrirMorceau } = require('../_socle/corpus');
+const S = require('../_socle/son');
+
+const SANS_LONG = NOMS.filter((n) => n !== 'long');
+async function pret(page, nom, { piano = false } = {}) {
+    await S.preparerEcoute(page); if (piano) await S.servirPiano(page);
+    await ouvrir(page); if (nom) await ouvrirMorceau(page, nom);
+    await S.reveiller(page, { piano });
+}
+const tempo = async (page, bpm) => { await page.locator('#champ-tempo').fill(String(bpm)); await page.locator('#champ-tempo').press('Enter'); };
+const vitesse = async (page, v) => { await page.locator('#btn-vitesse').click(); await page.locator('.btn-vitesse-valeur', { hasText: new RegExp(`^${v} `) }).click(); };
+const reglerVolume = async (page, id, v) => { await page.locator('#btn-reglages').click(); await page.locator(id).fill(String(v)); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click(); };
+/** Le niveau entre deux instants du signal, en décibels. */
+const dB = (s, a, b) => 20 * Math.log10(S.energie(s.x, a * s.sr, b * s.sr) + 1e-9);
+
+test.describe('S1 — tout le corpus, note à note', () => {
+    // Dans le grave, une fenêtre d'analyse courte prend les vibrations de la corde pour des attaques : la basse au piano en demande une longue.
+    for (const piano of [false, true]) for (const nom of SANS_LONG) test(`« ${nom} », ${piano ? 'piano' : 'son de secours'} @unique`, async ({ page }) => {
+        await pret(page, nom, { piano }); const a = attendu(nom);
+        S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a, { piano, N: piano && nom === 'basse' ? 4096 : 1024 });
+    });
+});
+
+test.describe('S2 — le rythme à tous les tempos', () => {
+    for (const nom of ['rythmes', 'ternaire', 'melodie']) for (const bpm of [60, 200]) test(`« ${nom} » à ${bpm} @unique`, async ({ page }) => {
+        await pret(page, nom); await tempo(page, bpm); const a = attendu(nom); a.spn = 60 / bpm;
+        S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a, { hauteurs: bpm < 200 });
+    });
+    test('48 mesures : le décalage ne s\'accumule pas @unique', async ({ page }) => {
+        test.setTimeout(240_000); await pret(page, 'long'); const a = attendu('long');
+        S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a, { hauteurs: false });
+    });
+});
+
+test.describe('S3 — effets', () => {
+    for (const piano of [false, true]) test(`bend et glissé arrivent juste, hammer plus doux, ${piano ? 'piano' : 'secours'} @unique`, async ({ page }) => {
+        await pret(page, 'effets', { piano }); const a = attendu('effets'), s = await S.ecouterLecture(page, 9 * a.spn + 0.6), t0 = S.attaques(s)[0], q = a.spn;
+        const juste = (de, fin, midi) => Math.abs(S.presence(s, t0 + de * q, t0 + fin * q, midi).ecart);
+        expect(juste(2.05, 2.5, 60), 'glissé : départ do4').toBeLessThan(35);
+        expect(juste(3.1, 3.7, 64), 'glissé : arrivée mi4, sur le temps').toBeLessThan(35);
+        expect(juste(4.65, 4.95, 69), 'bend : arrivée un ton plus haut (la4)').toBeLessThan(35);
+        // La note martelée (ré4, 62) contre la même note attaquée au coup d'après (mesure 1, n° 3).
+        const f = (n) => S.amplitude(s, t0 + n * q + 0.03, t0 + n * q + 0.3, 62);
+        expect(f(0.5), 'la note martelée est plus douce que la même note attaquée').toBeLessThan(f(1) * 0.9);
+    });
+});
+
+test.describe('S5 — arrêter, reprendre', () => {
+    for (const piano of [false, true]) for (const bouton of ['#btn-stop', '#btn-jouer']) test(`${bouton === '#btn-stop' ? 'Arrêter' : 'Pause'} coupe le son, ${piano ? 'piano' : 'secours'} @unique`, async ({ page }) => {
+        await pret(page, 'accords', { piano }); await S.debuterEcoute(page); await page.locator('#btn-jouer').click(); await page.waitForTimeout(1500);
+        const t = await page.evaluate(() => window.Tone.getContext().rawContext.currentTime); await page.locator(bouton).click(); await page.waitForTimeout(3000);
+        const s = await S.finirEcoute(page), c = t - s.debut;
+        expect(dB(s, c - 0.8, c), 'ça jouait').toBeGreaterThan(-45);
+        expect(dB(s, c + 1.3, c + 2.6), 'silence une fois la seconde d\'extinction passée').toBeLessThan(dB(s, c - 0.8, c) - 40);
+        expect(S.attaques(s).filter((x) => x > c + 0.35).length, 'plus aucune attaque').toBe(0);
+    });
+    test('pause puis reprise : rien de répété, rien de sauté @unique', async ({ page }) => {
+        await pret(page, 'melodie'); const a = attendu('melodie'); await S.debuterEcoute(page); await page.locator('#btn-jouer').click(); await page.waitForTimeout(1750);
+        await page.locator('#btn-jouer').click(); await page.waitForTimeout(1500); await page.locator('#btn-jouer').click(); await page.waitForTimeout(a.duree * a.spn * 1000 - 1000);
+        const e = S.attaques(await S.finirEcoute(page)); expect(e.length).toBe(a.coups.length);
+        const ecarts = e.slice(1).map((t, i) => t - e[i]), voulus = a.coups.slice(1).map((c, i) => (c.t - a.coups[i].t) * a.spn);
+        expect(ecarts.filter((x, i) => Math.abs(x - voulus[i]) > 0.03).length, 'un seul intervalle allongé : celui de la pause').toBe(1);
+    });
+    test('dix Lecture / Arrêter rapides, puis le morceau sort normalement @unique', async ({ page }) => {
+        await pret(page, 'melodie'); for (let i = 0; i < 10; i++) { await page.locator('#btn-jouer').click(); await page.waitForTimeout(40 + 25 * i); await page.locator('#btn-stop').click(); await page.waitForTimeout(30); }
+        await page.waitForTimeout(1500); const a = attendu('melodie'); S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a);
+    });
+});
+
+test.describe('S6 — vitesse, tempo, boucle', () => {
+    for (const v of [75, 50, 25]) test(`vitesse ${v} % @unique`, async ({ page }) => {
+        await pret(page, 'reprises'); await vitesse(page, v); const a = attendu('reprises'); a.spn *= 100 / v; test.setTimeout(120_000);
+        S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a);
+        expect(await page.evaluate(() => window.app.editeur.partition.meta.tempo), 'le tempo écrit n\'a pas bougé').toBe(140);
+    });
+    test('tempo changé pendant la lecture @unique', async ({ page }) => {
+        await pret(page, 'melodie'); await S.debuterEcoute(page); await page.locator('#btn-jouer').click(); await page.waitForTimeout(1300); await tempo(page, 60); await page.waitForTimeout(12_000);
+        const e = S.attaques(await S.finirEcoute(page)); expect(e.length, 'aucune note perdue ni doublée').toBe(attendu('melodie').coups.length);
+        const d = e.slice(1).map((t, i) => t - e[i]); expect(d[0]).toBeCloseTo(0.5, 1); expect(d[6], 'croches à 60').toBeCloseTo(0.5, 1); expect(d[12], 'blanches à 60').toBeCloseTo(2, 1);
+    });
+    test('boucle d\'une mesure : ni trou ni note doublée au retour @unique', async ({ page }) => {
+        await pret(page, 'melodie'); await page.evaluate(() => window.app.editeur.placerCurseur(1, 0, 2, 0)); await S.debuterEcoute(page); await taper(page, 'Alt+Space'); await page.waitForTimeout(7000);
+        const s = await S.finirEcoute(page), e = S.attaques(s), d = e.slice(1).map((t, i) => t - e[i]);
+        expect(e.length).toBeGreaterThan(20); expect(d.map((x) => Math.round(x * 1000)).filter((x) => Math.abs(x - 250) > 30), 'toutes les croches à 250 ms, tours compris').toEqual([]);
+        for (const k of [0, 8, 16]) expect(Math.abs(S.presence(s, e[k] + 0.03, e[k] + 0.22, 55).ecart), `tour ${k / 8 + 1} : sol3`).toBeLessThan(25);
+    });
+    test('reculer le tempo d\'écriture pendant une boucle garde la boucle @unique', async ({ page }) => {
+        await pret(page, 'melodie'); await page.evaluate(() => window.app.editeur.placerCurseur(1, 0, 2, 0)); await taper(page, 'Alt+Space'); await page.waitForTimeout(700); await taper(page, 'Delete'); await S.debuterEcoute(page); await page.waitForTimeout(4300);
+        const s = await S.finirEcoute(page); expect(S.attaques(s).length, 'la boucle tourne encore, sans la note effacée').toBeGreaterThan(10); expect(await page.evaluate(() => window.app.lecteur.etat)).toBe('lecture');
+    });
+});
+
+test.describe('S7 — métronome et décompte', () => {
+    // Un morceau de silences : on n'entend que les clics. Les temps par mesure sont ceux de la signature.
+    for (const [b, u, temps, noires] of [[4, 4, 4, 1], [3, 4, 3, 1], [2, 4, 2, 1], [5, 4, 5, 1], [6, 8, 2, 1.5], [3, 8, 1, 1.5], [9, 8, 3, 1.5], [12, 8, 4, 1.5], [7, 8, 7, 0.5], [2, 2, 2, 2]]) test(`métronome à ${b}/${u} @unique`, async ({ page }) => {
+        await pret(page); await page.locator('select[aria-label="Signature rythmique"]').selectOption(`${b}/${u}`); await page.locator('#btn-metronome').click();
+        const mesure = (b * 4 / u) * 0.5, s = await S.ecouterLecture(page, 2 * mesure + 0.35), e = S.attaques(s), attendus = [];
+        for (let m = 0; m < 3; m++) for (let t = 0; t < temps; t++) attendus.push(m * mesure + t * noires * 0.5);
+        const vus = e.filter((x) => x - e[0] < 2 * mesure - 0.05).map((x) => +(x - e[0]).toFixed(2)), voulus = attendus.filter((x) => x < 2 * mesure - 0.05);
+        expect(vus.length, `${vus.join(' ')} pour ${voulus.join(' ')}`).toBe(voulus.length); vus.forEach((x, i) => expect(Math.abs(x - voulus[i])).toBeLessThan(0.035));
+        const aigu = (t) => { const f = (hz) => S.presence(s, t, t + 0.03, 69 + 12 * Math.log2(hz / 440)).niveau; return f(1500) > f(1000); };
+        voulus.forEach((x, i) => expect(aigu(e[i]), `clic ${i + 1} ${i % temps ? 'ordinaire' : 'accentué'}`).toBe(i % temps === 0));
+    });
+    test('décompte : une mesure de clics, puis la musique pile après @unique', async ({ page }) => {
+        await pret(page, 'melodie'); await page.locator('#btn-decompte').click(); const a = attendu('melodie'), s = await S.ecouterLecture(page, 2 + a.duree * a.spn + 1), e = S.attaques(s);
+        expect(e.length).toBe(a.coups.length + 4); [0, 0.5, 1, 1.5, 2, 2.5].forEach((t, i) => expect(Math.abs(e[i] - e[0] - t), `attaque ${i + 1}`).toBeLessThan(0.035));
+    });
+});
+
+test.describe('S8 — volumes', () => {
+    test('volume général à 0 : silence complet @unique', async ({ page }) => {
+        await pret(page, 'accords'); await page.locator('#btn-metronome').click(); await reglerVolume(page, '#champ-volume-general', 0); await page.waitForTimeout(300);
+        expect(S.pic((await S.ecouterLecture(page, 3)).x)).toBeLessThan(0.001);
+    });
+    test('volume du métronome à 0 : la musique seule @unique', async ({ page }) => {
+        await pret(page, 'melodie'); await page.locator('#btn-metronome').click(); await reglerVolume(page, '#champ-volume-metronome', 0); const a = attendu('melodie'); S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a);
+    });
+    // Son de secours seulement : le niveau des vrais échantillons de piano n'est pas connu ici.
+    test('volumes au maximum, accords pleins et métronome : pas de saturation @unique', async ({ page }) => {
+        await pret(page, 'accords'); await page.locator('#btn-metronome').click(); await reglerVolume(page, '#champ-volume-metronome', 100); const s = await S.ecouterLecture(page, 5.5);
+        expect(S.pic(s.x)).toBeGreaterThan(0.02); expect(S.pic(s.x), 'crête du signal').toBeLessThanOrEqual(1);
+    });
+});
+
+test.describe('S9 — écrire et entendre', () => {
+    for (const [nom, touches, midis] of [['une note', ['5'], [69]], ['une basse', ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', '3'], [43]]]) test(`taper ${nom} la fait entendre @unique`, async ({ page }) => {
+        await pret(page); await S.debuterEcoute(page); await taper(page, touches); await page.waitForTimeout(600); const s = await S.finirEcoute(page), e = S.attaques(s);
+        expect(e.length).toBe(1); for (const m of midis) expect(Math.abs(S.presence(s, e[0] + 0.03, e[0] + 0.3, m).ecart)).toBeLessThan(50);
+    });
+    test('écrire pendant la lecture ne l\'arrête pas et la note neuve s\'entend au passage @unique', async ({ page }) => {
+        await pret(page, 'melodie'); await S.debuterEcoute(page); await page.locator('#btn-jouer').click(); await page.waitForTimeout(900);
+        await page.evaluate(() => window.app.editeur.placerCurseur(3, 0, 0, 0)); await taper(page, '9'); await page.waitForTimeout(6700);
+        const s = await S.finirEcoute(page), e = S.attaques(s), t = e[0] + 6; expect(await controler(page)).toEqual([]);
+        expect(Math.abs(S.presence(s, t + 0.05, t + 0.4, 73).ecart), 'do#5 ajouté dans l\'accord de la mesure 4').toBeLessThan(25);
+        for (const c of attendu('melodie').coups) expect(e.some((x) => Math.abs(x - e[0] - c.t * 0.5) < 0.04), `note du temps ${c.t}`).toBe(true);
+    });
+    for (const geste of ['suspendre', 'interrompre puis cliquer Lecture deux fois']) test(`après une mise en veille (${geste}), le son revient au clic sur Lecture @unique`, async ({ page }) => {
+        await pret(page, 'melodie'); await page.locator('#btn-jouer').click(); await page.waitForTimeout(700); if (geste === 'suspendre') await page.locator('#btn-stop').click();
+        await page.evaluate(() => window.Tone.getContext().rawContext.suspend()); await page.waitForTimeout(500); if (geste !== 'suspendre') await page.locator('#btn-jouer').click();
+        const s = await S.ecouterLecture(page, 2.5); expect(S.attaques(s).length, 'on entend de nouveau des notes').toBeGreaterThan(3);
+    });
+});
+
+test('S10 — la tête de lecture est sur la note qu\'on entend @unique', async ({ page }) => {
+    const tous = [];
+    for (const nom of ['rythmes', 'ternaire', 'reprises']) {
+        if (nom === 'rythmes') await pret(page, nom); else await ouvrirMorceau(page, nom);
+        const a = attendu(nom); await page.evaluate(() => { window.__tete = []; const c = window.Tone.getContext().rawContext, f = () => { const l = window.app.lecteur; if (l.etat === 'lecture') window.__tete.push([c.currentTime, l.position]); if (window.__tete) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+        const s = await S.ecouterLecture(page, a.duree * a.spn + 1), tete = await page.evaluate(() => { const t = window.__tete; window.__tete = null; return t; }), e = S.attaques(s), defauts = [];
+        // Le temps ÉCRIT de chaque coup : sans reprise ni ternaire c'est celui de l'attente ; sinon on compare au départ de la mesure (reprises) ou au demi-temps (ternaire).
+        const ecrit = (c) => { if (nom === 'ternaire') { const r = c.t % 1; return Math.abs(r - 2 / 3) < 1e-6 ? c.t - r + 0.5 : c.t; } if (nom === 'reprises') { const i = Math.floor(c.t / 4); return MORCEAUX.reprises.parcours[i] * 4 + c.t % 4; } return c.t; };
+        a.coups.forEach((c, i) => { const T = s.debut + e[i], v = tete.reduce((m, x) => (Math.abs(x[0] - T) < Math.abs(m[0] - T) ? x : m)); const ecart = (v[1] - ecrit(c)) * a.spn - (v[0] - T); if (Math.abs(ecart) > 0.06) defauts.push(`${nom}, coup ${i + 1} : la tête est ${Math.round(ecart * 1000)} ms ${ecart > 0 ? 'en avance' : 'en retard'}`); });
+        tous.push(...defauts.slice(0, 3)); await page.locator('#btn-stop').click(); await page.waitForTimeout(200);
+    }
+    expect(tous).toEqual([]);
+});

@@ -61,18 +61,19 @@ async function reveiller(page, { piano = false } = {}) {
 
 async function debuterEcoute(page) { await page.evaluate(() => { window.__son.blocs = []; window.__son.actif = true; }); }
 
-/** Arrête l'écoute et rend le signal : { sr, x: Float32Array, trous } (`trous` : morceaux manquants, donc mesure à ne pas croire). */
+/** Arrête l'écoute et rend le signal : { sr, x: Float32Array, trous } (`trous` : la liste des morceaux manquants, donc mesure à ne pas croire). */
 async function finirEcoute(page) {
     await page.waitForTimeout(150);
     const r = await page.evaluate(() => {
         const s = window.__son; s.actif = false;
-        let trous = 0; s.blocs.forEach((b, i) => { if (i && b.depart !== s.blocs[i - 1].depart + 4096) trous++; });
+        const trous = [];       // ±128 : l'horloge lue un tour trop tôt, aucun son ne manque
+         s.blocs.forEach((b, i) => { const e = i ? b.depart - s.blocs[i - 1].depart - 4096 : 0; if (Math.abs(e) > 128) trous.push(`à ${(b.depart / b.sr - s.blocs[0].depart / b.sr).toFixed(2)} s : ${e} échantillons`); });
         const x = new Float32Array(s.blocs.length * 4096); s.blocs.forEach((b, i) => x.set(b.t, i * 4096));
         const o = new Uint8Array(x.buffer); let t = ''; for (let i = 0; i < o.length; i += 32768) t += String.fromCharCode(...o.subarray(i, i + 32768));
-        return { sr: s.blocs[0]?.sr || 44100, b64: btoa(t), trous };
+        return { sr: s.blocs[0]?.sr || 44100, b64: btoa(t), trous, debut: s.blocs.length ? s.blocs[0].depart / s.blocs[0].sr : 0 };
     });
     const b = Buffer.from(r.b64, 'base64');
-    return { sr: r.sr, trous: r.trous, x: new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)) };
+    return { sr: r.sr, trous: r.trous, debut: r.debut, x: new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)) };
 }
 
 /** Joue le morceau en entier par le vrai bouton Lecture, et enregistre jusqu'à `secondes`. */
@@ -108,8 +109,8 @@ const energie = (x, a, b) => { let s = 0, n = 0; for (let i = Math.max(0, a | 0)
 const pic = (x) => { let p = 0; for (const v of x) p = Math.max(p, Math.abs(v)); return p; };
 
 /** Les ATTAQUES entendues, en secondes : là où le spectre gagne brusquement de l'énergie (ce qui s'éteint ne compte pas). */
-function attaques({ x, sr }, { seuil = 0.12, ecartMin = 0.06 } = {}) {
-    const N = 1024, pas = 128, flux = [];
+function attaques({ x, sr }, { seuil = 0.12, ecartMin = 0.06, N = 1024 } = {}) {
+    const pas = 128, flux = [];
     let passes = [];
     for (let i = 0; i + N < x.length; i += pas) {
         const s = spectre(x, i, N, N).map((v) => Math.log1p(300 * v));
@@ -119,11 +120,11 @@ function attaques({ x, sr }, { seuil = 0.12, ecartMin = 0.06 } = {}) {
     }
     const haut = Math.max(...flux, 1e-9), sortie = [];
     if (haut < 1) return [];                                    // silence
-    const largeur = Math.round(ecartMin * sr / pas);
+    const largeur = Math.round(ecartMin * sr / pas); sortie.forces = [];
     for (let i = 1; i < flux.length - 1; i++) {
         if (flux[i] < seuil * haut) continue;
         let sommet = true; for (let k = Math.max(0, i - largeur); k <= Math.min(flux.length - 1, i + largeur); k++) if (flux[k] > flux[i] || (flux[k] === flux[i] && k < i)) { sommet = false; break; }
-        if (sommet) sortie.push((i * pas + N / 2) / sr);
+        if (sommet) { sortie.push((i * pas + N / 2) / sr); sortie.forces.push(flux[i]); }
     }
     return sortie;
 }
@@ -142,9 +143,12 @@ function presence({ x, sr }, a, b, midi) {
     return mieux;
 }
 
+/** L'amplitude d'une hauteur entre deux instants : pour comparer la force de deux notes sans la traîne de la précédente. */
+function amplitude({ x, sr }, a, b, midi) { const n = Math.round((b - a) * sr), f = 440 * 2 ** ((midi - 69) / 12); let c = 0, d = 0; for (let i = 0; i < n; i++) { const v = (x[Math.round(a * sr) + i] || 0) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n)), w = 2 * Math.PI * f * i / sr; c += v * Math.cos(w); d += v * Math.sin(w); } return 4 * Math.hypot(c, d) / n; }
+
 /** Confronte le signal à la partition : `{ manquees, enTrop, decalages, fausses }`, tout en mots, prêt à lire dans un rapport d'échec. */
-function confronter(signal, attendu, { depuis = 0, tolerance = 0.03, hauteurs = true, spn = attendu.spn } = {}) {
-    const entendues = attaques(signal).filter((t) => t >= depuis), coups = attendu.coups, r = { manquees: [], enTrop: [], decalages: [], fausses: [], entendues };
+function confronter(signal, attendu, { depuis = 0, tolerance = 0.03, hauteurs = true, N = 1024, spn = attendu.spn } = {}) {
+    const toutes = attaques(signal, { N }), entendues = toutes.filter((t) => t >= depuis), forces = (toutes.forces || []).slice(toutes.length - entendues.length), coups = attendu.coups, r = { manquees: [], enTrop: [], decalages: [], fausses: [], entendues };
     if (!entendues.length) { r.manquees.push('AUCUN SON'); return r; }
     const t0 = entendues[0] - coups[0].t * spn, prises = new Set();
     coups.forEach((c, i) => {
@@ -160,16 +164,20 @@ function confronter(signal, attendu, { depuis = 0, tolerance = 0.03, hauteurs = 
             if (Math.abs(p.ecart) > 25 + (m < 45 ? 25 : 0)) r.fausses.push(`${ou} : ${m} absente ou fausse (${p.niveau.toFixed(0)} dB, ${p.ecart.toFixed(0)} centièmes)`); }
     });
     const fin = t0 + attendu.duree * spn + 0.05;
-    entendues.forEach((t, k) => { if (!prises.has(k) && t < fin) r.enTrop.push(`à ${(t - t0).toFixed(3)} s`); });
+    // Un accord ou un grave TENU bat (ses harmoniques se croisent) : cela remonte un peu le spectre sans être une attaque. Une vraie note en trop est du
+    // même ordre que les notes écrites : au moins le tiers de leur attaque médiane.
+    const tri = [...prises].map((k) => forces[k]).sort((x, y) => x - y), plancher = (tri[tri.length >> 1] || 0) / 3;
+    entendues.forEach((t, k) => { if (!prises.has(k) && t < fin && forces[k] >= plancher) r.enTrop.push(`à ${(t - t0).toFixed(3)} s`); });
     return r;
 }
 
 /** L'attente complète : tout est là, à l'heure, juste, sans rien de plus, sans trou d'enregistrement ni saturation. */
 function toutEntendu(signal, attendu, options = {}) {
-    expect(signal.trous, 'enregistrement continu (sinon la machine était trop chargée : rejouer)').toBe(0);
+    expect(signal.trous, 'enregistrement continu (sinon la machine était trop chargée : rejouer)').toEqual([]);
     const { entendues, ...defauts } = confronter(signal, attendu, options);
     expect(defauts, `${attendu.coups.length} attaques attendues, ${entendues.length} entendues`).toEqual({ manquees: [], enTrop: [], decalages: [], fausses: [] });
-    expect(pic(signal.x), 'le son ne sature pas').toBeLessThanOrEqual(1);
+    // Le piano factice n'a pas le niveau du vrai : sa crête ne prouve rien.
+    if (!options.piano) expect(pic(signal.x), 'le son ne sature pas').toBeLessThanOrEqual(1);
 }
 
-module.exports = { preparerEcoute, servirPiano, reveiller, debuterEcoute, finirEcoute, ecouterLecture, attaques, presence, confronter, toutEntendu, energie, pic };
+module.exports = { preparerEcoute, servirPiano, reveiller, debuterEcoute, finirEcoute, ecouterLecture, attaques, presence, amplitude, confronter, toutEntendu, energie, pic };

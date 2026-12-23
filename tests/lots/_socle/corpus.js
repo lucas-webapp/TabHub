@@ -31,7 +31,7 @@ const MORCEAUX = {
     deux_voix: { instrument: 'guitare', tempo: 90, mesures: [['4:0/3 4:0/5 4:0/7 4:0/8', '2:4/0 2:5/3'], ['2:0/7 2:0/3', '1:5/0']] },
     ternaire: { instrument: 'guitare', tempo: 120, ternaire: true, mesures: ['8:2/2 8:2/5 8:1/3 8:1/5 8:0/3 8:0/5 4:0/3', '4:1/5 8:1/3 8:2/5 2:2/2'] },
     effets: { instrument: 'guitare', tempo: 80, mesures: ['8:2/5h 8:2/7 8:2/7p 8:2/5 4:2/5s 4:2/9', '4:1/8b 4:1/5 8:3/0x 8:3/0x 4:0/5!a', '4:5/0!m 4:5/3!m 4:4/2!s 4:4/3!s', '2:3/5 2:3/7~', '1:3/7'] },
-    reprises: { instrument: 'guitare', tempo: 140, mesures: ['4:0/0 4:0/1 4:0/3 4:0/5', '1:1/1', '1:1/3', '1:2/0'], champs: { 0: { repriseDebut: true }, 1: { volta: 1, repriseFin: true }, 2: { volta: 2 } }, parcours: [0, 1, 0, 2, 3] },
+    reprises: { instrument: 'guitare', tempo: 140, mesures: ['4:0/0 4:0/1 4:0/3 4:0/5', '1:1/1', '1:1/3', '1:2/0'], champs: { 0: { repriseDebut: true }, 1: { volta: [1], repriseFin: true }, 2: { volta: [2] } }, parcours: [0, 1, 0, 2, 3] },
     signatures: { instrument: 'guitare', tempo: 120, mesures: ['4:0/0 4:0/2 4:0/3', '8:1/0 8:1/1 8:1/3 8:0/0 8:0/1 8:0/3', '8:2/0 8:2/2 8:1/0 8:1/1 8:1/3 8:0/0 8:0/1', '4:0/5 4:0/3 4:0/1 4:0/0 4:1/3'], champs: { 0: { signature: { battements: 3, unite: 4 } }, 1: { signature: { battements: 6, unite: 8 } }, 2: { signature: { battements: 7, unite: 8 } }, 3: { signature: { battements: 5, unite: 4 } } } },
     levee: { instrument: 'guitare', tempo: 120, mesures: ['4:1/0', '4:1/1 4:1/3 4:0/0 4:0/1', '1:0/3'], champs: { 0: { levee: 1 } } },
     extremes: { instrument: 'guitare', tempo: 100, armure: 5, mesures: ['4:0/24 4:5/0 4:0/19 4:5/1', '8:0/22 8:0/23 8:0/24 8:0/21 8:5/12 8:5/14 8:4/11 8:3/13', '16:0/12 16:0/13 16:0/14 16:0/15 16:1/12 16:1/13 16:1/14 16:1/15 16:2/12 16:2/13 16:2/14 16:2/15 16:3/12 16:3/13 16:3/14 16:3/15'] },
@@ -67,7 +67,8 @@ function attendu(nom) {
                     const cle = `${iV}:${n.corde}`, tenue = tenues.get(cle);
                     tenues.delete(cle);
                     if (tenue) tenue.duree += fin - quand; else if (n.ghost) tous.push(null); else { midis.push(hauteur(n)); tous.push(n); }
-                    if (n.lien === 'tie') tenues.set(cle, tenue || { duree: 0 });
+                    // Un glissé n'a qu'UNE attaque (décision de l'appli, comme à la guitare) : l'arrivée se vérifie à la hauteur, en S3.
+                    if (n.lien === 'tie' || n.lien === 'slide') tenues.set(cle, tenue || { duree: 0 });
                 }
                 if (tous.length) coups.push({ t: quand, midis, duree: fin - quand, glisse: e.notes.some((n) => n.lien === 'slide'), bend: e.notes.some((n) => n.bend) });
                 t += e.noires;
