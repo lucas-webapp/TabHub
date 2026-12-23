@@ -29,14 +29,14 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="TabHub">
-    <link rel="stylesheet" href="style.css?v=202612231800">
+    <link rel="stylesheet" href="style.css?v=202612232000">
     <!-- L'EFFET VERRE (option, Réglages > Apparence) : verre.js pose data-glass / data-glass-bg sur <html> d'après les réglages de
          l'appareil, et il DOIT se charger ici, sans defer, pour le faire avant le premier affichage (sinon l'appli paraîtrait un
          instant sans verre, puis serait repeinte). verre.css n'a d'effet que sous html[data-glass="1"] : éteint, le rendu est celui
          d'avant — hors le réglage lui-même, qui se voit toujours. -->
-    <link rel="stylesheet" href="verre.css?v=202612231800">
-    <link rel="stylesheet" href="verre-surfaces.css?v=202612231800">
-    <script src="verre.js?v=202612231800" data-app="tabhub"></script>
+    <link rel="stylesheet" href="verre.css?v=202612232000">
+    <link rel="stylesheet" href="verre-surfaces.css?v=202612232000">
+    <script src="verre.js?v=202612232000" data-app="tabhub"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Bibliothèques vendues en local plutôt qu'appelées sur un CDN, comme dans HarmoHub : l'appli
          doit pouvoir tourner hors ligne, et une version figée ne peut pas changer sous nos pieds.
@@ -67,7 +67,7 @@
          fois, voir main.js#basculerPopoverFichiers/#popover-fichiers plus bas. -->
     <button type="button" id="btn-fichiers" class="btn-transport-texte" title="Fichiers : nouveau, ouvrir, exporter…" aria-haspopup="true" aria-expanded="false">Fichiers</button>
     <!-- MES MORCEAUX À UN CLIC, quand la barre en a la place (dès 721 px). Au téléphone : première entrée du menu Fichiers. -->
-    <button type="button" id="btn-morceaux" class="btn-icone" title="Mes morceaux" aria-label="Mes morceaux"></button>
+    <button type="button" id="btn-morceaux" class="btn-icone" title="Mes morceaux (Ctrl+O)" aria-label="Mes morceaux"></button>
     <button type="button" id="btn-enregistrer" class="btn-icone btn-icone-accent" title="Enregistrer (Ctrl+S)" aria-label="Enregistrer"></button>
     <!-- RÉGLAGES/AIDE : dans le DOM ici (avec Annuler/Fichiers), mais VISUELLEMENT déplacés contre le
          logo dès qu'il y a la place (voir style.css, .groupe-reglages — `order` en flex, à partir de
@@ -1102,6 +1102,6 @@
     </div>
 </div>
 
-<script type="module" src="src/main.js?v=202612231800"></script>
+<script type="module" src="src/main.js?v=202612232000"></script>
 </body>
 </html>

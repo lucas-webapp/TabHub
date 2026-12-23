@@ -388,8 +388,9 @@ export class Lecteur {
         // temps qu'ils arrivent. Il reste indispensable à ce titre : sans lui, un bend serait muet sur
         // ce genre de réseau.
         //
-        // Monophonique parce qu'un bend simultané sur deux cordes est rare, et qu'une voix unique
-        // évite d'allouer/détruire un synthé à chaque note bendée.
+        // UNE VOIX PAR CORDE QUI GLISSE EN MÊME TEMPS. Une seule suffisait tant qu'un bend était seul ; deux cordes poussées ensemble, elle
+        // refusait la seconde attaque (« Start time must be strictly greater… ») et la note était perdue. Les suivantes ne se créent
+        // qu'au premier besoin, et resservent ensuite (voir _voixGlissante).
         // Filtre plus ouvert que celui de la doublure (3600 Hz) : ce qu'on cherche à ENTENDRE ici est
         // le mouvement de hauteur, et couper les harmoniques hautes le rend précisément plus sourd.
         const filtreBend = new Tone.Filter({ type: 'lowpass', frequency: 5200, Q: 0.5 });
@@ -400,11 +401,13 @@ export class Lecteur {
         // PART_GLISSEE). Avec 14 % de sustain, la hauteur glissait pendant que le son s'était déjà
         // éteint : il ne restait à entendre que l'attaque, sur la note de DÉPART. D'où une extinction
         // plus lente et un palier tenu bien plus haut.
-        this.voixBend = new Tone.Synth({
+        filtreBend.chain(volumeBend, Tone.Destination);
+        this._creerVoixBend = () => new Tone.Synth({
             oscillator: { type: 'triangle' },
             envelope: { attack: 0.005, decay: 0.9, sustain: 0.42, release: 0.9 },
-        });
-        this.voixBend.chain(filtreBend, volumeBend, Tone.Destination);
+        }).connect(filtreBend);
+        this.voixBend = this._creerVoixBend();
+        this._voixBend = [{ voix: this.voixBend, a: -Infinity }];
 
         // LA VOIX GLISSANTE ÉCHANTILLONNÉE — le VRAI timbre de piano, qui glisse.
         //
@@ -1407,17 +1410,27 @@ export class Lecteur {
     _glissandoSynthetise(midiDepart, paliers, secondes, temps, velocite) {
         const freq = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
         const depart = freq(midiDepart);
-        this.voixBend.frequency.cancelScheduledValues(temps);
-        this.voixBend.frequency.setValueAtTime(depart, temps);
+        const voix = this._voixGlissante(temps);
+        voix.frequency.cancelScheduledValues(temps);
+        voix.frequency.setValueAtTime(depart, temps);
         let midiTenu = midiDepart;
         for (const p of paliers) {
-            this.voixBend.frequency.setValueAtTime(freq(midiTenu), temps + p.depuis);
-            this.voixBend.frequency.exponentialRampToValueAtTime(freq(p.midi), temps + p.a);
+            voix.frequency.setValueAtTime(freq(midiTenu), temps + p.depuis);
+            voix.frequency.exponentialRampToValueAtTime(freq(p.midi), temps + p.a);
             midiTenu = p.midi;
         }
         // `triggerAttackRelease` d'un Tone.Synth REPOSE sa propre fréquence à la note demandée : on lui
         // passe donc la hauteur de DÉPART, et les rampes programmées ci-dessus prennent le relais.
-        this.voixBend.triggerAttackRelease(depart, secondes, temps, velocite);
+        voix.triggerAttackRelease(depart, secondes, temps, velocite);
+    }
+
+    /** Une voix qui n'attaque pas déjà à cet instant ; six au plus, une par corde. La dernière est reprise s'il le faut vraiment. */
+    _voixGlissante(temps) {
+        let v = this._voixBend.find((x) => Math.abs(x.a - temps) > 0.002);
+        if (!v && this._voixBend.length < 6) this._voixBend.push(v = { voix: this._creerVoixBend(), a: 0 });
+        if (!v) v = this._voixBend[0];
+        v.a = temps;
+        return v.voix;
     }
 
     /** Coupe tous les glissandos en cours. Appelé par pause() et arreter() : un lecteur de buffer
@@ -1509,7 +1522,7 @@ export class Lecteur {
         // son `releaseAll` n'existe pas, et sans ce relâchement explicite une note bendée continuait
         // de sonner après un arrêt ou une pause, seule au milieu du silence. Le métronome, MÊME sans
         // sustain (voir demarrer), reste un Tone.Synth du même genre : le même filet de sécurité.
-        try { this.voixBend?.triggerRelease?.(); } catch (e) { /* rien en cours : sans objet */ }
+        for (const v of this._voixBend || []) { try { v.voix.triggerRelease(); } catch (e) { /* rien en cours : sans objet */ } }
         try { this.metronome?.triggerRelease?.(); } catch (e) { /* rien en cours : sans objet */ }
         this._taireGlissandos();
         this.etat = 'pause';
@@ -1525,7 +1538,7 @@ export class Lecteur {
         // son `releaseAll` n'existe pas, et sans ce relâchement explicite une note bendée continuait
         // de sonner après un arrêt ou une pause, seule au milieu du silence. Le métronome, MÊME sans
         // sustain (voir demarrer), reste un Tone.Synth du même genre : le même filet de sécurité.
-        try { this.voixBend?.triggerRelease?.(); } catch (e) { /* rien en cours : sans objet */ }
+        for (const v of this._voixBend || []) { try { v.voix.triggerRelease(); } catch (e) { /* rien en cours : sans objet */ } }
         try { this.metronome?.triggerRelease?.(); } catch (e) { /* rien en cours : sans objet */ }
         this._taireGlissandos();
         this.etat = 'arret';

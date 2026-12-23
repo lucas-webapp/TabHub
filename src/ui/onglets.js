@@ -39,6 +39,7 @@ export function titreOnglet(partition) {
  */
 export function rendreOnglets(hote, etat, actions) {
     if (hote.querySelector('.onglet-saisie')) return;      // on tape un titre : redessiner effacerait la frappe. renommeur() redessine à la fin.
+    const defile = hote.scrollLeft;
     hote.innerHTML = '';
     const { titres, actif } = etat;
     titres.forEach((titre, i) => {
@@ -86,6 +87,9 @@ export function rendreOnglets(hote, etat, actions) {
     plus.setAttribute('aria-label', plus.title);
     plus.addEventListener('click', () => actions.surNouveau());
     hote.appendChild(plus);
+    // AVEC BEAUCOUP D'ONGLETS la barre défile : redessinée, elle revenait au début et l'onglet ouvert pouvait être hors de vue.
+    const o = hote.querySelector('.onglet.actif');
+    if (o) hote.scrollLeft = Math.min(Math.max(defile, o.offsetLeft + o.offsetWidth + plus.offsetWidth + 12 - hote.clientWidth), Math.max(0, o.offsetLeft - 8));
 }
 
 /** Le nom de l'onglet devient un champ, sur place. Entrée ou un clic ailleurs valide, Échap renonce ; un nom vide ne change rien. */

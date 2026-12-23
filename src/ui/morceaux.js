@@ -38,6 +38,16 @@ export function creerFenetreMorceaux(voile, actions) {
     let choix = null;                 // null = pas de sélection en cours ; sinon l'ensemble des identifiants cochés
     let corbeilleOuverte = false, detacher = null;
 
+    // LA LISTE SE REDESSINE EN ENTIER, y compris toute seule (un rangement qui finit, le nuage qui répond) : le bouton qui avait le focus
+    // n'existe plus, et le clavier repartait du haut de la page. On retient DE QUOI il s'agissait, et on le retrouve dans le nouveau dessin.
+    function cleFocus(e) {
+        const l = e?.closest?.('[data-id]'), g = e?.closest?.('[data-dossier]');
+        if (!hote.contains(e) || (!l && !g)) return null;
+        const quoi = e.tagName === 'SUMMARY' ? 'summary' : '.' + [...e.classList].pop();
+        return (l ? `[data-id="${CSS.escape(l.dataset.id)}"] ` : `[data-dossier="${CSS.escape(g.dataset.dossier)}"] > ${quoi === 'summary' ? '' : 'summary > '}`) + quoi;
+    }
+    const reprendreFocus = (cle) => hote.querySelector(cle)?.focus({ preventScroll: true });
+
     // ---------- le menu « ⋯ » ----------
     function fermerMenu() { if (!detacher) return; detacher(); detacher = null; menu.hidden = true; }
     function ouvrirMenu(ancre, items) {
@@ -54,7 +64,7 @@ export function creerFenetreMorceaux(voile, actions) {
         const ailleurs = (e) => { if (!menu.contains(e.target)) fermerMenu(); };
         // EN CAPTURE, et on arrête là : sans quoi le même Échap fermerait aussi la fenêtre derrière le menu.
         const touche = (e) => {
-            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fermerMenu(); if (ancre instanceof Element) ancre.focus(); return; }
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const cle = ancre instanceof Element ? cleFocus(ancre) : null; fermerMenu(); if (cle) reprendreFocus(cle); return; }
             const l = [...menu.querySelectorAll('button')], pas = { ArrowDown: 1, ArrowUp: -1 }[e.key];
             if (pas) { e.preventDefault(); e.stopPropagation(); l[(l.indexOf(document.activeElement) + pas + l.length) % l.length].focus(); }
         };
@@ -128,7 +138,8 @@ export function creerFenetreMorceaux(voile, actions) {
         const l = el('div', 'morceau-ligne' + (e.ouvert ? ' ouvert' : '')); l.setAttribute('role', 'listitem'); l.dataset.id = e.id;
         const b = el('button', 'morceau-ouvrir');
         const haut = el('span', 'morceau-titre', e.titre);
-        const detail = [e.artiste, INSTRUMENTS[e.instrument], e.mesures ? pluriel(e.mesures, 'mesure') : '', dateCourte(e.maj)].filter(Boolean).join(' · ');
+        // La date avant le nombre de mesures : au téléphone la fin de la ligne est coupée, et c'est la date qu'on cherche.
+        const detail = [e.artiste, INSTRUMENTS[e.instrument], dateCourte(e.maj), e.mesures ? pluriel(e.mesures, 'mesure') : ''].filter(Boolean).join(' · ');
         b.append(haut, el('span', 'morceau-detail', detail));
         if (choix) {
             const c = el('input', 'morceau-coche'); c.type = 'checkbox'; c.checked = choix.has(e.id); c.setAttribute('aria-label', `Choisir « ${e.titre} »`); c.tabIndex = -1;
@@ -150,13 +161,13 @@ export function creerFenetreMorceaux(voile, actions) {
         }
         return l;
     }
-    function groupe(d, liste) {
+    function groupe(d, liste, total = liste.length, parent = false) {
         const g = el('details', 'morceaux-groupe'); g.open = !replies.has(d); g.dataset.dossier = d;
         g.style.setProperty('--niveau', d ? d.split('/').length - 1 : 0);
-        const s = el('summary'); s.append(el('span', 'dossier-nom', d ? d.slice(d.lastIndexOf('/') + 1) : 'Sans dossier'), el('span', 'dossier-nombre', String(liste.length)));
+        const s = el('summary'); s.append(el('span', 'dossier-nom', d ? d.slice(d.lastIndexOf('/') + 1) : 'Sans dossier'), el('span', 'dossier-nombre', String(total)));
         if (d && !choix) s.append(boutonMenu(libelleDossier(d), (a) => menuDossier(d, a)));
         g.append(s, ...liste.map(ligne));
-        if (!liste.length) g.append(el('p', 'liste-vide', 'Dossier vide'));
+        if (!liste.length && !parent) g.append(el('p', 'liste-vide', 'Dossier vide'));
         g.addEventListener('toggle', () => {
             if (g.open === !replies.has(d)) return;         // l'évènement part aussi quand on DESSINE un dossier ouvert : rien n'a changé
             if (g.open) replies.delete(d); else replies.add(d);
@@ -180,7 +191,10 @@ export function creerFenetreMorceaux(voile, actions) {
         // de titre « Sans dossier » : il n'apprendrait rien.
         if (cherche || !dossiers.length) blocs.push(...trouves.map(ligne));
         else {
-            for (const d of dossiers) if (![...replies].some((r) => r && d.startsWith(r + '/'))) blocs.push(groupe(d, trouves.filter((e) => e.dossier === d)));
+            for (const d of dossiers) if (![...replies].some((r) => r && d.startsWith(r + '/'))) {
+                // Le nombre d'un dossier compte ses sous-dossiers : replié, il doit dire tout ce qu'il cache.
+                blocs.push(groupe(d, trouves.filter((e) => e.dossier === d), trouves.filter((e) => e.dossier === d || e.dossier?.startsWith(d + '/')).length, dossiers.some((x) => x.startsWith(d + '/'))));
+            }
             const sans = trouves.filter((e) => !e.dossier); if (sans.length) blocs.push(groupe(SANS, sans));
         }
         if (!trouves.length && (cherche || !dossiers.length)) blocs.push(el('p', 'liste-vide', cherche ? 'Aucun morceau ne correspond.' : 'Aucun morceau pour l\'instant. Ce que tu écris se range ici tout seul.'));
@@ -197,7 +211,9 @@ export function creerFenetreMorceaux(voile, actions) {
             }
             blocs.push(c);
         }
+        const cle = cleFocus(document.activeElement);
         hote.replaceChildren(...blocs);
+        if (cle) reprendreFocus(cle);
         hote.scrollTop = defile;
         q('#morceaux-nombre').textContent = vivants.length ? `(${vivants.length})` : '';
         for (const b of voile.querySelectorAll('[data-tri]')) {
@@ -212,6 +228,18 @@ export function creerFenetreMorceaux(voile, actions) {
     }
 
     recherche.addEventListener('input', rafraichir);
+    recherche.addEventListener('keydown', (e) => {
+        // Échap vide d'abord la recherche, puis ferme la fenêtre ; Entrée ouvre le premier trouvé ; ↓ passe à la liste.
+        if (e.key === 'Escape' && recherche.value) { e.preventDefault(); e.stopPropagation(); recherche.value = ''; rafraichir(); }
+        else if (e.key === 'Enter' && recherche.value.trim() && !choix && !e.isComposing) { e.preventDefault(); hote.querySelector('[data-id] .morceau-ouvrir')?.click(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); hote.querySelector('[data-id] .morceau-ouvrir')?.focus(); }
+    });
+    hote.addEventListener('keydown', (e) => {
+        const pas = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!pas || !document.activeElement?.closest('[data-id], summary')) return;
+        const l = [...hote.querySelectorAll('summary, [data-id] .morceau-ouvrir')].filter((x) => x.getClientRects().length);
+        const ici = l.indexOf(document.activeElement.closest('summary') || document.activeElement.closest('[data-id]').querySelector('.morceau-ouvrir'));
+        e.preventDefault(); (l[ici + pas] || (pas < 0 ? recherche : null))?.focus();
+    });
     for (const b of voile.querySelectorAll('[data-tri]')) b.addEventListener('click', () => {
         // Le critère déjà actif s'inverse ; un autre prend son sens naturel : récents d'abord, A → Z.
         const c = b.dataset.tri;

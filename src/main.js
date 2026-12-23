@@ -466,7 +466,7 @@ class TabHubApp {
             arreter: () => this.arreter(),
             enregistrer: () => this.enregistrer(),
             exporterJson: () => this.exporterJson(),
-            ouvrir: () => this.ouvrir(),
+            morceaux: () => this.ouvrirMorceaux(),
             exporterPdf: () => this.exporterPdf(),
             // COPIER / COLLER UN BLOC DE MESURES (voir copierPlage, _collerMesures). Le clavier passe
             // par les MÊMES relais que le menu contextuel : un seul endroit sait rendre compte de ce
@@ -5094,6 +5094,16 @@ class TabHubApp {
         popover.hidden = false;
         this.el.btnFichiers.setAttribute('aria-expanded', 'true');
         this._positionnerPanneau(popover, this.el.btnFichiers);
+        // AU CLAVIER : on entre dans le menu en l'ouvrant, les flèches y circulent. Les touches s'arrêtent là — Tab et les flèches sont des
+        // gestes d'écriture sur la partition. Échap est traité par _fermerAuClicAilleurs, d'où le focus à rendre ici.
+        const boutons = () => [...popover.querySelectorAll('button')].filter((b) => !b.hidden);
+        popover.onkeydown = (e) => {
+            if (e.key === 'Escape') { this.el.btnFichiers.focus(); return; }
+            const pas = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key], l = boutons();
+            if (pas) { e.preventDefault(); l[(l.indexOf(document.activeElement) + pas + l.length) % l.length].focus(); }
+            e.stopPropagation();
+        };
+        boutons()[0]?.focus({ preventScroll: true });
         this._detacherPopoverFichiers = this._fermerAuClicAilleurs(popover, () => this.fermerPopoverFichiers(), this.el.btnFichiers);
     }
 
@@ -6705,7 +6715,7 @@ class TabHubApp {
             ['<kbd>Échap</kbd>', 'Arrêter la lecture, ou fermer la fenêtre ouverte'],
             ['<kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>', 'Annuler / rétablir'],
             ['<kbd>Ctrl</kbd>+<kbd>S</kbd>', 'Enregistrer en .json'],
-            ['<kbd>Ctrl</kbd>+<kbd>O</kbd>', 'Ouvrir un .json'],
+            ['<kbd>Ctrl</kbd>+<kbd>O</kbd>', 'Mes morceaux : ouvrir, ranger, importer'],
             ['<kbd>Ctrl</kbd>+<kbd>P</kbd>', 'Exporter en PDF'],
             // ONGLETS — listés ici et non dans la table des actions : celle-ci ne connaît que
             // l'ÉDITION (voir edit/raccourcis.js), et changer de morceau n'en est pas.

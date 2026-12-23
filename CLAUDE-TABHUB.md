@@ -16,6 +16,8 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   3. **FAIT : titre modifiable sur l'onglet** (double-clic ou F2, `ui/onglets.js#saisirTitre`).
   4. **ABANDONNÉ : Réglages par onglets.** L'utilisateur avait déjà jugé ces onglets « peut-être pas nécessaires » (voir le commentaire de `#fenetre-reglages`) :
      ne pas le reproposer.
+- **Exploration du 23/12** (robot, clavier seul, petits écrans) : défauts corrigés et tenus par `tests/exploration_test.js` ; robot rejouable dans le lot 7.
+  Constaté et laissé tel quel : Entrée et Tab servent à écrire, donc les boutons des barres ne s'atteignent pas au clavier. `Ctrl+O` ouvre « Mes morceaux ».
 - **FAIT LE 23/12 — les 35 défauts des lots de tests sont corrigés** (`tests/reports/bugs.md`, un banc pour chacun ; règles à ne pas défaire : `README.md`, « Ce que les lots de tests
   ont fait corriger »). Choix **validés par l'utilisateur** : à 2/2 le métronome bat **2** coups ; « 1 » puis « 0 » en moins d'une demi-seconde = **case 10**, au doigt **et au clavier** ;
   le MIDI joue les reprises. Pour le reste, il laisse trancher « en fonction de ce que font les logiciels habituellement ».
@@ -63,7 +65,7 @@ Dépôts dans le conteneur (éphémère, à recloner au besoin) : `/home/user/ta
   - **test de précision de la lecture** (Réglages > « Précision de la lecture », `src/audio/precision.js`) : mesure programmation, rendu, sortie ET ce qui est
     écrit. Sur Safari de l'utilisateur : programmation exacte (0 ms de retard sur 22 notes), attaque médiane du piano 26 ms (écart-type 11,5 ms), et le « décalage » entendu venait de la **partition**
     (silence de triple-croche, mesure de 5 temps), pas du moteur audio.
-- **Ligne de base du balayage : AUCUN rouge** (23/12, 94 bancs, branche de travail, les 35 corrections comprises). `disque`, `garde_fous_fichiers` et `rangement_fichiers`, longtemps notés
+- **Ligne de base du balayage : AUCUN rouge** (23/12, 95 bancs, branche de travail, les 35 corrections comprises). `disque`, `garde_fous_fichiers` et `rangement_fichiers`, longtemps notés
   « rouges d'avant », sont verts dans le conteneur actuel : leur échec venait de l'environnement. S'ils rougissent de nouveau, les rejouer sur le commit d'avant avant de conclure.
 
 ## Git

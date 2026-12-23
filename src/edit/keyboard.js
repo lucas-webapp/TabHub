@@ -61,7 +61,7 @@ export function brancherClavier(editeur, actions = {}) {
         if (sig === 'ctrl+y' || sig === 'ctrl+shift+z') { e.preventDefault(); editeur.retablir(); return; }
         if (sig === 'ctrl+s') { e.preventDefault(); actions.enregistrer?.(); return; }
         if (sig === 'ctrl+shift+s') { e.preventDefault(); actions.exporterJson?.(); return; }
-        if (sig === 'ctrl+o') { e.preventDefault(); actions.ouvrir?.(); return; }
+        if (sig === 'ctrl+o') { e.preventDefault(); actions.morceaux?.(); return; }        // « Ouvrir » : la liste des morceaux, d'où l'on importe aussi un fichier
         if (sig === 'ctrl+p') { e.preventDefault(); actions.exporterPdf?.(); return; }
         // COPIER / COLLER UN BLOC DE MESURES — le geste central de la recopie. Ctrl+C et Ctrl+V,
         // c'est-à-dire ce que tout le monde tape sans y penser ; le menu contextuel les propose

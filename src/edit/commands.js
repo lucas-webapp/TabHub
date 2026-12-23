@@ -149,6 +149,7 @@ export class Editeur {
             const n = this._nettoyerLiens();
             if (n) this.derniersLiensRetires = n;
         }
+        this._recalerDecalage();
         for (const fn of this.auditeurs) fn(raison);
     }
 
@@ -317,6 +318,21 @@ export class Editeur {
         c.voix = Math.max(0, Math.min(c.voix, mesure.voix.length - 1));
         c.evenement = Math.max(0, Math.min(c.evenement, mesure.voix[c.voix].evenements.length - 1));
         c.corde = Math.max(0, Math.min(c.corde, nbCordes(this.partition) - 1));
+        this._recalerDecalage();
+    }
+
+    /**
+     * LE POINT VISÉ DANS UN SILENCE N'A DE SENS QUE DANS CE SILENCE. Raccourcir ce silence (durée, triolet, annulation…) laissait le point
+     * au-delà de sa fin : le bandeau du curseur se dessinait à l'envers, donc plus du tout. On suit l'instant visé dans la figure qui
+     * l'occupe désormais ; si c'est une note, ou s'il n'y a plus rien là, on vise la figure elle-même.
+     */
+    _recalerDecalage() {
+        const c = this.curseur;
+        if (!(c.decalage > 1e-9)) return;
+        const evts = this.partition.mesures[c.mesure]?.voix[c.voix]?.evenements || [];
+        let e = evts[c.evenement];
+        while (e && c.decalage >= dureeEnNoires(e.duree) - 1e-9 && evts[c.evenement + 1]) { c.decalage -= dureeEnNoires(e.duree); e = evts[++c.evenement]; }
+        if (!e || c.decalage < 1e-9 || !(e.silence || !e.notes.length) || c.decalage >= dureeEnNoires(e.duree) - 1e-9) c.decalage = 0;
     }
 
     mesureCourante() { return this.partition.mesures[this.curseur.mesure]; }
@@ -478,6 +494,7 @@ export class Editeur {
         this.curseur.voix = Math.min(this.curseur.voix, m.voix.length - 1);
         const evs = m.voix[this.curseur.voix].evenements;
         this.curseur.evenement = evenement < 0 ? evs.length - 1 : Math.min(evenement, evs.length - 1);
+        this.curseur.decalage = 0;
         this._dernierChiffre = null;
         this.prevenir('curseur');
     }
@@ -507,6 +524,7 @@ export class Editeur {
         m.voix.push(creerVoix(capaciteMesure(this.partition, this.curseur.mesure)));
         this.curseur.voix = m.voix.length - 1;
         this.curseur.evenement = 0;
+        this.curseur.decalage = 0;
         this._dernierChiffre = null;
         this.prevenir('edition');
         return true;
@@ -595,6 +613,7 @@ export class Editeur {
         if (n <= 1) return false;
         this.curseur.voix = (this.curseur.voix + 1) % n;
         this.curseur.evenement = 0;   // la voix visée a son propre rythme, on en repart du début
+        this.curseur.decalage = 0;
         this._dernierChiffre = null;
         this.prevenir('curseur');
         return true;

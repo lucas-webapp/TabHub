@@ -105,7 +105,7 @@ const dans = (parent, d) => d === parent || d.startsWith(parent + '/');
 
 function valide(r) {
     const liste = Array.isArray(r?.dossiers) ? r.dossiers.filter((x) => x && typeof x.n === 'string' && x.n && Number.isFinite(x.t)) : [];
-    const ou = {};
+    const ou = Object.create(null);
     for (const [id, x] of Object.entries(r?.ou && typeof r.ou === 'object' ? r.ou : {})) if (x && typeof x.d === 'string' && Number.isFinite(x.t)) ou[id] = { d: x.d, t: x.t };
     return { dossiers: liste.map(({ n, t, x }) => ({ n, t, x: !!x })), ou };
 }
@@ -115,7 +115,9 @@ const plusRecent = (a, b) => (!a || b.t > a.t || (b.t === a.t && JSON.stringify(
 /** Réunit deux rangements (PUR). Le résultat est trié : deux appareils d'accord écrivent exactement le même texte. */
 export function fusionnerRangements(a, b) {
     a = valide(a); b = valide(b);
-    const d = {}, ou = {};
+    // SANS PROTOTYPE : un dossier peut s'appeler « constructor » ou « __proto__ ». Sur un objet ordinaire, ces noms-là tombaient sur ceux du
+    // langage, et le rangement entier devenait illisible, ce jour-là et tous les suivants.
+    const d = Object.create(null), ou = Object.create(null);
     for (const x of [...a.dossiers, ...b.dossiers]) d[x.n] = plusRecent(d[x.n], x);
     for (const src of [a.ou, b.ou]) for (const id of Object.keys(src)) ou[id] = plusRecent(ou[id], src[id]);
     return { dossiers: Object.keys(d).sort().map((n) => d[n]), ou: Object.fromEntries(Object.keys(ou).sort().map((id) => [id, ou[id]])) };

@@ -629,6 +629,7 @@ input.champ[type="number"] { width: 54px; text-align: center; }
     padding: 4px 8px 0;
     background: var(--card-bg);
     border-bottom: 1px solid var(--border);
+    position: relative;      /* les onglets se repèrent par rapport à elle (ui/onglets.js) */
     overflow-x: auto;
     /* La barre ne défile QUE si les onglets débordent : sans cette hauteur minimale, une barre vide
        (jamais le cas — il y a toujours un onglet) se replierait à zéro. */
@@ -682,6 +683,7 @@ input.champ[type="number"] { width: 54px; text-align: center; }
 .onglet-nouveau {
     display: inline-flex; align-items: center; justify-content: center;
     width: 26px; flex: 0 0 auto; margin-bottom: 4px;
+    position: sticky; right: 0;      /* toujours atteignable, même quand les onglets débordent */
     background: var(--fond-bouton-sombre); color: var(--text-muted);
     border: 1px solid var(--border); border-radius: 7px; cursor: pointer;
 }
@@ -1044,7 +1046,7 @@ input.champ[type="number"] { width: 54px; text-align: center; }
 }
 .ligne-champ { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .ligne-champ > label { flex: 0 0 132px; font-size: var(--fs-sm); color: var(--text-muted); }
-.ligne-champ > .champ, .ligne-champ > input { flex: 1 1 auto; }
+.ligne-champ > .champ, .ligne-champ > input { flex: 1 1 auto; min-width: 0; }
 /* L'état cède la place au bouton : au téléphone, « Téléchargements » poussait « Choisir… » hors de la fenêtre. */
 .ligne-champ > .valeur-etat { min-width: 0; overflow-wrap: anywhere; }
 .ligne-champ > button { flex-shrink: 0; }
@@ -2216,6 +2218,7 @@ body.avec-pave .dpad-flottant { display: grid; }
 /* La LISTE défile, pas la fenêtre : la recherche et le tri en haut, « Nouveau morceau » en bas, restent sous la main avec cent morceaux. */
 .fenetre.fenetre-large { width: min(720px, calc(100vw - 24px)); max-width: none; height: min(660px, 86vh); height: min(660px, 86dvh); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
 .fenetre-large > .fenetre-tete, .fenetre-large > .fenetre-pied { flex: none; }
+.fenetre-large > .fenetre-pied { flex-wrap: wrap; }
 .fenetre-corps.morceaux-corps { flex: 1 1 auto; min-height: 0; gap: 10px; }
 .morceaux-barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .morceaux-barre > .champ { flex: 1 1 130px; min-width: 0; }
