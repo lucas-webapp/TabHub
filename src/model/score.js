@@ -695,13 +695,18 @@ function normaliserEvenement(eb, cordes, fiche) {
             : null,
     };
     const notes = [];
+    // AU PIANO, `frette` EST LA HAUTEUR MIDI et `corde` vaut toujours 0 (voir instruments.js#hauteurDeCase). Lui appliquer
+    // les règles du manche (case bornée à `casesMax`, qui vaut 0 ; une seule note par corde) remettait TOUTES les notes à 0
+    // et réduisait chaque accord à une note : un morceau de piano était détruit au premier rechargement.
+    const auPiano = !cordes.length;
     for (const nb of Array.isArray(eb?.notes) ? eb.notes : []) {
-        const corde = borne(nb?.corde, 0, cordes.length - 1, null);
-        if (corde === null) continue;
+        const corde = auPiano ? 0 : borne(nb?.corde, 0, cordes.length - 1, null);
+        const frette = auPiano ? borne(nb?.frette, 0, 127, null) : borne(nb?.frette, 0, fiche.casesMax, 0);
+        if (corde === null || frette === null) continue;
         // Doublon sur la même corde : physiquement impossible, et le rendu poserait deux chiffres
-        // l'un sur l'autre. Le premier gagne.
-        if (notes.some(n => n.corde === corde)) continue;
-        notes.push(creerNote(corde, borne(nb?.frette, 0, fiche.casesMax, 0), {
+        // l'un sur l'autre. Le premier gagne. (Au piano, c'est deux fois la même touche.)
+        if (notes.some(n => (auPiano ? n.frette === frette : n.corde === corde))) continue;
+        notes.push(creerNote(corde, frette, {
             lien: LIENS[nb?.lien] ? nb.lien : null,
             bend: nb?.bend && Number.isFinite(Number(nb.bend.demiTons))
                 ? { demiTons: Math.min(6, Math.max(0.5, Number(nb.bend.demiTons))) } : null,
@@ -761,7 +766,8 @@ export function normaliser(brut) {
     const fiche = INSTRUMENTS[instrument];
 
     let cordes = Array.isArray(brut.piste?.accordage?.cordes) ? brut.piste.accordage.cordes.map(v => borne(v, 0, 127, 40)) : null;
-    if (!cordes || cordes.length < 3 || cordes.length > 8) cordes = accordageParDefaut(instrument).cordes;
+    // Le piano n'a jamais de cordes, quoi qu'en dise le fichier : c'est leur absence qui dit « `frette` est une hauteur ».
+    if (instrument === 'piano' || !cordes || cordes.length < 3 || cordes.length > 8) cordes = accordageParDefaut(instrument).cordes;
 
     const partition = {
         format: FORMAT,

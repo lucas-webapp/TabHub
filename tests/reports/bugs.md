@@ -8,7 +8,7 @@ les **écrans** concernés, et l'état (ouvert, corrigé, décidé sans changeme
 # Lot 1 — écriture
 
 ## F1-1 — Au piano, toutes les notes sont perdues au rechargement (vu dès le lot 1)
-**BLOQUANT, perte de données.** Ouvert. Tous les écrans.
+**BLOQUANT, perte de données.** **Corrigé le 23/12.** Tous les écrans.
 Étapes : nouvelle tablature, piano, cliquer deux notes (si4, sol4), attendre une seconde, recharger la page. Attendu : si4 et sol4. Observé : deux notes **0**.
 Un accord n'en garde qu'une. Passe par `normaliser` (`src/model/score.js`, `normaliserEvenement`) : la case est bornée à `casesMax`, qui vaut 0 au piano, et deux notes sur la
 même « corde » sont réduites à une. Tout ce qui rouvre un morceau y passe : rechargement, `.json`, versions, nuage. Le `.json` exporté, lui, contient encore les bonnes notes (vérifié au lot 4), mais le rouvrir les perd aussi. Un MIDI importé au piano de même.
@@ -83,7 +83,7 @@ invisibles. La hauteur de la feuille ne compte pas ce qui descend sous la clé d
 `.json`, MIDI, MusicXML et PDF sont fidèles pour tout le corpus de guitare et de basse. Au piano, voir F1-1.
 
 ## F4-1 — Ouvrir un `.json` qui n'est pas de TabHub remplace le morceau par une page vide
-**GRAVE.** Ouvert. Étapes : morceau ouvert, Fichiers, Ouvrir, choisir n'importe quel autre `.json` (ou `[]`). Attendu : « ce n'est pas un fichier TabHub ». Observé : accepté comme un morceau neuf,
+**GRAVE.** **Corrigé le 23/12.** Étapes : morceau ouvert, Fichiers, Ouvrir, choisir n'importe quel autre `.json` (ou `[]`). Attendu : « ce n'est pas un fichier TabHub ». Observé : accepté comme un morceau neuf,
 « Sans titre », à la place du morceau. La question d'avertissement ne vient que s'il y a des changements non exportés. L'ancien reste dans « Versions précédentes ».
 
 ## F2-1 — Le MIDI exporté ne joue pas les reprises
@@ -103,7 +103,7 @@ invisibles. La hauteur de la feuille ne compte pas ce qui descend sous la clé d
 Le nuage (simulé) a tout passé : hors ligne, conflit, réception pendant la frappe, réseau lent, corbeille, sauvegarde complète.
 
 ## M4-1 — Le même morceau ouvert dans deux fenêtres : la dernière qui écrit efface l'autre, en silence
-**GRAVE, perte de données.** Ouvert. Étapes : ouvrir TabHub deux fois sur le même morceau, écrire une note dans A, puis une dans B, recharger. Observé : la note de A a disparu, aucun message.
+**GRAVE, perte de données.** **Corrigé le 23/12.** Étapes : ouvrir TabHub deux fois sur le même morceau, écrire une note dans A, puis une dans B, recharger. Observé : la note de A a disparu, aucun message.
 Deux morceaux différents, eux, survivent.
 
 ## M1-1 — La dernière frappe se perd si on recharge ou ferme dans les 0,7 seconde
@@ -118,7 +118,7 @@ Deux morceaux différents, eux, survivent.
 # Lot 6 — tactile
 
 ## T2-1 — Téléphone : lever le doigt après un appui long déclenche une action du menu
-**GRAVE** (le morceau change sans qu'on l'ait demandé). Ouvert. Android et taille iPhone, pas la tablette. Étapes : appui long sur une note, lever le doigt sans bouger. Attendu : le menu reste ouvert.
+**GRAVE** (le morceau change sans qu'on l'ait demandé). **Corrigé le 23/12.** Android et taille iPhone, pas la tablette. Étapes : appui long sur une note, lever le doigt sans bouger. Attendu : le menu reste ouvert.
 Observé : l'entrée placée sous le doigt est choisie, « Ajouter une mesure avant » dans nos essais ; selon l'endroit, ce serait une autre. Le menu, trop grand pour s'ouvrir à côté du doigt, est poussé dessous.
 Toucher simulé sur Chromium : **à confirmer sur un vrai téléphone**. Le banc tactile ne le voit pas : il envoie le lever du doigt à la fenêtre, pas à ce qui est dessous.
 

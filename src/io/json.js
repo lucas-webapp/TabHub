@@ -53,6 +53,17 @@ export async function enregistrerPartition(partition, racine) {
  * Les erreurs remontent avec un message en clair — « ce n'est pas un fichier TabHub » vaut mieux
  * qu'une exception dans la console.
  */
+/**
+ * CE JSON EST-IL UN MORCEAU ? `normaliser` répare tout, y compris ce qui n'a rien d'une partition : n'importe quel `.json` (un
+ * `package.json`, un tableau vide) devenait un « Sans titre » vierge, ouvert À LA PLACE du morceau. On exige donc ce que tout
+ * fichier TabHub porte depuis la première version : au moins une mesure, avec ses voix ou (format 1) ses évènements à plat.
+ * Le champ `format` n'est pas exigé : les plus anciens fichiers ne l'ont pas tous.
+ */
+export function estUnMorceau(brut) {
+    return !!brut && typeof brut === 'object' && Array.isArray(brut.mesures)
+        && brut.mesures.some(m => m && (Array.isArray(m.voix) || Array.isArray(m.evenements)));
+}
+
 export async function lireFichierPartition(fichier) {
     if (!fichier) throw new Error('Aucun fichier sélectionné.');
     if (fichier.size > 12 * 1024 * 1024) throw new Error('Fichier trop volumineux pour une tablature (plus de 12 Mo).');
@@ -63,5 +74,9 @@ export async function lireFichierPartition(fichier) {
     } catch (err) {
         throw new Error('Fichier illisible : ce n\'est pas du JSON valide.');
     }
+    if (brut?.format === 'tabhub-sauvegarde') {
+        throw new Error('C\'est une sauvegarde complète : elle s\'importe depuis la fenêtre du nuage. Le morceau en cours n\'a pas changé.');
+    }
+    if (!estUnMorceau(brut)) throw new Error('Ce n\'est pas un morceau TabHub. Le morceau en cours n\'a pas changé.');
     return normaliser(brut);
 }

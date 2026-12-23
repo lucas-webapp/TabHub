@@ -31,7 +31,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('tactile');
 
 (async () => {
-    plan(49);
+    plan(52);
     // Un iPhone de taille courante, avec le tactile réellement actif — sans quoi
     // `pointerType` resterait 'mouse' et rien de ce qui suit ne serait éprouvé pour de vrai.
     const { page, erreurs, fermer } = await ouvrirApp({
@@ -196,6 +196,26 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         check(await menu.isVisible(), 'et il reste ouvert quand le doigt se lève, le temps de choisir');
         await page.keyboard.press('Escape');
         await page.waitForTimeout(100);
+
+        // LE VRAI LEVER DU DOIGT, cette fois : un contact envoyé au navigateur, qui décide lui-même de ce qui est dessous et y
+        // fait naître le clic. Les évènements ci-dessus partent vers `window` et ne pouvaient pas voir le défaut : le menu,
+        // poussé SOUS le doigt, recevait ce clic et exécutait l'entrée qui s'y trouvait.
+        const doigt = await page.context().newCDPSession(page);
+        const contact = (type, q) => doigt.send('Input.dispatchTouchEvent', { type, touchPoints: q ? [{ x: q.x, y: q.y }] : [] });
+        const mesures = () => page.evaluate(() => JSON.stringify(window.app.editeur.partition.mesures));
+        const avantAppui = await mesures();
+        p = await pointDeLaCase(1);
+        await contact('touchStart', p); await page.waitForTimeout(800); await contact('touchEnd'); await page.waitForTimeout(250);
+        const dessous = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('#menu-contextuel button'), p);
+        check(dessous && await menu.isVisible() && await mesures() === avantAppui,
+            'LEVER LE DOIGT NE CHOISIT RIEN, alors qu\'une entrée du menu est bien dessous : le menu reste ouvert, le morceau est intact');
+        const bas = await menu.evaluate((m) => { const b = m.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight; });
+        check(bas, 'et le menu tient en entier dans la hauteur de l\'écran');
+        await menu.locator('button', { hasText: 'Ajouter une mesure après' }).tap();
+        await page.waitForTimeout(200);
+        check(!(await menu.isVisible()) && await mesures() !== avantAppui, 'le geste SUIVANT, lui, choisit bien l\'entrée touchée');
+        await page.keyboard.press('Control+z');
+        await page.waitForTimeout(150);
 
         // --- Le GLISSER ne lassote plus : il défile -----------------------------------------------------
         // Le curseur est relevé ICI, juste avant le glisser : l'appui long ci-dessus l'a lui-même

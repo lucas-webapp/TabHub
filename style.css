@@ -1008,6 +1008,8 @@ input.champ[type="number"] { width: 54px; text-align: center; }
     background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
     box-shadow: 0 14px 38px rgba(0, 0, 0, .55);
     padding: 6px; display: flex; flex-direction: column; gap: 1px;
+    /* Jamais plus haut que l'écran : sur un petit téléphone, les dernières entrées sortaient par le bas. Au-delà, il défile. */
+    box-sizing: border-box; max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain;
 }
 .menu-contextuel[hidden] { display: none; }
 .menu-contextuel button {

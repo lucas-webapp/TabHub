@@ -8,7 +8,7 @@ const creerHarnais = require('./_harness.js');
 const { check, exiger, plan, bilan } = creerHarnais('modèle');
 
 (async () => {
-    plan(34);
+    plan(39);
     const T = await import('../src/model/theory.js');
     const D = await import('../src/model/duration.js');
     const I = await import('../src/model/instruments.js');
@@ -76,6 +76,25 @@ const { check, exiger, plan, bilan } = creerHarnais('modèle');
     check(n0.duree.valeur === 4, 'une durée nulle est ramenée à la noire — sinon la lecture boucle sur du vide');
     check(n0.notes[0].corde <= 5 && n0.notes[0].frette <= 24, 'corde et case hors bornes sont ramenées dans le manche');
     check(n0.notes.length === 1, 'deux notes sur la MÊME corde : physiquement impossible, la seconde est écartée');
+
+    // --- LE PIANO : la « case » est une hauteur (défaut F1-1, toutes les notes remises à 0) ----------------------------
+    const pn = S.creerPartition('piano');
+    pn.mesures[0].voix[0].evenements = [S.creerEvenement({ valeur: 1 }, [S.creerNote(0, 60), S.creerNote(0, 64), S.creerNote(0, 96), S.creerNote(0, 64)])];
+    const relu = S.normaliser(JSON.parse(JSON.stringify(pn)));
+    const hauteurs = relu.mesures[0].voix[0].evenements[0].notes.map(n => S.hauteurDeNote(relu, n)).join(' ');
+    check(hauteurs === '60 64 96', `au piano, l'accord relu garde ses hauteurs, chaque touche une seule fois (lu : ${hauteurs})`);
+    const fou = S.normaliser({ piste: { instrument: 'piano', accordage: { cordes: [64, 59, 55, 50, 45, 40] } }, mesures: [{ voix: [{ evenements: [{ duree: { valeur: 4 }, notes: [{ corde: 3, frette: 999 }, { corde: 0 }] }] }] }] });
+    const nf = fou.mesures[0].voix[0].evenements[0].notes;
+    check(fou.piste.accordage.cordes.length === 0 && nf.length === 1 && nf[0].frette === 127, 'un piano n\'a jamais de cordes, une hauteur folle est bornée, une note sans hauteur est écartée');
+
+    // --- UN .json QUI N'EST PAS UN MORCEAU est refusé (défaut F4-1 : il s'ouvrait en page vide, à la place du morceau) ----
+    const { lireFichierPartition } = await import('../src/io/json.js');
+    const ouvrirJson = async (v) => { const t = typeof v === 'string' ? v : JSON.stringify(v); try { await lireFichierPartition({ size: t.length, text: async () => t }); return 'ouvert'; } catch (e) { return e.message; } };
+    const refuses = [[], null, 42, {}, { nom: 'autre', liste: [1] }, { mesures: [] }, { mesures: [1, 'a'] }, { mesures: 'x' }];
+    const faux = []; for (const v of refuses) { const r = await ouvrirJson(v); if (!/pas un morceau TabHub/.test(r)) faux.push(JSON.stringify(v) + ' → ' + r); }
+    check(!faux.length, `ce qui n'est pas un morceau est refusé avec un message clair${faux.length ? ' — ' + faux.join(' | ') : ''}`);
+    check(/sauvegarde complète/.test(await ouvrirJson({ format: 'tabhub-sauvegarde', morceaux: [] })), 'une sauvegarde complète est reconnue, et le message dit où l\'importer');
+    check(await ouvrirJson({ mesures: [{ evenements: [] }] }) === 'ouvert' && await ouvrirJson(p) === 'ouvert', 'un ancien fichier (sans `format`, évènements à plat) et un fichier d\'aujourd\'hui s\'ouvrent toujours');
 
     bilan();
 })().catch(err => { console.error(err); process.exit(1); });

@@ -23,7 +23,7 @@ const { ouvrirApp, chargerPlaywright, URL_BASE } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('deux fenêtres');
 
 (async () => {
-    plan(14);
+    plan(22);
     // DEUX PAGES DANS LE MÊME CONTEXTE, et c'est la seule façon de reproduire le cas : deux contextes
     // Playwright distincts ont chacun leur `localStorage` et leur origine privée, donc ne partagent
     // RIEN — le banc passerait sans rien éprouver.
@@ -179,6 +179,42 @@ const { check, exiger, plan, bilan } = creerHarnais('deux fenêtres');
         const apresRechargement = await a.evaluate(() => window.app.onglets.length);
         check(apresRechargement === recharge,
             `AU RECHARGEMENT, la fenêtre retrouve TOUT ce que le brouillon porte, y compris ce qui vient de l'autre fenêtre (${recharge} morceaux dans le brouillon, ${apresRechargement} onglets rouverts)`);
+
+        // ─────────── LE MÊME MORCEAU dans deux fenêtres (défaut M4-1) ───────────
+        await b.close();
+        await a.evaluate(() => { clearTimeout(window.app._minuterieBrouillon); localStorage.removeItem('tabhub.brouillon'); });
+        await a.evaluate(() => {
+            const ap = window.app; ap.onglets = [{ etat: null }]; ap.ongletActif = 0; ap.editeur.nouveau('guitare');
+            ap.editeur.partition.meta.titre = 'Duo'; ap._ecrireBrouillon();
+        });
+        const b2 = await ouvrir('B2');
+        const lire = (p) => p.evaluate(() => ({ tempo: window.app.editeur.partition.meta.tempo, titre: window.app.editeur.partition.meta.titre, onglets: window.app.onglets.length, message: document.getElementById('message').textContent }));
+        const brouillon = () => a.evaluate(() => JSON.parse(localStorage.getItem('tabhub.brouillon')).onglets.map(p => `${p.meta.titre.slice(0, 5)}:${p.meta.tempo}`).sort());
+        // 1. A écrit, B n'a rien changé : B prend la version de A, tout de suite.
+        await a.evaluate(() => { window.app.editeur.definirTempo(77); window.app._ecrireBrouillon(); });
+        await b2.waitForTimeout(300);
+        let vu = await lire(b2);
+        check(vu.tempo === 77 && vu.onglets === 1 && vu.titre === 'Duo', `B, qui n'a rien changé, montre aussitôt la version de A (tempo ${vu.tempo}, ${vu.onglets} onglet)`);
+        await b2.evaluate(() => window.app._ecrireBrouillon());
+        await a.waitForTimeout(300);
+        check((await a.evaluate(() => window.app.editeur.peutAnnuler())), 'et A garde son historique : sa propre version, revenue par B, ne compte pas comme un changement');
+        // 2. Les deux ont changé quelque chose AVANT que l'une des deux n'écrive.
+        await a.evaluate(() => { clearTimeout(window.app._minuterieBrouillon); window.app.editeur.definirTempo(88); clearTimeout(window.app._minuterieBrouillon); });
+        await b2.evaluate(() => { window.app.editeur.definirTempo(99); window.app._ecrireBrouillon(); });
+        await a.waitForTimeout(200);
+        check((await lire(a)).tempo === 88, 'A, qui a un changement en cours, ne le perd pas quand B écrit');
+        await a.evaluate(() => window.app._ecrireBrouillon());
+        check(JSON.stringify(await brouillon()) === '["Duo (:88","Duo:99"]', `CHANGÉ DES DEUX CÔTÉS : les deux versions sont gardées (lu : ${JSON.stringify(await brouillon())})`);
+        vu = await lire(a);
+        check(/deuxième fenêtre/.test(vu.titre) && /autre fenêtre/.test(vu.message), `et c'est DIT, dans le titre et par un message (« ${vu.message.slice(0, 60)}… »)`);
+        await a.evaluate(() => { window.app.editeur.annuler(); window.app._ecrireBrouillon(); });
+        check(JSON.stringify(await brouillon()) === '["Duo (:120","Duo:99"]', `annuler dans A ne lui rend pas son ancienne identité (lu : ${JSON.stringify(await brouillon())})`);
+        await b2.waitForTimeout(300);
+        check((await lire(b2)).tempo === 99 && (await lire(b2)).titre === 'Duo', 'et B, pendant ce temps, n\'a rien vu bouger');
+        // 3. Une écriture de B qui n'a rien changé n'efface pas ce que A vient d'écrire, même sans l'évènement `storage` (page gelée).
+        await a.evaluate(() => { const j = JSON.parse(localStorage.getItem('tabhub.brouillon')); j.onglets.find(p => p.meta.titre === 'Duo').meta.tempo = 111; window.__j = JSON.stringify(j); });
+        await b2.evaluate((j) => { localStorage.setItem('tabhub.brouillon', j); window.app._ecrireBrouillon(); }, await a.evaluate(() => window.__j));
+        check((await brouillon()).includes('Duo:111') && (await lire(b2)).tempo === 111, `une fenêtre restée en arrière reprend la version plus récente au lieu de l'effacer (lu : ${JSON.stringify(await brouillon())})`);
 
         check(erreurs.length === 0, `aucune erreur JavaScript${erreurs.length ? ' — ' + erreurs.join(' | ') : ''}`);
     } finally { await navigateur.close(); }

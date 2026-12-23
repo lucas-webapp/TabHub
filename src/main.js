@@ -36,7 +36,7 @@ import { mettreEnPage, pasDeLaPosition, CLEFS } from './engine/layout.js';
 import { rendreSvg, PALETTE } from './render/svg.js';
 import { Lecteur } from './audio/player.js';
 import { mesurerLecture } from './audio/precision.js';
-import { enregistrerPartition, lireFichierPartition, telecharger } from './io/json.js';
+import { enregistrerPartition, estUnMorceau, lireFichierPartition, telecharger } from './io/json.js';
 import { lireVersions, archiver, supprimerVersion, viderVersions, daterVersion, MAX_VERSIONS } from './io/versions.js';
 import { exporterPdf, preparerPdf, FORMATS, JEUX_MARGES, BORNES_PDF, PALETTE_PDF } from './io/pdf.js';
 import { exporterMidi, exporterMidiParPartie, analyserFichierMidi, analyserZonesManche, construirePartitionDepuisMidi, detecterRythme } from './io/midi.js';
@@ -157,6 +157,17 @@ const empreintePourNuage = (p) => JSON.stringify([
     JSON.stringify({ ...p, mesures: undefined }, (cle, v) => (cle === 'modifieLe' ? undefined : v)),
     JSON.stringify(p.mesures, (cle, v) => (cle === 'id' ? undefined : v)),
 ]);
+/**
+ * L'EMPREINTE D'UN MORCEAU ENTRE DEUX FENÊTRES : le même contenu, quelle que soit la façon de l'écrire. Plus stricte que celle
+ * du nuage : l'ordre des champs ne compte pas, et « absent », `false` et `null` se valent (retaper une note fantôme EFFACE le
+ * champ, relire le morceau le remet à `false`). Sans cela, deux fenêtres se croiraient modifiées l'une par l'autre sans fin.
+ */
+function empreinteFenetres(p) {
+    const net = (v) => (Array.isArray(v) ? v.map(net) : v && typeof v === 'object'
+        ? Object.keys(v).sort().filter(c => c !== 'modifieLe' && v[c] != null && v[c] !== false).map(c => [c, net(v[c])]) : v);
+    const { mesures, ...reste } = p || {};
+    return JSON.stringify([net(reste), net(JSON.parse(JSON.stringify(mesures || [], (c, v) => (c === 'id' ? undefined : v))))]);
+}
 // LE REPÈRE DE FRAÎCHEUR : quand le travail a-t-il été mis à l'abri dans un FICHIER pour la dernière
 // fois ? Distinct du brouillon, qui n'est qu'un état du navigateur (voir _ecrireBrouillon) : c'est
 // justement la différence entre les deux qu'on rappelle.
@@ -384,6 +395,13 @@ class TabHubApp {
         // _fusionnerBrouillon) : c'est ce qui distingue « je ne l'ai pas » de « je l'ai fermé », et
         // donc ce qui empêche un onglet fermé de revenir à la première écriture suivante.
         this._connusIci = new Set();
+        // CE QUE LE BROUILLON CONTENAIT LA DERNIÈRE FOIS QU'ON L'A LU OU ÉCRIT, morceau par morceau (clé → empreintes). Ce qui
+        // n'y ressemble plus a été écrit par une AUTRE fenêtre : voir _accorderFenetres.
+        this._vusAuBrouillon = new Map();
+        window.addEventListener('storage', (e) => {
+            if (e.key !== CLE_BROUILLON || !e.newValue) return;
+            try { this._accorderFenetres(this._morceauxDuBrouillon(e.newValue)); } catch (err) { /* illisible : rien à reprendre */ }
+        });
         // Le geste dont on montre l'effet à l'avance, ou null. Voir marquesApercu.
         this._apercuAction = null;
         // PLAGE DE MESURES SÉLECTIONNÉE — `{ ancre, fin }`, deux numéros de mesure, dans n'importe
@@ -2796,13 +2814,62 @@ class TabHubApp {
      * écriture suivante — et une seule règle couvre les deux gestes (fermer, remplacer) sans rien
      * avoir à noter à chaque appel.
      */
+    /** Les morceaux d'un brouillon brut, ancien format (une partition nue) compris. Lève si ce n'est pas du JSON. */
+    _morceauxDuBrouillon(brut) {
+        const lu = brut ? JSON.parse(brut) : null;
+        return Array.isArray(lu?.onglets) ? lu.onglets : (lu?.mesures ? [lu] : []);
+    }
+
+    /**
+     * LE MÊME MORCEAU OUVERT DANS DEUX FENÊTRES. La fusion (voir _fusionnerBrouillon) protège deux morceaux DIFFÉRENTS ; sur le
+     * même, la dernière fenêtre à écrire effaçait le travail de l'autre sans un mot. Deux cas, et aucun n'écrase :
+     *   • on n'a RIEN changé ici depuis la dernière lecture : on prend la version de l'autre fenêtre ;
+     *   • on a changé quelque chose des deux côtés : la nôtre devient un morceau À PART (nouvelle identité, titre qui le dit),
+     *     et celle de l'autre fenêtre reste ce qu'elle est.
+     * Appelé dès qu'une autre fenêtre écrit (évènement `storage`), ce qui rend le second cas rare, et avant chacune de nos
+     * écritures (`ecriture`), seul moment où l'on doit trancher.
+     */
+    _accorderFenetres(stockes, { ecriture = false } = {}) {
+        const cles = new Map();     // clé → index de NOS onglets
+        this.partitionsParOnglet().forEach((p, i) => { if (p) { const c = this._cleMorceau(p); cles.set(c, [...(cles.get(c) || []), i]); } });
+        for (const [cle, index] of cles) {
+            const venus = stockes.filter(p => this._cleMorceau(p) === cle);
+            if (!venus.length) continue;
+            const vues = this._vusAuBrouillon.get(cle) || new Set();
+            const notres = index.map(i => empreinteFenetres(this.partitionsParOnglet()[i]));
+            const venu = venus.find(p => { const e = empreinteFenetres(p); return !vues.has(e) && !notres.includes(e); });
+            if (!venu) continue;
+            if (index.length === 1 && vues.has(notres[0])) {
+                const partition = normaliser(venu);
+                this._vusAuBrouillon.set(cle, new Set([empreinteFenetres(venu), empreinteFenetres(partition)]));
+                this._remplacerDansOnglet(index[0], partition, 'Morceau mis à jour : tu viens de le modifier dans une autre fenêtre');
+            } else if (ecriture) {
+                index.forEach((i, k) => this._detacherOnglet(i, k));
+                // Il n'est plus à nous : la fusion doit le GARDER comme le morceau d'une autre fenêtre.
+                this._connusIci.delete(cle);
+                this._vusAuBrouillon.delete(cle);
+            }
+        }
+    }
+
+    /** Fait du morceau de l'onglet `i` un morceau à part, historique d'annulation compris (sinon Ctrl+Z lui rendrait son ancienne identité). */
+    _detacherOnglet(i, rang = 0) {
+        const actif = i === this.ongletActif, porteur = actif ? this.editeur : this.onglets[i].etat;
+        const heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        const creeLe = new Date(Date.now() + rang).toISOString();
+        const titre = `${(porteur.partition.meta.titre || 'Sans titre').slice(0, 160)} (deuxième fenêtre, ${heure})`;
+        for (const p of [porteur.partition, ...[...(porteur.passe || []), ...(porteur.futur || [])].map(e => e.etat)]) {
+            if (p?.meta) Object.assign(p.meta, { creeLe, titre });
+        }
+        if (actif) this.editeur.prevenir('document'); else this.rafraichirOnglets();
+        this.message(`Ce morceau a aussi été modifié dans une autre fenêtre. Les deux versions sont gardées : celle-ci s'appelle maintenant « ${titre} »`, 9000);
+    }
+
     _fusionnerBrouillon(miens) {
         for (const p of miens) this._connusIci.add(this._cleMorceau(p));
         let etrangers = [];
         try {
-            const brut = localStorage.getItem(CLE_BROUILLON);
-            const lu = brut ? JSON.parse(brut) : null;
-            const stockes = Array.isArray(lu?.onglets) ? lu.onglets : (lu?.mesures ? [lu] : []);
+            const stockes = this._morceauxDuBrouillon(localStorage.getItem(CLE_BROUILLON));
             const cles = new Set(miens.map(p => this._cleMorceau(p)));
             etrangers = stockes.filter(p => {
                 const c = this._cleMorceau(p);
@@ -2812,6 +2879,16 @@ class TabHubApp {
         // LES NÔTRES D'ABORD : `actif` est un index, et il doit continuer de désigner l'onglet qu'on
         // regarde. Les morceaux des autres fenêtres viennent après, sans changer notre numérotation.
         return { onglets: [...miens, ...etrangers], etrangers: etrangers.length };
+    }
+
+    _noterVu(p, cle = this._cleMorceau(p)) {
+        if (!this._vusAuBrouillon.has(cle)) this._vusAuBrouillon.set(cle, new Set());
+        this._vusAuBrouillon.get(cle).add(empreinteFenetres(p));
+    }
+
+    /** Le morceau de chaque onglet, dans l'ordre : lu dans l'éditeur pour l'onglet actif, dans son état rangé pour les autres. */
+    partitionsParOnglet() {
+        return this.onglets.map((o, i) => (i === this.ongletActif ? this.editeur.partition : o.etat?.partition));
     }
 
     _ecrireBrouillon() {
@@ -2825,15 +2902,18 @@ class TabHubApp {
             // L'historique d'annulation n'y va PAS, comme il n'y allait pas avant : un Ctrl+Z qui
             // traverserait un rechargement de navigateur n'a jamais été promis, et les piles pèsent
             // une copie complète de la partition chacune.
-            const miens = this.onglets
-                .map((o, i) => (i === this.ongletActif ? this.editeur.partition : o.etat?.partition))
-                .filter(Boolean);
+            let stockes = [];
+            try { stockes = this._morceauxDuBrouillon(localStorage.getItem(CLE_BROUILLON)); } catch (e) { /* illisible : voir _fusionnerBrouillon */ }
+            this._accorderFenetres(stockes, { ecriture: true });
+            const miens = this.partitionsParOnglet().filter(Boolean);
             const { onglets } = this._fusionnerBrouillon(miens);
             localStorage.setItem(CLE_BROUILLON, JSON.stringify({
                 v: 2,
                 actif: this.ongletActif,
                 onglets,
             }));
+            this._vusAuBrouillon.clear();
+            for (const p of miens) this._noterVu(p);
             this._brouillonEcritLe = new Date();
             this.rafraichirEtatBrouillon();
             return null;
@@ -3481,6 +3561,9 @@ class TabHubApp {
             // CE QU'ON VIENT DE RESTAURER EST « CONNU ICI » : sans quoi fermer un onglet restauré le
             // ferait revenir, la fusion le prenant pour le morceau d'une autre fenêtre.
             for (const p of partitions) this._connusIci.add(this._cleMorceau(p));
+            // Deux empreintes : telle qu'écrite, et telle que relue (un vieux brouillon est réparé en passant).
+            for (const p of partitions) this._noterVu(p);
+            for (const p of this.partitionsParOnglet()) this._noterVu(p);
         } catch (err) {
             // Brouillon illisible : on repart d'une partition neuve, sans rien dire — mais l'état des
             // onglets doit redevenir cohérent, sans quoi la barre montrerait des onglets qui ne
@@ -3630,9 +3713,7 @@ class TabHubApp {
     /** Les partitions ouvertes, dans l'ordre des onglets : celle de l'éditeur pour l'onglet actif, celle
      *  de l'état rangé pour les autres (même règle que titresOnglets). */
     partitionsOuvertes() {
-        return this.onglets
-            .map((o, i) => (i === this.ongletActif ? this.editeur.partition : o.etat?.partition))
-            .filter(Boolean);
+        return this.partitionsParOnglet().filter(Boolean);
     }
 
     /** Aucune note, aucun titre donné : un onglet neuf. */
@@ -3769,6 +3850,11 @@ class TabHubApp {
             this.message(`« ${partition.meta.titre} » ouvert depuis le nuage`);
             return;
         }
+        this._remplacerDansOnglet(i, partition, 'Morceau mis à jour depuis un autre appareil');
+    }
+
+    /** Pose une version plus récente du morceau dans l'onglet qui le porte (reçue du nuage, ou d'une autre fenêtre). */
+    _remplacerDansOnglet(i, partition, annonce) {
         if (i === this.ongletActif) {
             // Le curseur reste où il était : `remplacer` le ramène au début, et se retrouver en mesure 1
             // parce qu'un autre appareil a enregistré serait une surprise de plus.
@@ -3778,7 +3864,7 @@ class TabHubApp {
             this.editeur.curseur = { ...curseur, decalage: 0 };
             this.editeur.corrigerCurseur();
             this.editeur.prevenir('document');
-            this.message('Morceau mis à jour depuis un autre appareil');
+            this.message(annonce);
         } else {
             const o = this.onglets[i];
             o.etat = { ...(o.etat || {}), partition, passe: [], futur: [] };
@@ -4017,7 +4103,7 @@ class TabHubApp {
                     this.message('Ce fichier n\'est pas une sauvegarde complète TabHub. Pour un seul morceau : Fichiers > Ouvrir.', 5000);
                     return;
                 }
-                await this.integrerSauvegarde(brut.morceaux.map(m => normaliser(m)));
+                await this.integrerSauvegarde(brut.morceaux.filter(estUnMorceau).map(m => normaliser(m)));
             } catch (err) {
                 this.message('Sauvegarde illisible : ' + (err?.message || 'erreur'), 5000);
             }
@@ -4212,6 +4298,11 @@ class TabHubApp {
         // mouvement franc.
         this.el.feuille.addEventListener('pointerdown', (e) => this.demarrerGeste(e));
         this.el.feuille.addEventListener('contextmenu', (e) => this.ouvrirMenuContextuel(e));
+        document.addEventListener('pointerdown', () => { this._menuAttendUnGeste = false; }, true);
+        // `detail` vaut 0 pour Entrée ou Espace sur une entrée : le clavier, lui, choisit toujours exprès.
+        this.el.menuContextuel.addEventListener('click', (e) => {
+            if (this._menuAttendUnGeste && e.detail > 0) { e.stopPropagation(); e.preventDefault(); }
+        }, true);
         this.el.zone.addEventListener('pointerdown', () => this.el.zone.focus());
         this.brancherZoomGeste();
         this.brancherSurvolBoucle();
@@ -4678,6 +4769,10 @@ class TabHubApp {
             menu.appendChild(b);
         }
         menu.hidden = false;
+        // LE DOIGT QUI A OUVERT LE MENU N'Y CHOISIT RIEN. Au téléphone, le menu est trop haut pour s'ouvrir à côté du doigt :
+        // il est poussé DESSOUS, et le lever du doigt cliquait l'entrée qui s'y trouvait (« Ajouter une mesure avant »). On
+        // attend donc un geste NEUF, un doigt posé après l'ouverture. Voir l'écouteur posé dans brancherInterface.
+        this._menuAttendUnGeste = true;
         this._positionnerPanneau(menu, { x: evenement.clientX, y: evenement.clientY });
         this._detacherMenuContextuel = this._fermerAuClicAilleurs(menu, () => this.fermerMenuContextuel());
     }

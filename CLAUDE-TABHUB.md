@@ -10,11 +10,11 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 - **À FAIRE MAINTENANT, DEMANDÉ PAR L'UTILISATEUR (23/12) : corriger les 35 défauts.** « Fais toutes les modifications. Commence par les 4 graves, puis les autres. »
   L'accord est donné : **commencer sans rien redemander**, dérouler les groupes dans l'ordre, sans s'arrêter entre eux (deux lignes de point après chacun).
-  Étapes, attendu et observé de chaque défaut : **`tests/reports/bugs.md`**. Rien n'est encore corrigé. Les pistes ci-dessous sont des lectures du code, **à mesurer avant de corriger**.
+  Étapes, attendu et observé de chaque défaut : **`tests/reports/bugs.md`**. Les pistes ci-dessous sont des lectures du code, **à mesurer avant de corriger**.
   - **Pour chaque groupe** : corriger ; tests du défaut au vert (`bash tests/lots.sh N`, un rouge restant doit être un défaut encore ouvert) ; banc ajouté ou complété + sabotages ;
     les 88 bancs ; état « corrigé » dans `bugs.md` ; case cochée ici ; un commit, un push sur la branche de travail, `ls-remote`. **Pas `main`, pas de pull request.**
   - **À la fin** : tous les lots et tous les bancs d'une traite, documents à jour, puis bilan court : ce qui est corrigé, ce qui ne l'est pas et pourquoi, ce qu'il doit vérifier sur Safari et iPhone.
-  - [ ] **1. Les 4 graves**
+  - [x] **1. Les 4 graves**
     - **F1-1** piano remis à 0 : `normaliserEvenement` (`src/model/score.js`) borne la case à `casesMax` (0 au piano) et réduit à une les notes de même « corde ». Au piano, garder la hauteur et
       dédoublonner par hauteur, pas par corde. Puis **retirer le contournement du piano** dans `tests/lots/_socle/corpus.js`. Un morceau déjà abîmé ne se répare pas : le dire.
     - **M4-1** même morceau dans deux fenêtres : `_fusionnerBrouillon` / `_ecrireBrouillon` (`src/main.js`), à clé égale (`_cleMorceau`) la nôtre gagne toujours. Voir qu'une autre fenêtre a écrit depuis
