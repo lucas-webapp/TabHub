@@ -111,7 +111,7 @@ const { check, exiger, plan, bilan } = creerHarnais('naviguer');
         const allerParLaBoite = async (valeur) => {
             await page.evaluate(() => { window.app.allerAUneMesure(); });
             await page.waitForTimeout(250);
-            await page.evaluate(() => { document.querySelector('.dialogue-champ').value = ''; });
+            await page.evaluate(() => { document.querySelector('.panneau-champ').value = ''; });
             await page.keyboard.type(String(valeur));
             await page.keyboard.press('Enter');
             await page.waitForTimeout(250);
@@ -135,7 +135,7 @@ const { check, exiger, plan, bilan } = creerHarnais('naviguer');
             window.app.el.zone.focus();
         });
         const lirePosition = () => page.evaluate(() => document.getElementById('info-position').textContent);
-        const champDialogue = () => page.$('.voile:not([hidden]) input');
+        const champDialogue = () => page.$('.panneau input');
 
         await preparer();
         await page.waitForTimeout(200);

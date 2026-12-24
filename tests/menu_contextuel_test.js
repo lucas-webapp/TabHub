@@ -51,7 +51,7 @@ const { check, exiger, plan, bilan } = creerHarnais('menu contextuel');
         await page.waitForTimeout(80);
         const menu = page.locator('#menu-contextuel');
         exiger(await menu.isVisible(), 'le clic droit ouvre le menu contextuel');
-        const textes = await menu.locator('button').allTextContents();
+        const textes = await menu.locator('button:not(.btn-effet)').allTextContents();
         // TROIS FAMILLES, dans cet ordre, chacune ajoutée par un retour utilisateur sans jamais
         // déplacer les précédentes : les quatre premières portent sur la NOTE (le clic droit
         // d'origine), les trois suivantes sur la MESURE (« ajoute des options pour ajouter une mesure
@@ -162,7 +162,7 @@ const { check, exiger, plan, bilan } = creerHarnais('menu contextuel');
         });
         await page.mouse.click(pM2.x, pM2.y, { button: 'right' });
         await page.waitForTimeout(200);
-        check((await menu.locator('button').allTextContents()).includes('Ne plus commencer une ligne ici'),
+        check((await menu.locator('button:not(.btn-effet)').allTextContents()).includes('Ne plus commencer une ligne ici'),
             'sur une mesure qui porte déjà un saut, l\'entrée propose de le RETIRER plutôt que de le reposer');
         await page.keyboard.press('Escape');
         await page.waitForTimeout(100);

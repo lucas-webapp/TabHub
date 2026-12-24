@@ -91,7 +91,7 @@ function glypheIconSvg(traits) {
 }
 
 /** Construit l'aperçu d'un bouton d'après son descripteur `apercu` (voir edit/raccourcis.js). */
-function rendreApercu(action) {
+export function rendreApercu(action) {
     if (action.figure) return figureSvg(action.figure);
     const a = action.apercu;
     if (!a) return `<span>${action.texte || action.libelle}</span>`;
@@ -455,40 +455,17 @@ export function construireBarreOutils(hote, editeur, actionsFichier = {}) {
     const gMesure = groupe('Écriture', 'ecriture', rangeeEcriture);
     cadres.ecriture = gMesure;
 
-    const selSignature = document.createElement('select');
-    selSignature.className = 'champ champ-signature';
-    selSignature.title = 'Signature rythmique de la mesure courante';
-    selSignature.setAttribute('aria-label', 'Signature rythmique');
-    // PAR FAMILLE, comme on les cherche ; « Autre… » pour toutes les autres, et pour choisir soi-même le découpage d'une irrégulière.
-    const option = (hote, s) => { const o = document.createElement('option'); o.value = o.textContent = nomDeSignature(s); hote.appendChild(o); };
-    for (const [nom, liste] of FAMILLES_SIGNATURES) {
-        const g = document.createElement('optgroup'); g.label = nom;
-        for (const t of liste) option(g, lireSignature(t));
-        selSignature.appendChild(g);
-    }
-    const autre = document.createElement('option'); autre.value = 'autre'; autre.textContent = 'Autre…'; selSignature.appendChild(autre);
+    // UN BOUTON QUI OUVRE UNE GRILLE (voir ui/panneaux-musique.js#panneauSignature) : seize signatures par famille et leurs découpages se
+    // choisissent des yeux, là où la longue liste se parcourait et où « 3+2+2 » devait s'écrire.
+    const selSignature = document.createElement('button');
+    selSignature.type = 'button'; selSignature.className = 'champ champ-signature'; selSignature.id = 'btn-signature';
+    selSignature.setAttribute('aria-haspopup', 'dialog'); selSignature.setAttribute('aria-expanded', 'false');
     const montrerSignature = (s) => {
-        // UNE SIGNATURE HORS LISTE S'AJOUTE : la case restait vide sur un 11/8 importé, comme si le morceau n'en avait pas.
-        const nom = nomDeSignature(s);
-        if (![...selSignature.options].some((o) => o.value === nom)) { selSignature.querySelector('.hors-liste')?.remove(); option(selSignature, s); selSignature.lastChild.className = 'hors-liste'; }
-        selSignature.value = nom;
+        selSignature.textContent = `${s.battements}/${s.unite}`;
+        selSignature.title = `Signature rythmique de la mesure courante : ${nomDeSignature(s)}`;
+        selSignature.setAttribute('aria-label', `Signature rythmique : ${nomDeSignature(s)}`);
     };
-    selSignature.addEventListener('change', async () => {
-        const actuelle = signatureEffective(editeur.partition, editeur.curseur.mesure);
-        let s = lireSignature(selSignature.value);
-        if (selSignature.value === 'autre') {
-            montrerSignature(actuelle);          // tant que rien n'est validé, la liste dit la vérité
-            const t = await actionsFichier.demanderTexte?.({
-                titre: 'Signature rythmique', etiquette: 'Signature', valeur: actuelle.groupes ? `${actuelle.groupes.join('+')}/${actuelle.unite}` : `${actuelle.battements}/${actuelle.unite}`, placeholder: '11/8',
-                texte: 'Par exemple 11/8. Pour choisir comment les croches se groupent, écris l\'addition : 2+2+3/8 ou 3+2+2/8.',
-            });
-            if (t === null || t === undefined) { actionsFichier.rendreLeFocus?.(); return; }
-            s = lireSignature(t);
-            if (!s) { actionsFichier.signalerErreur?.('Signature non comprise : écris-la comme 7/8 ou 3+2+2/8.'); actionsFichier.rendreLeFocus?.(); return; }
-        }
-        editeur.definirSignature(s.battements, s.unite, s.groupes);
-        actionsFichier.rendreLeFocus?.();
-    });
+    selSignature.addEventListener('click', () => actionsFichier.ouvrirSignature?.(selSignature));
     gMesure.appendChild(selSignature);
 
     // LA TONALITÉ, et non plus « l'armure ». Une version antérieure listait les quinze ARMURES, chacune

@@ -479,7 +479,7 @@ body.outils-gauche .groupe-outils { flex-wrap: wrap; justify-content: flex-start
 .btn-outil:has(.apercu-mot) { display: inline-flex; align-items: center; gap: 5px; }
 .apercu-mot { font-weight: 700; font-size: .78rem; }
 
-select.champ, input.champ {
+select.champ, input.champ, button.champ {
     height: var(--h-bouton); padding: 0 8px;
     background: var(--fond-bouton-sombre);
     border: 1px solid var(--btn-neutral-border); border-radius: 8px;
@@ -531,7 +531,7 @@ input.champ[type="number"] { width: 54px; text-align: center; }
    d'abord `.btn-mesures-ligne` pour hériter de ce bloc, et deux bancs de mesures-par-ligne se sont
    mis à compter dix boutons au lieu de six et deux actifs au lieu d'un. Leurs vérifications étaient
    justes ; c'était le DOM qui mentait sur ce que ces boutons étaient. */
-.btn-mesures-ligne, .btn-vitesse-valeur {
+.btn-mesures-ligne {
     min-width: 26px; height: var(--h-bouton); padding: 0 6px;
     display: inline-flex; align-items: center; justify-content: center;
     border-radius: 7px;
@@ -542,8 +542,8 @@ input.champ[type="number"] { width: 54px; text-align: center; }
     cursor: pointer;
     transition: background .12s, border-color .12s, color .12s;
 }
-.btn-mesures-ligne:hover, .btn-vitesse-valeur:hover { background: var(--fond-bouton-sombre-survol); color: var(--text-main); }
-.btn-mesures-ligne.actif, .btn-vitesse-valeur.actif {
+.btn-mesures-ligne:hover { background: var(--fond-bouton-sombre-survol); color: var(--text-main); }
+.btn-mesures-ligne.actif {
     background: linear-gradient(180deg, var(--btn-green-1) 0%, var(--btn-green-2) 100%);
     border-color: var(--btn-green-border);
     color: var(--btn-text);
@@ -575,40 +575,6 @@ input.champ[type="number"] { width: 54px; text-align: center; }
     background: linear-gradient(180deg,
         color-mix(in srgb, var(--accent) 16%, var(--btn-neutral-1)) 0%,
         color-mix(in srgb, var(--accent) 10%, var(--btn-neutral-2)) 100%);
-}
-
-/* LE RANG DES QUATRE VALEURS — un seul dans le DOM, deux portes d'entrée selon la place (voir
-   #groupe-vitesse-hote dans index.html, qui porte le pourquoi). SUR ORDINATEUR : un popover flottant
-   sous le bouton du bloc de lecture, aux mêmes mécanismes que tous les popovers de l'application
-   (voir main.js#basculerGroupeVitesse) — `position: fixed` posé par la classe, coordonnées par
-   _positionnerPanneau, fermeture par _fermerAuClicAilleurs. Il vit dans la zone « Affichage » mais
-   n'y paraît jamais : `display: none` tant qu'il n'est pas `.ouvert`, et `position: fixed` l'affranchit
-   ensuite de son parent.
-   C'EST LE CONTENANT (`.bloc-vitesse`) QUI S'OUVRE, jamais le rang qu'il porte : un enfant
-   `position: fixed` dont un ancêtre est `display: none` n'est pas rendu du tout — la boîte effacée
-   emporte tout son sous-arbre, `fixed` ou non. Ouvrir le rang seul n'aurait rien affiché. */
-.bloc-vitesse { display: none; }
-.groupe-vitesse { display: flex; align-items: center; gap: 4px; }
-.bloc-vitesse.ouvert {
-    display: flex; align-items: center; gap: 4px;
-    position: fixed; z-index: 70;
-    background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 6px;
-    width: max-content; max-width: calc(100vw - 16px);
-    box-shadow: 0 14px 38px rgba(0, 0, 0, .55);
-}
-/* Dans le popover d'ordinateur, l'étiquette ne sert à rien : le bouton qui vient de l'ouvrir porte
-   déjà le pourcentage, et le popover sort juste en dessous. Elle n'a de raison d'être que sur
-   téléphone, où ce rang voisine avec un zoom (voir plus bas). */
-.bloc-vitesse.ouvert .etiquette-popover { display: none; }
-/* De quoi loger « 100 % » sans serrer — le reste du dessin est partagé avec `.btn-mesures-ligne`
-   (voir plus haut, et pourquoi c'est bien DEUX classes). */
-.btn-vitesse-valeur { min-width: 42px; }
-/* ÉTIQUETTE DE SECTION dans un popover — le pendant de « Affichage » dans la barre, pour la même
-   raison : un rang de chiffres nus se lit mal sans être nommé. Discrète (même graisse et même
-   couleur que `.info-transport`), sur sa propre ligne. */
-.etiquette-popover {
-    display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--text-muted);
-    letter-spacing: .04em; margin-bottom: 4px;
 }
 
 /* ============================================================
@@ -1425,7 +1391,7 @@ body.avec-pave .dpad-flottant { display: grid; }
     .menu-contextuel button { padding: 12px 12px; }
     /* Les plus petites cibles restantes (défaut T3-1) : flèches de défilement, mesures par ligne, repère de position. */
     .fleche-outils:not(.invisible) { width: 40px; height: var(--h-bouton); }
-    .btn-mesures-ligne, .btn-vitesse-valeur { min-width: 40px; }
+    .btn-mesures-ligne { min-width: 40px; }
     #info-position { min-height: 40px; }
     /* Plus larges, les boutons « mesures par ligne » n'entraient plus dans leur moitié de barre sur une tablette tenue debout. */
     .transport-droite { flex: 0 0 auto; }
@@ -1642,7 +1608,7 @@ body.avec-pave .dpad-flottant { display: grid; }
        menu, la nôtre 9. `background-image` en toutes lettres, JAMAIS le raccourci `background` — il
        réécrirait au passage la couleur de fond posée par `select.champ` (le raccourci remet à leur
        défaut toutes les sous-propriétés qu'on ne cite pas), et le menu perdrait son fond sombre. */
-    [data-groupe="ecriture"] select.champ {
+    [data-groupe="ecriture"] :is(select.champ, .champ-signature) {
         appearance: none; -webkit-appearance: none;
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
         background-repeat: no-repeat;
@@ -1758,20 +1724,9 @@ body.avec-pave .dpad-flottant { display: grid; }
        Lecture/Stop (48px, arbitrés une fois à la mesure — voir juste au-dessus) et des cibles
        tactiles : un réglage qu'on touche deux fois par séance ne se paie pas sur les deux boutons
        les plus visés de l'application.
-       Le rang de valeurs rejoint donc le popover voisin, dont le bouton est DÉJÀ dans la barre — zéro
-       pixel de plus. C'est mot pour mot le raisonnement qui y a mis les loupes (voir plus bas), et
-       la même conclusion. Sélecteur composé, comme partout ici : il doit battre le `display:
+       Elle se règle dans le panneau du tempo, qu'un toucher sur le nombre ouvre ; le nombre passe au vert quand on ralentit. Sélecteur composé, comme partout ici : il doit battre le `display:
        inline-flex` de `.btn-transport-texte`. */
     .btn-transport-texte.btn-vitesse { display: none; }
-    /* TROISIÈME SECTION DU POPOVER « AFFICHAGE », après les loupes et les chiffres : même filet
-       horizontal de séparation, même largeur pleine. Elle est la seule à porter une étiquette
-       visible, parce qu'elle est la seule dont les valeurs (« 100 75 50 25 % ») pourraient passer
-       pour celles d'une voisine — un second zoom, par exemple. */
-    .groupe-mesures-ligne.ouvert .bloc-vitesse {
-        display: block;
-        border-top: 1px solid var(--border-groupe); padding-top: 6px; width: 100%;
-    }
-    .groupe-mesures-ligne.ouvert .groupe-vitesse { flex-wrap: wrap; }
     .btn-transport-texte.btn-mesures-ligne-bascule { display: inline-flex; }
     .groupe-mesures-ligne { display: none; }
     .groupe-mesures-ligne.ouvert {
@@ -2312,5 +2267,65 @@ button.etiquette-tempo:hover { border-color: var(--border); color: var(--text-ma
 body.depot::after { content: 'Lâche tes fichiers pour les importer'; position: fixed; inset: 10px; z-index: 90; display: grid; place-items: center; pointer-events: none;
     font-weight: 800; font-size: var(--fs-lg, 20px); color: var(--accent); background: rgba(0, 0, 0, .6); border: 2px dashed var(--accent); border-radius: 14px; }
 /* La liste des signatures ne prend pas la largeur de sa plus longue entrée : au téléphone, elle poussait la barre hors de l'écran. */
-[data-groupe="ecriture"] select.champ-signature { width: 70px; }
-@media (max-width: 480px) { [data-groupe="ecriture"] select.champ-signature { width: 52px; } }
+[data-groupe="ecriture"] .champ-signature { width: 70px; }
+@media (max-width: 480px) { [data-groupe="ecriture"] .champ-signature { width: 52px; } }
+
+/* ============================================================
+   PANNEAUX DE RÉGLAGE (ui/panneau.js) — sous leur bouton sur ordinateur, en feuille au bas de l'écran au téléphone, comme dans TrainHub.
+   ============================================================ */
+.panneau-fond { position: fixed; inset: 0; z-index: 79; }
+.panneau-fond-feuille { background: rgba(0, 0, 0, .42); }
+.panneau {
+    position: fixed; z-index: 80; box-sizing: border-box; display: flex; flex-direction: column; width: min(350px, calc(100vw - 16px)); max-height: calc(100dvh - 16px);
+    background: var(--card-bg); color: var(--text-main); border: 1px solid var(--border-groupe); border-radius: var(--radius); box-shadow: 0 14px 38px rgba(0, 0, 0, .55); outline: none;
+}
+.panneau-feuille { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: min(78dvh, calc(100dvh - 24px)); }
+.panneau-tete { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px 4px 14px; }
+.panneau-titre { flex: 1; min-width: 0; font-size: var(--fs-md); font-weight: 800; }
+.panneau-ok { padding: 0 14px; font-weight: 700; }
+.panneau-croix { width: var(--h-bouton); height: var(--h-bouton); background: none; border: none; color: var(--text-muted); font-size: 15px; cursor: pointer; border-radius: 8px; }
+.panneau-croix:hover { background: var(--fond-bouton-sombre-survol); color: var(--text-main); }
+.panneau-corps { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 6px 14px 14px; }
+.panneau-ligne { display: flex; flex-direction: column; gap: 6px; }
+.panneau-nom { font-size: var(--fs-xs); font-weight: 700; color: var(--text-muted); letter-spacing: .04em; }
+.panneau-aide { margin: 0; font-size: var(--fs-sm); line-height: 1.4; color: var(--text-muted); }
+.panneau-erreur { margin: 0; font-size: var(--fs-sm); line-height: 1.4; color: #f3a99a; }
+.panneau-erreur:empty { display: none; }
+.panneau-rang { display: flex; align-items: center; gap: 6px; }
+.panneau-rang > .btn-neutre, .panneau-rang > .btn-plein { flex: 0 0 auto; }
+.panneau-pas { min-width: var(--h-bouton); padding: 0 8px; font-variant-numeric: tabular-nums; }
+.panneau input.panneau-champ { flex: 1 1 60px; min-width: 0; width: 60px; height: var(--h-bouton); }
+.panneau input.panneau-champ-nombre { text-align: center; font-size: var(--fs-lg); font-weight: 800; font-variant-numeric: tabular-nums; }
+.panneau-taper { width: 100%; min-height: 46px; font-weight: 700; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.panneau-bascule { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; font-size: var(--fs-sm); }
+.panneau-bascule .valeur { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+.panneau input[type="range"] { width: 100%; accent-color: var(--accent); }
+.panneau-choix { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.panneau-choix-2 { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+.panneau-signatures { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); }
+.panneau-decoupages { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.panneau-segment { min-height: var(--h-bouton); padding: 0 6px; border: 1px solid var(--btn-neutral-border); border-radius: 8px; background: var(--fond-bouton-sombre); color: var(--text-main); font: 600 var(--fs-sm) var(--font); cursor: pointer; font-variant-numeric: tabular-nums; }
+.panneau-segment:hover { background: var(--fond-bouton-sombre-survol); }
+.panneau-segment.actif { background: rgba(0, 230, 118, .16); border-color: var(--btn-green-border); color: var(--accent); }
+
+.btn-icone.btn-options { width: 22px; margin-left: -4px; }
+.btn-icone.btn-options .icone { width: 13px; height: 13px; }
+#champ-tempo.ralenti { color: var(--accent); }
+#info-position { white-space: nowrap; }
+button.champ-signature {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 4px center;
+        background-size: 9px 6px;
+    padding-right: 15px; cursor: pointer; text-align: left; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+    #btn-decompte { display: none; }
+    .bloc-lecture .btn-icone.btn-options { width: 36px; margin-left: 0; }
+    #champ-tempo { cursor: pointer; }
+}
+
+/* Les effets de la note, en tête du menu du clic droit : une grille d'icônes plutôt que neuf lignes de plus. */
+.menu-contextuel .rangee-effets { display: grid; grid-template-columns: repeat(9, minmax(27px, 1fr)); gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--btn-neutral-border-hover); }
+#menu-contextuel .rangee-effets button { display: flex; align-items: center; justify-content: center; width: auto; min-height: var(--h-bouton); padding: 0; border: 1px solid transparent; }
+@media (pointer: coarse) { .menu-contextuel .rangee-effets { grid-template-columns: repeat(5, 1fr); } }
+#menu-contextuel .rangee-effets button.actif { color: var(--accent); background: rgba(0, 230, 118, .16); border-color: var(--btn-green-border); }

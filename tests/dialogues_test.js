@@ -39,6 +39,11 @@ const { check, exiger, plan, bilan } = creerHarnais('dialogues maison et garde-f
             window.confirm = (m) => { window.__natif.push('confirm:' + m); return true; };
         });
         const dialogue = () => page.evaluate(() => {
+            // UNE SAISIE SE FAIT SUR PLACE (ui/panneau.js), un garde-fou garde sa fenêtre (ui/dialogue.js) : on lit celui qui est ouvert.
+            const p = document.querySelector('.panneau');
+            if (p) return { ouvert: true, surPlace: true, titre: p.querySelector('.panneau-titre').textContent, texte: p.querySelector('.panneau-aide')?.textContent ?? '',
+                champVisible: !!p.querySelector('.panneau-champ'), focusChamp: document.activeElement === p.querySelector('.panneau-champ'),
+                boutons: [...p.querySelectorAll('button')].map(b => ({ t: b.getAttribute('aria-label') || b.textContent, c: b.className })) };
             const v = document.getElementById('fenetre-dialogue');
             return {
                 ouvert: !v.hidden,
@@ -57,8 +62,8 @@ const { check, exiger, plan, bilan } = creerHarnais('dialogues maison et garde-f
         await page.click('[data-action="annotation"]');
         await page.waitForTimeout(300);
         const d1 = await dialogue();
-        exiger(d1.ouvert && d1.champVisible,
-            'l\'annotation de section ouvre une fenêtre MAISON avec un champ de saisie');
+        exiger(d1.surPlace && d1.champVisible,
+            'l\'annotation de section se saisit SUR PLACE, dans un panneau maison');
         check(d1.titre === 'Annotation de section' && /vide pour la retirer/i.test(d1.texte),
             `elle porte un titre et une phrase d'explication (« ${d1.titre} »), là où prompt() n'avait qu'une ligne`);
         check(d1.focusChamp, 'et le curseur de frappe y est déjà : on vient écrire, pas chercher où cliquer');
@@ -75,7 +80,7 @@ const { check, exiger, plan, bilan } = creerHarnais('dialogues maison et garde-f
         const apres = await page.evaluate(() => ({
             annotation: window.app.editeur.partition.mesures[0].annotation,
             notes: JSON.stringify(window.app.editeur.mesureCourante().voix[0].evenements.map(e => e.notes.map(n => n.frette))),
-            ferme: document.getElementById('fenetre-dialogue').hidden,
+            ferme: !document.querySelector('.panneau'),
         }));
         check(apres.annotation === 'Couplet 7' && apres.ferme,
             'Entrée valide la saisie et referme la fenêtre');
@@ -89,14 +94,14 @@ const { check, exiger, plan, bilan } = creerHarnais('dialogues maison et garde-f
         await page.keyboard.press('Escape');
         await page.waitForTimeout(250);
         check(await page.evaluate(() => window.app.editeur.partition.mesures[0].annotation === 'Couplet 7'
-              && document.getElementById('fenetre-dialogue').hidden),
+              && !document.querySelector('.panneau')),
             'Échap referme sans rien changer — la valeur d\'avant reste en place');
 
         // Une saisie VIDE retire l'annotation : c'est la distinction vide/annulé, celle de prompt(),
         // dont les appelants dépendent.
         await page.click('[data-action="annotation"]');
         await page.waitForTimeout(250);
-        await page.evaluate(() => { document.querySelector('.dialogue-champ').value = ''; });
+        await page.evaluate(() => { document.querySelector('.panneau-champ').value = ''; });
         await page.keyboard.press('Enter');
         await page.waitForTimeout(250);
         check(!(await page.evaluate(() => window.app.editeur.partition.mesures[0].annotation)),
@@ -107,7 +112,7 @@ const { check, exiger, plan, bilan } = creerHarnais('dialogues maison et garde-f
         await page.waitForTimeout(250);
         const d2 = await dialogue();
         check(d2.ouvert && d2.titre === 'Nom d\'accord' && d2.champVisible,
-            'le nom d\'accord ouvre la même fenêtre, sur l\'évènement plutôt que la mesure');
+            'le nom d\'accord ouvre le même panneau, sur l\'évènement plutôt que la mesure');
         await page.keyboard.type('A7');
         await page.keyboard.press('Enter');
         await page.waitForTimeout(250);

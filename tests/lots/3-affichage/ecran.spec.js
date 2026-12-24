@@ -33,8 +33,7 @@ const FENETRES = {
     Réglages: ['#fenetre-reglages', bouton('#btn-reglages')], Aide: ['#fenetre-aide', bouton('#btn-aide')], Rythme: ['#fenetre-rythme', bouton('[data-action="aideRythme"]')],
     PDF: ['#fenetre-pdf', fichier('pdf')], Versions: ['#fenetre-versions', fichier('versions')], Nuage: ['#fenetre-nuage', (page) => page.evaluate(() => window.app.ouvrirNuage())],
     Exporter: ['#fenetre-exporter', fichier('exporter')], 'Mes morceaux': ['#fenetre-morceaux', fichier('morceaux')],
-    'Nom d\'accord': ['#fenetre-dialogue', bouton('[data-action="accord"]')], Annotation: ['#fenetre-dialogue', bouton('[data-action="annotation"]')],
-};
+    };
 for (const [nom, [sel, ouvrir]] of Object.entries(FENETRES)) test.describe(`A2 — fenêtre ${nom}`, () => {
     const lancer = async (page) => { await ouvrirMorceau(page, 'melodie'); test.skip(nom === 'Aide' && !(await page.locator('#btn-aide').isVisible()), 'raccourcis clavier : pas de bouton sur un écran tactile, c\'est voulu'); await ouvrir(page); await expect(page.locator(sel)).toBeVisible(); await page.waitForTimeout(350); };
     test('tient dans l\'écran, rien de caché ni de coupé', async ({ appli: page }) => { await lancer(page); expect(await cadree(page, sel + ' .fenetre')).toEqual([]); expect(await inspecter(page, sel)).toEqual([]); });
@@ -44,9 +43,9 @@ for (const [nom, [sel, ouvrir]] of Object.entries(FENETRES)) test.describe(`A2 �
         const p = b.y > 6 ? [v.width / 2, b.y / 2] : b.x > 6 ? [b.x / 2, v.height / 2] : null; test.skip(!p, 'la fenêtre occupe tout l\'écran : il n\'y a pas d\'à-côté'); await page.mouse.click(...p); await expect(page.locator(sel)).toBeHidden({ timeout: 1500 }); });
 });
 
-const MENUS = { Fichiers: ['#popover-fichiers', '#btn-fichiers'], Vitesse: ['#groupe-vitesse', '#btn-vitesse'], Affichage: ['#groupe-mesures-ligne', '#btn-mesures-ligne-bascule'], Effets: ['.groupe-outils[data-groupe="effet"]', '.btn-effets-bascule'], Repères: ['.groupe-outils[data-groupe="repere"]', '.btn-reperes-bascule'] };
+const MENUS = { Fichiers: ['#popover-fichiers', '#btn-fichiers'], Affichage: ['#groupe-mesures-ligne', '#btn-mesures-ligne-bascule'], Effets: ['.groupe-outils[data-groupe="effet"]', '.btn-effets-bascule'], Repères: ['.groupe-outils[data-groupe="repere"]', '.btn-reperes-bascule'] };
 for (const [nom, [sel, b]] of Object.entries(MENUS)) test(`A2 — menu ${nom} : entier à l'écran, se referme à côté et par Échap`, async ({ appli: page }) => {
-    await ouvrirMorceau(page, 'melodie'); if (!(await page.locator(b).isVisible())) { if (nom === 'Vitesse') await page.locator('#btn-mesures-ligne-bascule').click(); /* au téléphone, la vitesse est rangée dans Affichage */ expect(await page.locator(sel).isVisible(), 'pas replié ici : son contenu doit être visible').toBe(true); return; }
+    await ouvrirMorceau(page, 'melodie'); if (!(await page.locator(b).isVisible())) { expect(await page.locator(sel).isVisible(), 'pas replié ici : son contenu doit être visible').toBe(true); return; }
     for (const fermer of ['à côté', 'Échap']) {
         await page.locator(b).click(); await expect(page.locator(sel)).toBeVisible(); expect(await cadree(page, sel)).toEqual([]); expect(await inspecter(page, sel)).toEqual([]);
         if (fermer === 'Échap') await page.keyboard.press('Escape'); else { const z = await page.locator('#zone-partition').boundingBox(), m = await page.locator(sel).boundingBox(); await page.mouse.click(z.x + 6, m.y > z.y + 40 ? z.y + 12 : z.y + z.height - 12); }

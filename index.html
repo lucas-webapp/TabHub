@@ -29,14 +29,14 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="TabHub">
-    <link rel="stylesheet" href="style.css?v=202612240300">
+    <link rel="stylesheet" href="style.css?v=202612240400">
     <!-- L'EFFET VERRE (option, Réglages > Apparence) : verre.js pose data-glass / data-glass-bg sur <html> d'après les réglages de
          l'appareil, et il DOIT se charger ici, sans defer, pour le faire avant le premier affichage (sinon l'appli paraîtrait un
          instant sans verre, puis serait repeinte). verre.css n'a d'effet que sous html[data-glass="1"] : éteint, le rendu est celui
          d'avant — hors le réglage lui-même, qui se voit toujours. -->
-    <link rel="stylesheet" href="verre.css?v=202612240300">
-    <link rel="stylesheet" href="verre-surfaces.css?v=202612240300">
-    <script src="verre.js?v=202612240300" data-app="tabhub"></script>
+    <link rel="stylesheet" href="verre.css?v=202612240400">
+    <link rel="stylesheet" href="verre-surfaces.css?v=202612240400">
+    <script src="verre.js?v=202612240400" data-app="tabhub"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Bibliothèques vendues en local plutôt qu'appelées sur un CDN, comme dans HarmoHub : l'appli
          doit pouvoir tourner hors ligne, et une version figée ne peut pas changer sous nos pieds.
@@ -249,7 +249,7 @@
              fabriqués par un <template> dans ui/toolbar.js, justement parce que leur place naturelle
              est un balisage statique et que main.js les retrouve par leurs id : de retour dans
              index.html, le gabarit et le commentaire qui l'expliquait disparaissent tous les deux. -->
-        <button type="button" class="info-transport etiquette-tempo" id="btn-unite-tempo" aria-haspopup="true" title="Figure du tempo : noire, noire pointée… touchez pour changer">Tempo</button>
+        <button type="button" class="info-transport etiquette-tempo" id="btn-unite-tempo" aria-haspopup="dialog" title="Tempo : le taper en rythme, choisir la figure, ralentir" aria-expanded="false">Tempo</button>
         <input type="number" id="champ-tempo" class="champ" min="20" max="400" step="1" value="120" aria-label="Tempo en battements par minute">
         <!-- VITESSE DE TRAVAIL, À LA PLACE DE L'UNITÉ « BPM ». Ralentir pour déchiffrer est le geste
              le plus banal du travail instrumental, et il ne doit PAS passer par le champ Tempo :
@@ -262,12 +262,10 @@
              « 120 » dans un champ nommé « Tempo » se lit en bpm sans qu'on l'écrive, et le mot était
              de toute façon masqué sur téléphone. Le bouton, lui, montre en permanence le seul état
              qui puisse surprendre : à quelle vitesse ça va jouer.
-             UN POPOVER, PAS UN CYCLE : quatre valeurs derrière un bouton qui cycle obligeraient à
-             traverser 75 et 50 pour aller de 100 à 25. Et un RANG DE BOUTONS dans ce popover, jamais
-             un menu déroulant — même règle que « Affichage » juste à côté et que « Effets » dans la
-             barre d'outils. -->
+             IL OUVRE LE PANNEAU DU TEMPO, comme le mot « Tempo » : le nombre, la figure et la vitesse répondent à la même question, « à quelle
+             allure ? » (voir ui/panneaux-musique.js). -->
         <button type="button" id="btn-vitesse" class="btn-transport-texte btn-vitesse"
-            aria-haspopup="true" aria-expanded="false"></button>
+            aria-haspopup="dialog" aria-expanded="false"></button>
 
         <!-- LE CLIC SUR LA SUBDIVISION N'EST PLUS ICI : il a rejoint Réglages > Son (voir
              #champ-metronome-subdivision plus bas). Ce n'est pas une commande de lecture mais une
@@ -283,6 +281,11 @@
                 <path d="M12 15V8"/>
                 <circle cx="12" cy="6" r="1" fill="currentColor" stroke="none"/>
             </svg>
+        </button>
+        <!-- LA FLÈCHE DU MÉTRONOME : volume, croches, décompte, sans passer par les Réglages. Au téléphone elle prend la place du bouton de
+             décompte, que son panneau contient : la barre n'a pas un pixel de plus (voir style.css). Verte quand un décompte est réglé. -->
+        <button type="button" id="btn-metronome-options" class="btn-icone btn-options" title="Réglages du métronome : volume, croches, décompte" aria-label="Réglages du métronome" aria-haspopup="dialog" aria-expanded="false">
+            <svg class="icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
         </button>
         <!-- DÉCOMPTE : ICI, avec les commandes de lecture, et non dans les Réglages (retour
              utilisateur : « mettre une option pour le prendre en compte ou non AU MOMENT DE LA
@@ -333,7 +336,7 @@
              CONTENU s'enrichit. Les chiffres, eux, vivent dans un sous-groupe propre : leur
              constructeur vide son hôte (`innerHTML = ''`, voir construireBoutonsMesuresLigne), et les
              loupes posées à côté d'eux dans le même élément auraient disparu au premier redessin. -->
-        <div class="groupe-mesures-ligne" id="groupe-mesures-ligne" role="group" aria-label="Affichage de la partition et vitesse de lecture">
+        <div class="groupe-mesures-ligne" id="groupe-mesures-ligne" role="group" aria-label="Affichage de la partition">
             <!-- ZOOM DE LA PARTITION À L'ÉCRAN (retour utilisateur : « ajouter un zoom de la partition
                  à l'écran. À placer à l'endroit idéal avec des boutons loupes + et -, pas dans les
                  paramètres »). ICI, ET PAS DANS LES RÉGLAGES : c'est un geste qu'on refait sans cesse
@@ -361,26 +364,6 @@
                 </button>
             </div>
             <div class="groupe-compte" id="groupe-mesures-ligne-boutons" role="group" aria-label="Nombre de mesures par ligne"></div>
-            <!-- LA VITESSE DE TRAVAIL EST ICI DANS LE DOM, ET NULLE PART AILLEURS — un seul rang de
-                 boutons pour deux portes d'entrée, selon la place disponible :
-                   • ORDINATEUR — invisible à cet endroit, montrée en popover flottant sous le bouton
-                     « 100 % » du bloc de lecture, là où la commande appartient (voir #btn-vitesse).
-                   • TÉLÉPHONE — le bouton du bloc de lecture s'efface et ce rang apparaît dans le
-                     popover déjà ouvert par le bouton voisin, sous les loupes et les chiffres.
-                 POURQUOI PAS LE BLOC DE LECTURE SUR TÉLÉPHONE, puisque c'est sa place logique : parce
-                 qu'il n'y a pas 46px à y prendre. Mesuré, barre par barre : le bouton y faisait
-                 déborder la barre du bas de 63px à 360px et de 56 à 320px, et les seuls pixels à
-                 reprendre étaient ceux de Lecture/Stop (48px, arbitrés une fois à la mesure) et des
-                 cibles tactiles. Un réglage qu'on touche deux fois par séance ne se paie pas sur les
-                 deux boutons les plus visés de l'application. C'est EXACTEMENT le raisonnement qui a
-                 mis les loupes dans ce même popover, et la même conclusion.
-                 UNE ÉTIQUETTE VISIBLE, contrairement aux cadres de la barre d'outils : « 100 75 50
-                 25 % » dans un popover qui contient déjà un zoom se lirait comme un second zoom —
-                 même défaut que « Auto 2 3 4 6 8 » avant l'étiquette « Affichage ». -->
-            <div class="bloc-vitesse" id="groupe-vitesse-hote">
-                <span class="etiquette-popover">Vitesse de lecture</span>
-                <div class="groupe-vitesse" id="groupe-vitesse" role="group" aria-label="Vitesse de travail, en pourcentage du tempo écrit"></div>
-            </div>
         </div>
     </div>
 </div>
@@ -1135,6 +1118,6 @@
     </div>
 </div>
 
-<script type="module" src="src/main.js?v=202612240300"></script>
+<script type="module" src="src/main.js?v=202612240400"></script>
 </body>
 </html>

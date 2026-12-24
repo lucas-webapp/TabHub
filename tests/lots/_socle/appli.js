@@ -141,4 +141,12 @@ function lieu(page, mesure, evenement, corde = 0, voix = 0) {
     }, { mesure, evenement, corde, voix });
 }
 
-module.exports = { test, expect, ouvrir, prete, avecNuage, taper, taperPose, contenu, cases, controler, lieu };
+/** Choisit une signature comme on le fait : le bouton, la grille (puis le découpage), ou le champ « Autre », et OK. */
+async function choisirSignature(page, { battements, unite, groupes }) {
+    await page.locator('#btn-signature').click(); const p = page.locator('#panneau-signature'), b = p.locator(`.panneau-signatures [data-valeur="${battements}/${unite}"]`);
+    if (await b.count()) { await b.click(); const g = groupes && p.locator(`.panneau-decoupages [data-valeur="${groupes.join('+')}"]`); if (g) await g.click(); }
+    else { await p.locator('input').fill(`${groupes ? groupes.join('+') : battements}/${unite}`); await p.locator('input').press('Enter'); }
+    await p.locator('.panneau-ok').click(); await page.waitForTimeout(60);
+}
+
+module.exports = { choisirSignature, test, expect, ouvrir, prete, avecNuage, taper, taperPose, contenu, cases, controler, lieu };

@@ -28,7 +28,7 @@ const { ouvrirApp } = require('./_page.js');
 const { check, exiger, plan, bilan } = creerHarnais('vitesse de travail');
 
 (async () => {
-    plan(26);
+    plan(25);
 
     // ───────────────────────── ORDINATEUR ─────────────────────────
     {
@@ -45,7 +45,7 @@ const { check, exiger, plan, bilan } = creerHarnais('vitesse de travail');
                     metaTempo: window.app.editeur.partition.meta.tempo,
                     champTempo: document.getElementById('champ-tempo').value,
                     bpm: globalThis.Tone?.Transport ? Tone.Transport.bpm.value : null,
-                    hoteOuvert: document.getElementById('groupe-vitesse-hote').classList.contains('ouvert'),
+                    hoteOuvert: !!document.getElementById('panneau-tempo'),
                 };
             });
 
@@ -67,26 +67,16 @@ const { check, exiger, plan, bilan } = creerHarnais('vitesse de travail');
             await page.click('#btn-vitesse');
             await page.waitForTimeout(120);
             const pop = await page.evaluate(() => {
-                const h = document.getElementById('groupe-vitesse-hote');
-                const r = h.getBoundingClientRect();
-                return {
-                    ouvert: h.classList.contains('ouvert'),
-                    visible: r.width > 0 && r.height > 0,
-                    dansEcran: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
-                    valeurs: [...h.querySelectorAll('button')].map(b => b.textContent.trim()),
-                    etiquetteCachee: getComputedStyle(h.querySelector('.etiquette-popover')).display === 'none',
-                };
+                const h = document.getElementById('panneau-tempo'), r = h?.getBoundingClientRect();
+                return h && { visible: r.width > 0 && r.height > 0, dansEcran: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
+                    valeurs: [...h.querySelectorAll('.panneau-vitesses button')].map(b => b.textContent.trim()) };
             });
-            exiger(pop.ouvert && pop.visible,
-                'un clic ouvre le rang des valeurs — et il est RÉELLEMENT dessiné : c\'est le contenant qui porte `.ouvert`, parce qu\'un enfant `position: fixed` sous un parent `display: none` n\'est pas rendu du tout');
-            check(pop.dansEcran, 'et le popover tombe ENTIÈREMENT dans l\'écran, pas à moitié dehors');
-            check(pop.valeurs.join(' ') === '100 % 75 % 50 % 25 %',
-                `quatre valeurs, du tempo écrit au plancher : un rang de boutons, jamais un menu déroulant (lu : « ${pop.valeurs.join(' ')} »)`);
-            check(pop.etiquetteCachee,
-                'l\'étiquette « Vitesse de lecture » ne paraît PAS ici : le bouton qui vient d\'ouvrir le popover porte déjà le pourcentage, juste au-dessus');
+            exiger(pop?.visible, 'un clic ouvre le panneau du tempo, où la vitesse a sa rangée : le nombre, la figure et la vitesse répondent à la même question');
+            check(pop.dansEcran, 'et le panneau tombe ENTIÈREMENT dans l\'écran');
+            check(pop.valeurs.join(' ') === '100 % 75 % 50 % 25 %', `quatre valeurs, du tempo écrit au plancher (lu : « ${pop.valeurs.join(' ')} »)`);
 
             // — choisir 50 % —
-            await page.click('#groupe-vitesse button:nth-child(3)');
+            await page.click('.panneau-vitesses [data-valeur="50"]');
             await page.waitForTimeout(120);
             const demi = await etat();
             check(demi.vitesse === 0.5, `choisir « 50 % » pose la vitesse à 0,5 (lu : ${demi.vitesse})`);
@@ -97,12 +87,13 @@ const { check, exiger, plan, bilan } = creerHarnais('vitesse de travail');
                 `et le champ Tempo affiche toujours 120 — s'il avait bougé, la partition aurait changé (lu : « ${demi.champTempo} »)`);
             check(demi.libelle === '50 %' && demi.ralenti,
                 `le bouton montre « 50 % » ET s'accentue : une lecture ralentie qui ne se voit pas est un piège — on rejoue un passage, on le trouve facile, et on ne comprend qu'à la scène qu'on ne l'a jamais joué au tempo (lu : « ${demi.libelle} », ralenti ${demi.ralenti})`);
-            check(!demi.hoteOuvert, 'un choix fait referme le popover derrière lui, comme les autres rangs de l\'application');
-            const actif = await page.evaluate(() => [...document.querySelectorAll('#groupe-vitesse button')]
+            check(demi.hoteOuvert, 'un choix laisse le panneau ouvert : on essaie 75 puis 50 sans le rouvrir, et OK le ferme');
+            const actif = await page.evaluate(() => [...document.querySelectorAll('.panneau-vitesses button')]
                 .filter(b => b.classList.contains('actif')).map(b => b.textContent.trim()));
             check(actif.length === 1 && actif[0] === '50 %',
                 `et un seul bouton du rang est marqué actif, celui qu'on a choisi (lu : ${JSON.stringify(actif)})`);
 
+            await page.click('.panneau-ok');
             // — LE PIÈGE : la lecture ne doit pas effacer la vitesse —
             await page.click('#btn-jouer');
             await page.waitForTimeout(500);
@@ -166,39 +157,33 @@ const { check, exiger, plan, bilan } = creerHarnais('vitesse de travail');
             check(barre.deborde === 0 && barre.boutonVitesse === 'none',
                 `à ${largeur}px la barre du bas ne déborde PAS (${barre.deborde}px) et le bouton de vitesse n'y est pas : ses 46px auraient coûté 56 à 63px de débordement, à prendre sur Lecture/Stop — un réglage qu'on touche deux fois par séance ne se paie pas sur les deux boutons les plus visés de l'application`);
 
-            await page.tap('#btn-mesures-ligne-bascule');
+            await page.tap('#champ-tempo');
             await page.waitForTimeout(150);
             const dedans = await page.evaluate(() => {
-                const h = document.getElementById('groupe-vitesse-hote');
-                const g = document.getElementById('groupe-mesures-ligne');
-                const r = g.getBoundingClientRect();
-                const rh = h.getBoundingClientRect();
-                return {
-                    section: getComputedStyle(h).display !== 'none' && rh.width > 0 && rh.height > 0,
-                    etiquette: h.querySelector('.etiquette-popover')?.textContent.trim(),
-                    etiquetteVue: getComputedStyle(h.querySelector('.etiquette-popover')).display !== 'none',
-                    dansEcran: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
-                };
+                const g = document.getElementById('panneau-tempo'), r = g?.getBoundingClientRect(), v = g?.querySelector('.panneau-vitesses');
+                return { section: !!v && v.offsetHeight > 0, etiquette: v?.parentElement.querySelector('.panneau-nom')?.textContent.trim(), figures: g?.querySelectorAll('.panneau-choix-2 button').length,
+                         dansEcran: !!r && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, clavier: !!document.activeElement?.matches('input') };
             });
-            exiger(dedans.section,
-                `à ${largeur}px le rang de vitesse est atteignable dans le popover voisin, dont le bouton est DÉJÀ dans la barre — zéro pixel de plus, même raisonnement que les loupes`);
-            check(dedans.etiquetteVue && dedans.etiquette === 'Vitesse de lecture',
-                `et il porte ICI une étiquette visible (« ${dedans.etiquette} ») : dans un popover qui contient déjà un zoom, « 100 75 50 25 % » se lirait comme un second zoom — le défaut même que l'étiquette « Affichage » a corrigé`);
-            check(dedans.dansEcran, `et le popover entier tient dans l'écran à ${largeur}px`);
+            exiger(dedans.section && !dedans.clavier,
+                `à ${largeur}px, toucher le tempo ouvre son panneau avec la vitesse, sans faire surgir le clavier : zéro pixel de plus dans la barre`);
+            check(dedans.etiquette === 'Vitesse de lecture' && dedans.figures === 4,
+                `et il porte la rangée « ${dedans.etiquette} » et les quatre figures du tempo, qu'on ne pouvait pas changer au téléphone`);
+            check(dedans.dansEcran, `et le panneau entier tient dans l'écran à ${largeur}px`);
 
             if (largeur === 360) {
-                await page.tap('#groupe-vitesse button:nth-child(3)');
+                await page.tap('.panneau-vitesses [data-valeur="50"]');
                 await page.waitForTimeout(150);
                 const apres = await page.evaluate(() => ({
                     vitesse: window.app.lecteur.vitesse,
                     bpm: Tone.Transport.bpm.value,
                     meta: window.app.editeur.partition.meta.tempo,
+                    signale: document.getElementById('champ-tempo').classList.contains('ralenti'),
                     deborde: (() => { const t = document.querySelector('.transport'); return t.scrollWidth - t.clientWidth; })(),
                 }));
                 check(apres.vitesse === 0.5 && apres.bpm === 60 && apres.meta === 120,
                     `et le choix marche AU DOIGT comme à la souris : 50 %, horloge à 60, partition toujours à 120 (lu : ${apres.vitesse} / ${apres.bpm} / ${apres.meta})`);
-                check(apres.deborde === 0,
-                    `ralentir ne fait rien apparaître dans la barre — donc rien à faire défiler, même à 360px (${apres.deborde}px)`);
+                check(apres.deborde === 0 && apres.signale,
+                    `ralentir colore le tempo sans rien ajouter à la barre — donc rien à faire défiler, même à 360px (${apres.deborde}px)`);
             }
             check(erreurs.length === 0, `aucune erreur JavaScript à ${largeur}px`);
         } finally { await fermer(); }

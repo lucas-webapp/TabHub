@@ -23,12 +23,14 @@ import { stockageInterdit } from './io/stockage.js';      // EN PREMIER : voir l
 import { Editeur } from './edit/commands.js';
 import { brancherClavier } from './edit/keyboard.js';
 import { ACTIONS, toucheDe } from './edit/raccourcis.js';
-import { FAMILLES_SIGNATURES, construireBarreOutils, flecheOutilsSvg, ajusterFleches } from './ui/toolbar.js';
+import { FAMILLES_SIGNATURES, construireBarreOutils, rendreApercu, flecheOutilsSvg, ajusterFleches } from './ui/toolbar.js';
 import { rendreOnglets, titreOnglet } from './ui/onglets.js';
 import { creerMenu } from './ui/menu.js';
 import { brancherOngletsReglages } from './ui/reglages.js';
 import { construirePave, construireDpadFlottant } from './ui/pave.js';
-import { demander, saisir, fermerDialogue } from './ui/dialogue.js';
+import { demander, fermerDialogue } from './ui/dialogue.js';
+import { saisirSurPlace, fermerPanneau } from './ui/panneau.js';
+import { panneauTempo, panneauMetronome, panneauSignature, panneauNolet } from './ui/panneaux-musique.js';
 import { creerBibliotheque, creerRangement } from './io/bibliotheque.js';
 import { creerFenetreMorceaux } from './ui/morceaux.js';
 import * as Rythme from './ui/rythme.js';
@@ -382,11 +384,6 @@ class TabHubApp {
             btnDossierOublier: document.getElementById('btn-dossier-oublier'),
             noteDossier: document.getElementById('note-dossier'),
             btnVitesse: document.getElementById('btn-vitesse'),
-            groupeVitesse: document.getElementById('groupe-vitesse'),
-            // LE CONTENANT du rang, et non le rang : c'est lui qui devient popover sur ordinateur
-            // (voir style.css, .bloc-vitesse.ouvert — un enfant `fixed` sous un parent effacé ne se
-            // dessine pas), et lui que le popover de téléphone montre en troisième section.
-            blocVitesse: document.getElementById('groupe-vitesse-hote'),
             btnZoomMoins: document.getElementById('btn-zoom-moins'),
             btnZoomPlus: document.getElementById('btn-zoom-plus'),
             position: document.getElementById('info-position'),
@@ -452,8 +449,9 @@ class TabHubApp {
             // Elles appelaient `window.prompt` elles-mêmes : la seule dépendance à l'interface dans
             // une table qui n'en a aucune autre, et une boîte native au milieu d'une application
             // dessinée. La table dit maintenant ce qu'elle veut savoir, l'interface décide comment
-            // le demander — ici la fenêtre maison (voir ui/dialogue.js#saisir).
-            demanderTexte: (options) => saisir(options),
+            // le demander — ici un panneau sous la note (voir ui/panneau.js#saisirSurPlace).
+            demanderTexte: (options) => saisirSurPlace(this.ancreDeLaNote(), options),
+            ouvrirSignature: (ancre) => panneauSignature(this, ancre),
             // OUVRIR L'AIDE RYTHMIQUE, du même esprit que `demanderTexte` juste au-dessus : la table
             // des actions dit ce qu'elle veut (« ouvre l'aide, à partir de cette mesure »),
             // l'interface décide comment. Voir edit/raccourcis.js, action `aideRythme`.
@@ -1235,6 +1233,7 @@ class TabHubApp {
         const dec = this.lecteur.decompteActif;
         this.el.decompte?.classList.toggle('actif', dec);
         this.el.decompte?.setAttribute('aria-pressed', String(dec));
+        document.getElementById('btn-metronome-options').classList.toggle('actif', dec);
     }
 
     /**
@@ -1500,45 +1499,6 @@ class TabHubApp {
     }
 
     /**
-     * LES QUATRE VALEURS DE LA VITESSE DE TRAVAIL. Quatre, et celles-là : 100 % (le tempo écrit),
-     * 75 % (le dernier palier avant de jouer juste), 50 % (la moitié — le palier de déchiffrage) et
-     * 25 % (le plancher, voir audio/player.js#definirVitesse). Un curseur continu aurait offert
-     * l'illusion du choix : entre 62 et 65 % il n'y a rien à entendre, et viser un pourcentage au
-     * pixel près est plus long que de taper le palier voulu. Quatre boutons, quatre gestes.
-     */
-    construireBoutonsVitesse() {
-        const hote = this.el.groupeVitesse;
-        if (!hote) return;
-        hote.innerHTML = '';
-        this.boutonsVitesse = [100, 75, 50, 25].map((pourcent) => {
-            const b = document.createElement('button');
-            b.type = 'button';
-            // `.btn-vitesse-valeur` SEULE, sans `.btn-mesures-ligne` : le dessin est partagé en
-            // CSS (voir style.css), mais une valeur de vitesse n'est pas un bouton « mesures par
-            // ligne » et ne doit pas répondre aux requêtes qui cherchent ceux-là.
-            b.className = 'btn-vitesse-valeur';
-            b.textContent = `${pourcent} %`;
-            b.title = pourcent === 100
-                ? 'Jouer au tempo écrit'
-                : `Jouer à ${pourcent} % du tempo écrit — pour travailler un passage, sans changer le tempo du morceau`;
-            b.setAttribute('aria-label', b.title);
-            b.addEventListener('click', () => {
-                // `definirVitesse` s'applique À L'HORLOGE, donc AUSSI EN PLEINE LECTURE : Tone.js
-                // réétire son temps sans qu'on reprogramme quoi que ce soit (voir player.js). On peut
-                // ralentir un passage pendant qu'il tourne en boucle, ce qui est exactement la
-                // manière dont on travaille.
-                this.lecteur.definirVitesse(pourcent / 100);
-                this.rafraichirBoutonVitesse();
-                this.fermerGroupeVitesse();
-                this.el.zone.focus();
-            });
-            hote.appendChild(b);
-            return { pourcent, el: b };
-        });
-        this.rafraichirBoutonVitesse();
-    }
-
-    /**
      * L'état du dossier de rangement, dans les Réglages.
      *
      * TROIS ÉTATS, ET LE TROISIÈME EST LE PLUS IMPORTANT : un dossier configuré, aucun dossier, ou
@@ -1613,7 +1573,7 @@ class TabHubApp {
 
     rafraichirBoutonVitesse() {
         const pourcent = Math.round((this.lecteur?.vitesse ?? 1) * 100);
-        for (const { pourcent: p, el } of this.boutonsVitesse ?? []) el.classList.toggle('actif', p === pourcent);
+        this.el.tempo.classList.toggle('ralenti', pourcent !== 100);     // au téléphone, le bouton « 50 % » n'est pas là pour le dire
         const b = this.el.btnVitesse;
         if (!b) return;
         b.textContent = `${pourcent} %`;
@@ -1625,24 +1585,6 @@ class TabHubApp {
             ? 'Vitesse de travail : tempo écrit — touchez pour ralentir'
             : `Vitesse de travail : ${pourcent} % du tempo écrit (le morceau reste écrit à ${tempoAffiche(this.editeur.partition.meta)}) — touchez pour changer`;
         b.setAttribute('aria-label', b.title);
-    }
-
-    basculerGroupeVitesse() {
-        const g = this.el.blocVitesse;
-        if (!g) return;
-        if (g.classList.contains('ouvert')) { this.fermerGroupeVitesse(); return; }
-        g.classList.add('ouvert');
-        this.el.btnVitesse.setAttribute('aria-expanded', 'true');
-        // Mesuré APRÈS l'ouverture, comme les autres popovers : `display: none` n'a pas de largeur.
-        this._positionnerPanneau(g, this.el.btnVitesse);
-        this._detacherGroupeVitesse = this._fermerAuClicAilleurs(g, () => this.fermerGroupeVitesse(), this.el.btnVitesse);
-    }
-
-    fermerGroupeVitesse() {
-        this.el.blocVitesse?.classList.remove('ouvert');
-        this.el.btnVitesse?.setAttribute('aria-expanded', 'false');
-        this._detacherGroupeVitesse?.();
-        this._detacherGroupeVitesse = null;
     }
 
     /**
@@ -1666,7 +1608,8 @@ class TabHubApp {
         // relit le même comptage que le moteur de gravure (voir model/score.js).
         const total = nbMesuresNumerotees(this.editeur.partition);
         const ici = numeroDeMesure(this.editeur.partition, this.editeur.curseur.mesure);
-        const reponse = await saisir({
+        const reponse = await saisirSurPlace(document.getElementById('info-position'), {
+            nombre: { min: 1, max: total },
             titre: 'Aller à une mesure',
             texte: `Le morceau en compte ${total}.`,
             etiquette: 'Numéro de mesure',
@@ -1693,7 +1636,8 @@ class TabHubApp {
      */
     async demanderNbFois() {
         const actuel = this.editeur.mesureCourante().nbFois || 2;
-        const reponse = await saisir({
+        const reponse = await saisirSurPlace(this.ancreDeLaNote(), {
+            nombre: { min: 2, max: 99 },
             titre: 'Nombre de reprises',
             texte: 'Combien de fois cette section se joue-t-elle EN TOUT ? (2 = une fois, puis une reprise)',
             etiquette: 'Fois',
@@ -1718,7 +1662,8 @@ class TabHubApp {
      * fait 64 mesures et veut les voir tout de suite, pour s'y repérer et y sauter.
      */
     async ajouterDesMesures() {
-        const reponse = await saisir({
+        const reponse = await saisirSurPlace(this.ancreDeLaNote(), {
+            nombre: { min: 1, max: 512 },
             titre: 'Ajouter des mesures',
             texte: `Elles seront ajoutées après la mesure ${this.editeur.curseur.mesure + 1}.`,
             etiquette: 'Combien',
@@ -3813,22 +3758,16 @@ class TabHubApp {
         b.textContent = u === UNITES_TEMPO.noire ? 'Tempo' : `${u.nom} =`;
     }
     tempoSaisi() { const v = parseInt(this.el.tempo.value, 10); return Number.isFinite(v) ? v * uniteTempo(this.editeur.partition.meta).noires : NaN; }
-    menuUniteTempo(ancre) {
-        this._menuTempo ??= creerMenu(document.getElementById('menu-morceau'), (panneau, a) => this._positionnerPanneau(panneau, a));
-        const actuelle = uniteTempo(this.editeur.partition.meta);
-        this._menuTempo.ouvrir(ancre, Object.entries(UNITES_TEMPO).map(([id, u]) => ({ texte: `${u.nom} = ${Math.round(this.editeur.partition.meta.tempo / u.noires)}${u === actuelle ? '  ✓' : ''}`,
-            faire: () => { this.editeur.definirUniteTempo(id); this.dessiner(); this.el.zone.focus(); } })), () => ancre.focus());
+    /**
+     * OÙ OUVRIR UNE QUESTION QUI PORTE SUR LA NOTE : sous la case du curseur, si elle est à l'écran. Un bouton de la barre l'ouvrirait loin de
+     * la mesure dont elle parle. Hors de vue : au milieu de la partition.
+     */
+    ancreDeLaNote() {
+        const c = [...this.el.feuille.querySelectorAll('rect')].find((x) => /--curseur\)/.test(x.getAttribute('fill') || x.style.fill)), z = this.el.zone.getBoundingClientRect(), b = c?.getBoundingClientRect();
+        if (b && b.left >= z.left && b.right <= z.right && b.top >= z.top && b.bottom <= z.bottom) return { x: b.left, y: b.bottom, getBoundingClientRect: () => b };
+        return { x: z.left + z.width / 2 - 150, y: z.top + z.height / 3 };
     }
-
-    /** N-OLETS au-delà du triolet, qui garde son bouton : dans la fenêtre de questions, chacun dit ce qu'il fait. */
-    async choisirNolet() {
-        const choix = { duolet: [2, 3, 'Duolet (2 pour 3)'], triolet: [3, 2, 'Triolet (3 pour 2)'], quintolet: [5, 4, 'Quintolet (5 pour 4)'], sextolet: [6, 4, 'Sextolet (6 pour 4)'], septolet: [7, 4, 'Septolet (7 pour 4)'] };
-        const pointee = !!this.editeur.evenementCourant()?.duree.points;
-        const r = await demander({ titre: 'N-olet', texte: 'La figure sous le curseur se partage en autant de notes égales, dans la même durée.',
-            boutons: Object.entries(choix).filter(([id]) => id !== 'duolet' || pointee).map(([cle, [, , libelle]]) => ({ cle, libelle })) });
-        if (choix[r]) { this.editeur.poserNolet(choix[r][0], choix[r][1]); if (this.editeur.derniereErreur) { this.message(this.editeur.derniereErreur); this.editeur.derniereErreur = null; } this.dessiner(); }
-        this.el.zone.focus();
-    }
+    choisirNolet() { panneauNolet(this, this.ancreDeLaNote()); }
 
     /** Réglages > Nouveau : lu à l'ouverture, écrit à chaque changement. */
     brancherNouveauMorceau() {
@@ -4683,7 +4622,12 @@ class TabHubApp {
             });
         }
         this.el.tempo.addEventListener('change', () => { clearTimeout(this._tempoTape); this.editeur.definirTempo(this.tempoSaisi() || this.editeur.partition.meta.tempo); });
-        surClic('btn-unite-tempo', (e) => this.menuUniteTempo(e.currentTarget));
+        surClic('btn-unite-tempo', (e) => panneauTempo(this, e.currentTarget));
+        // AU TÉLÉPHONE, LE NOMBRE OUVRE LE PANNEAU : ni « Tempo » ni la vitesse n'ont de place dans la barre, et la figure n'y était pas réglable.
+        this.el.tempo.addEventListener('click', () => { if (ecranEtroit()) panneauTempo(this, this.el.tempo); });
+        const tempoAuDoigt = () => { this.el.tempo.readOnly = ecranEtroit(); };
+        tempoAuDoigt(); window.addEventListener('resize', tempoAuDoigt);
+        surClic('btn-metronome-options', (e) => panneauMetronome(this, e.currentTarget));
         // PENDANT LA LECTURE, les flèches du champ s'entendent aussitôt ; un nombre TAPÉ attend une demi-seconde. Chiffre après chiffre, « 140 »
         // passait par 1 puis 14, et la musique tombait à 20 à la noire en chemin.
         this.el.tempo.addEventListener('input', (e) => {
@@ -4708,8 +4652,8 @@ class TabHubApp {
             this.rafraichirDossierRangement();
             this.message('Les exports repartent dans le dossier Téléchargements');
         });
-        surClic('btn-vitesse', () => this.basculerGroupeVitesse());
-        this.construireBoutonsVitesse();
+        surClic('btn-vitesse', (e) => panneauTempo(this, e.currentTarget));
+        this.rafraichirBoutonVitesse();
         // Le zoom : deux crans, et un rafraîchissement d'entrée de jeu pour que la loupe déjà au
         // butoir (préférence retenue à ZOOM_MIN/ZOOM_MAX) arrive désactivée, sans attendre un clic.
         // Le popover reste OUVERT après un cran, à la différence d'un choix de mesures par ligne :
@@ -5238,6 +5182,7 @@ class TabHubApp {
 
         const menu = this.el.menuContextuel;
         menu.innerHTML = '';
+        if (this.editeur.evenementCourant()?.notes.length) menu.append(this.rangeeEffets());
         for (const item of items) {
             if (!item) { const hr = document.createElement('hr'); hr.className = 'separateur'; menu.appendChild(hr); continue; }
             const b = document.createElement('button');
@@ -5253,6 +5198,27 @@ class TabHubApp {
         this._menuAttendUnGeste = true;
         this._positionnerPanneau(menu, { x: evenement.clientX, y: evenement.clientY });
         this._detacherMenuContextuel = this._fermerAuClicAilleurs(menu, () => this.fermerMenuContextuel());
+    }
+
+    /**
+     * LES EFFETS DE LA NOTE CLIQUÉE, en icônes en tête du menu, comme la mini-barre des traitements de texte. Le menu RESTE OUVERT : le bend se
+     * règle par appuis successifs, et deux effets sur une note sont courants. Absents sur un silence, où ils ne feraient rien.
+     */
+    rangeeEffets() {
+        const rang = document.createElement('div'); rang.className = 'rangee-effets'; rang.setAttribute('role', 'group'); rang.setAttribute('aria-label', 'Effets de la note');
+        const boutons = ACTIONS.filter((a) => a.groupe === 'effet' && a.palette !== false).map((a) => {
+            const b = document.createElement('button'), t = toucheDe(a); b.type = 'button'; b.className = 'btn-effet'; b.dataset.effet = a.id; b.innerHTML = rendreApercu(a);
+            b.title = a.libelle + (t ? ` (${t})` : ''); b.setAttribute('aria-label', a.libelle);
+            b.addEventListener('click', () => {
+                a.faire(this.editeur);
+                if (this.editeur.derniereErreur) { this.message(this.editeur.derniereErreur); this.editeur.derniereErreur = null; } else this.dessiner();
+                montrer();
+            });
+            return [b, a];
+        });
+        const montrer = () => { for (const [b, a] of boutons) { const on = !!a.actif(this.editeur); b.classList.toggle('actif', on); b.setAttribute('aria-pressed', String(on)); } };
+        rang.append(...boutons.map(([b]) => b)); montrer();
+        return rang;
     }
 
     fermerMenuContextuel() {
@@ -6665,6 +6631,12 @@ class TabHubApp {
         if (fenetre) { fenetre.tabIndex = -1; fenetre.focus({ preventScroll: true }); }
     }
 
+    /** Depuis les Réglages ou le panneau du métronome : le même volume, retenu pareil. */
+    reglerVolumeMetronome(p) {
+        this.lecteur.definirVolumeMetronome(p);
+        localStorage.setItem(CLE_VOLUME_METRONOME, String(p));
+    }
+
     fermerFenetres() {
         // LA BOUCLE DU SÉQUENCEUR S'ARRÊTE AVEC SA FENÊTRE. Sans ça, fermer l'aide rythmique laissait
         // tourner un rythme jetable en boucle, avec sa tête de lecture abonnée au transport pour
@@ -6869,9 +6841,8 @@ class TabHubApp {
         valeurVolMetronome.textContent = this.lecteur.volumeMetronome;
         curseurVolMetronome.oninput = () => {
             const p = parseInt(curseurVolMetronome.value, 10);
-            this.lecteur.definirVolumeMetronome(p);
+            this.reglerVolumeMetronome(p);
             valeurVolMetronome.textContent = p;
-            localStorage.setItem(CLE_VOLUME_METRONOME, String(p));
         };
 
         // Le clic sur les croches, VENU DE LA BARRE DU BAS (voir index.html, Réglages > Son) : un

@@ -22,7 +22,7 @@ html[data-glass="1"] :is(.barre-haut, .barre-outils, .transport) {
 }
 
 /* ---- les fenêtres, les menus, le message : plus opaques que les barres, pour rester lisibles par-dessus n'importe quoi ---- */
-html[data-glass="1"] :is(.fenetre, .menu-contextuel, .message, .pave-tactile, .groupe-mesures-ligne.ouvert, .bloc-vitesse.ouvert, .groupe-outils[data-groupe="repere"].ouvert) {
+html[data-glass="1"] :is(.fenetre, .menu-contextuel, .message, .pave-tactile, .groupe-mesures-ligne.ouvert, .panneau, .groupe-outils[data-groupe="repere"].ouvert) {
     background: var(--glass-pop-fond);
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);

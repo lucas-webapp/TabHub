@@ -166,7 +166,7 @@ const { check, exiger, plan, bilan } = creerHarnais('décompte avant lecture');
             const m = await t.page.evaluate(() => {
                 const barre = document.querySelector('.transport');
                 const fleches = [...barre.querySelectorAll('.fleche-outils')].reduce((s, f) => s + f.offsetWidth, 0);
-                const d = document.getElementById('btn-decompte').getBoundingClientRect();
+                const d = document.getElementById('btn-metronome-options').getBoundingClientRect();
                 const j = document.getElementById('btn-jouer').getBoundingClientRect();
                 return {
                     debordement: barre.scrollWidth - fleches - barre.clientWidth,
@@ -178,7 +178,7 @@ const { check, exiger, plan, bilan } = creerHarnais('décompte avant lecture');
             check(m.debordement <= 1,
                 `${largeur}px : la barre du bas ne déborde pas (${m.debordement}px, flèches déduites)`);
             check(m.decompteDansEcran && m.cibleDecompte >= 34 && m.cibleJouer >= 38,
-                `${largeur}px : le décompte est entièrement à l'écran et les cibles restent touchables (décompte ${m.cibleDecompte}px, Lecture ${m.cibleJouer}px)`);
+                `${largeur}px : les réglages du métronome, qui portent le décompte, sont à l'écran et les cibles restent touchables (flèche ${m.cibleDecompte}px, Lecture ${m.cibleJouer}px)`);
         } finally { await t.fermer(); }
     }
     bilan();

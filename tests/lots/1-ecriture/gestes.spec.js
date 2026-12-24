@@ -1,5 +1,5 @@
 // LOT 1 — ÉCRITURE, seconde partie : chaque bouton, chaque geste de structure, et l'annulation exacte (E5, E6, E7).
-const { test, expect, taper, controler, contenu } = require('../_socle/appli');
+const { test, expect, taper, controler, contenu, choisirSignature } = require('../_socle/appli');
 const { ouvrirMorceau, CORDES } = require('../_socle/corpus');
 
 const sain = async (page, ou, o) => expect(await controler(page, o), ou).toEqual([]);
@@ -30,7 +30,7 @@ test.describe('E5 — chaque bouton, puis Annuler et Rétablir', () => {
             await ouvrirMorceau(page, nom); await page.evaluate(([m, e, c]) => window.app.editeur.placerCurseur(m, e, c, 0), [iM, iE, corde]);
             const avant = await etat(page);
             if (!(await cliquer(page, id))) continue;
-            if (id === 'annotation' || id === 'accord') { await page.locator('#fenetre-dialogue input').fill('Essai 7'); await page.locator('#fenetre-dialogue [data-choix="__ok"]').click(); await page.waitForTimeout(80); }
+            if (id === 'annotation' || id === 'accord') { await page.locator('.panneau input').fill('Essai 7'); await page.locator('.panneau-valider').click(); await page.waitForTimeout(80); }
             if (id === 'aideRythme') { await page.locator('#fenetre-rythme [data-fermer]').first().click(); await page.waitForTimeout(80); }
             const juste = await page.evaluate(() => window.app.editeur.partition.mesures.every((_, i) => window.app.editeur.partition.mesures[i].voix.every((__, v) => Math.abs(window.app.editeur.ecartMesure(i, v)) < 1e-6)));
             const annonce = await page.evaluate(() => document.getElementById('message').textContent.trim());
@@ -60,7 +60,7 @@ test.describe('E6 — les mesures', () => {
     });
     test('supprimer la première mesure garde signature et tonalité @unique', async ({ appli: page }) => {
         await ouvrirMorceau(page, 'reprises');
-        await page.locator('select[aria-label="Signature rythmique"]').selectOption('3/4'); await page.locator('select[aria-label="Tonalité"]').selectOption('2|majeur');
+        await choisirSignature(page, { battements: 3, unite: 4 }); await page.locator('select[aria-label="Tonalité"]').selectOption('2|majeur');
         await page.evaluate(() => window.app.editeur.placerCurseur(0, 0, 0, 0)); await taper(page, 'Alt+Backspace');
         const m = (await contenu(page)).mesures[0]; expect({ s: m.signature, a: m.armure }).toEqual({ s: { battements: 3, unite: 4 }, a: 2 });
     });
@@ -77,7 +77,7 @@ test.describe('E6 — les mesures', () => {
     });
     for (const s of ['2/4', '3/4', '5/4', '6/4', '3/8', '6/8', '7/8', '9/8', '12/8', '2/2']) test(`changer pour ${s} au milieu : aucune note perdue, l'écart se voit ou n'existe pas @unique`, async ({ appli: page }) => {
         await ouvrirMorceau(page, 'melodie'); const h = (await hauteurs(page)).flat(3);
-        await page.evaluate(() => window.app.editeur.placerCurseur(2, 0, 0, 0)); await page.locator('select[aria-label="Signature rythmique"]').selectOption(s);
+        await page.evaluate(() => window.app.editeur.placerCurseur(2, 0, 0, 0)); await choisirSignature(page, { battements: +s.split('/')[0], unite: +s.split('/')[1] });
         expect((await hauteurs(page)).flat(3)).toEqual(h); await sain(page, 'signature ' + s, { mesuresJustes: false });
         expect((await contenu(page)).mesures[2].signature).toEqual({ battements: +s.split('/')[0], unite: +s.split('/')[1] });
     });

@@ -1,5 +1,5 @@
 // LOT 2 — SON : ce qui sort des haut-parleurs est-il ce qui est écrit ? Le signal est enregistré puis analysé (_socle/son.js).
-const { test, expect, ouvrir, taper, controler } = require('../_socle/appli');
+const { test, expect, ouvrir, taper, controler, choisirSignature } = require('../_socle/appli');
 const { NOMS, PAR_SIGNATURE, MORCEAUX, attendu, ouvrirMorceau } = require('../_socle/corpus');
 const S = require('../_socle/son');
 
@@ -10,7 +10,7 @@ async function pret(page, nom, { piano = false } = {}) {
     await S.reveiller(page, { piano });
 }
 const tempo = async (page, bpm) => { await page.locator('#champ-tempo').fill(String(bpm)); await page.locator('#champ-tempo').press('Enter'); };
-const vitesse = async (page, v) => { await page.locator('#btn-vitesse').click(); await page.locator('.btn-vitesse-valeur', { hasText: new RegExp(`^${v} `) }).click(); };
+const vitesse = async (page, v) => { await page.locator('#btn-vitesse').click(); await page.locator(`.panneau-vitesses [data-valeur="${v}"]`).click(); await page.locator('.panneau-ok').click(); };
 const reglerVolume = async (page, id, v) => { await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Son"]').click(); await page.locator(id).fill(String(v)); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click(); };
 /** Le niveau entre deux instants du signal, en décibels. */
 const dB = (s, a, b) => 20 * Math.log10(S.energie(s.x, a * s.sr, b * s.sr) + 1e-9);
@@ -96,7 +96,7 @@ test.describe('S6 — vitesse, tempo, boucle', () => {
 test.describe('S7 — métronome et décompte', () => {
     // Un morceau de silences : on n'entend que les clics. Les temps par mesure sont ceux de la signature.
     for (const [b, u, temps, noires] of [[4, 4, 4, 1], [3, 4, 3, 1], [2, 4, 2, 1], [5, 4, 5, 1], [6, 8, 2, 1.5], [3, 8, 1, 1.5], [9, 8, 3, 1.5], [12, 8, 4, 1.5], [7, 8, 7, 0.5], [2, 2, 2, 2]]) test(`métronome à ${b}/${u} @unique`, async ({ page }) => {
-        await pret(page); await page.locator('select[aria-label="Signature rythmique"]').selectOption(`${b}/${u}`); await page.locator('#btn-metronome').click();
+        await pret(page); await choisirSignature(page, { battements: b, unite: u }); await page.locator('#btn-metronome').click();
         const mesure = (b * 4 / u) * 0.5, s = await S.ecouterLecture(page, 2 * mesure + 0.35), e = S.attaques(s), attendus = [];
         for (let m = 0; m < 3; m++) for (let t = 0; t < temps; t++) attendus.push(m * mesure + t * noires * 0.5);
         const vus = e.filter((x) => x - e[0] < 2 * mesure - 0.05).map((x) => +(x - e[0]).toFixed(2)), voulus = attendus.filter((x) => x < 2 * mesure - 0.05);

@@ -89,13 +89,12 @@ const { check, exiger, plan, bilan } = creerHarnais('annotations de section');
         // « la saisie n'a rien posé » mais un timeout au clic SUIVANT — c'est exactement ainsi que
         // ce banc a signalé le passage au dialogue maison.
         const dialogueOuvert = () => page.evaluate(() => {
-            const v = document.getElementById('fenetre-dialogue');
-            return !!v && !v.hidden && !v.querySelector('.dialogue-ligne-champ').hidden;
+            return !!document.querySelector('.panneau .panneau-champ');
         });
-        const valeurDuChamp = () => page.evaluate(() => document.querySelector('.dialogue-champ').value);
+        const valeurDuChamp = () => page.evaluate(() => document.querySelector('.panneau-champ').value);
         // Le champ est vidé d'abord : il arrive PRÉ-REMPLI, et `type()` écrirait à la suite.
         const saisirEtValider = async (texte) => {
-            await page.evaluate(() => { document.querySelector('.dialogue-champ').value = ''; });
+            await page.evaluate(() => { document.querySelector('.panneau-champ').value = ''; });
             if (texte) await page.keyboard.type(texte);
             await page.keyboard.press('Enter');
             await page.waitForTimeout(250);

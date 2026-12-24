@@ -1,11 +1,11 @@
 // LOT 1 — ÉCRITURE, troisième partie : de vrais morceaux écrits AU CLAVIER dans chaque famille de mesure (E9), et ce qui les entoure (E10 à E13).
 // Le corpus « par signature » passe aussi, tout seul, dans les lots son, affichage et fichiers.
-const { test, expect, taper, controler, contenu } = require('../_socle/appli');
+const { test, expect, taper, controler, contenu, choisirSignature: signature } = require('../_socle/appli');
 const { MORCEAUX, PAR_SIGNATURE, mesuresDe, ouvrirMorceau } = require('../_socle/corpus');
 
 const sain = async (page, ou, o) => expect(await controler(page, o), ou).toEqual([]);
 const outil = (page, id) => page.locator(`#barre-outils [data-action="${id}"]`);
-const liste = (page) => page.locator('select[aria-label="Signature rythmique"]');
+const liste = (page) => page.locator('#btn-signature');
 const ecrit = (page) => page.evaluate(() => window.app.editeur.partition.mesures.map((m) => m.voix[0].evenements.map((e) => `${e.duree.valeur}${e.duree.points ? '.' : ''}${e.duree.nolet ? `(${e.duree.nolet.dans}:${e.duree.nolet.valent})` : ''}:${e.silence ? 'r' : e.notes.map((n) => n.corde + '/' + n.frette).sort().join('+')}`).join(' ')));
 const compact = (e) => `${e.valeur}${e.point ? '.' : ''}:${e.notes.length ? e.notes.map((n) => n.corde + '/' + n.frette).sort().join('+') : 'r'}`;
 /** Les ligatures dessinées de la mesure, en nombre de notes par groupe — relevées par le moteur lui-même. */
@@ -13,15 +13,6 @@ const ligatures = (page, i) => page.evaluate(async (i) => {
     const L = await import('/src/engine/layout.js'), M = await import('/src/model/score.js'), D = await import('/src/model/duration.js'), p = window.app.editeur.partition;
     return L.grouperLigatures(p.mesures[i].voix[0].evenements.map((ref) => ({ ref, crochets: D.crochetsDe(ref.duree.valeur), estSilence: ref.silence })), M.signatureEffective(p, i)).map((g) => g.length).join('+');
 }, i);
-
-/** Choisit la signature dans la liste, ou l'écrit dans « Autre… ». */
-async function signature(page, { battements, unite, groupes }) {
-    const nom = `${battements}/${unite}${groupes ? ` (${groupes.join('+')})` : ''}`;
-    if (await liste(page).locator(`option[value="${nom}"]`).count()) { await liste(page).selectOption(nom); return; }
-    await liste(page).selectOption('autre');
-    await page.locator('#fenetre-dialogue input').fill(groupes ? `${groupes.join('+')}/${unite}` : `${battements}/${unite}`);
-    await page.locator('#fenetre-dialogue [data-choix="__ok"]').click(); await page.waitForTimeout(80);
-}
 
 /** Écrit un morceau comme on le fait : la figure, la corde, la case — l'avance fait le reste. */
 async function ecrireAuClavier(page, nom) {
@@ -67,12 +58,10 @@ test.describe('E10 — les croches se groupent selon la mesure', () => {
         await taper(page, 'Control+z'); expect(JSON.stringify((await contenu(page)).mesures)).toBe(avant);
     });
     test('« Autre… » : une saisie incomprise le dit et ne change rien, Échap aussi @unique', async ({ appli: page }) => {
-        for (const t of ['bonjour', '7', '7/9', '0/8', '40/8', '3+2/8 2+2']) {
-            await liste(page).selectOption('autre'); await page.locator('#fenetre-dialogue input').fill(t); await page.locator('#fenetre-dialogue [data-choix="__ok"]').click();
-            await expect(page.locator('#message'), t).toHaveText(/non comprise/); expect(await liste(page).inputValue(), t).toBe('4/4');
-        }
-        await liste(page).selectOption('autre'); await page.keyboard.press('Escape'); await page.waitForTimeout(80); expect(await liste(page).inputValue()).toBe('4/4');
-        await signature(page, { battements: 11, unite: 8 }); expect(await liste(page).inputValue(), 'une signature hors liste s\'affiche quand même').toBe('11/8');
+        const p = page.locator('#panneau-signature'); await liste(page).click();
+        for (const t of ['bonjour', '7', '7/9', '0/8', '40/8', '3+2/8 2+2']) { await p.locator('input').fill(t); await p.locator('input').press('Enter'); await expect(p.locator('.panneau-erreur'), t).toHaveText(/non comprise/); await expect(liste(page), t).toHaveText('4/4'); }
+        await page.keyboard.press('Escape'); await expect(p).toHaveCount(0); await expect(liste(page)).toHaveText('4/4');
+        await signature(page, { battements: 13, unite: 8 }); await expect(liste(page), 'une signature hors grille s\'affiche quand même').toHaveText('13/8');
     });
     test('« Ternaire » disparaît là où il ne fait rien @unique', async ({ appli: page }) => {
         for (const [b, u, vu] of [[4, 4, true], [6, 8, false], [7, 8, false], [3, 4, true]]) { await signature(page, { battements: b, unite: u }); expect(await outil(page, 'ternaire').isVisible(), `${b}/${u}`).toBe(vu); }
@@ -85,7 +74,7 @@ test.describe('E11 — n-olets', () => {
         const n = +/\((\d)/.exec(voulu)[1]; if (nom === 'Duolet') await signature(page, { battements: 6, unite: 8 });
         await taper(page, '5', 'ArrowLeft'); await outil(page, 'duree' + parseInt(figure, 10)).click(); if (figure.endsWith('.')) await taper(page, '.');
         const avant = await ecrit(page);
-        await page.evaluate(() => { window.app.choisirNolet(); }); await page.locator('#fenetre-dialogue button', { hasText: nom }).click(); await page.waitForTimeout(80);
+        await page.evaluate(() => { window.app.choisirNolet(); }); await page.locator('#panneau-nolet button', { hasText: nom }).click(); await page.waitForTimeout(80);
         await taper(page, Array.from({ length: n - 1 }, (_, i) => String(i + 3)));
         expect((await ecrit(page))[0].split(' ').slice(0, n).map((x) => x.split(':0/')[0])).toEqual(Array(n).fill(voulu)); await sain(page, nom);
         await page.evaluate(() => { const e = window.app.editeur; e.placerCurseur(0, 0, 0, 0); }); await outil(page, 'triolet').click();
@@ -98,7 +87,7 @@ test.describe('E11 — n-olets', () => {
 });
 
 test.describe('E12 — la figure du tempo', () => {
-    const choisir = async (page, t) => { await page.locator('#btn-unite-tempo').click(); await page.locator('#menu-morceau button', { hasText: t }).first().click(); await page.waitForTimeout(80); };
+    const choisir = async (page, t) => { await page.locator('#btn-unite-tempo').click(); await page.locator('#panneau-tempo button', { hasText: t }).first().click(); await page.locator('#panneau-tempo .panneau-ok').click(); await page.waitForTimeout(80); };
     test('noire pointée = 60 : même vitesse, autre nombre, gardé au fichier @unique', async ({ appli: page }) => {
         await signature(page, { battements: 6, unite: 8 }); await choisir(page, 'Noire pointée'); const champ = page.locator('#champ-tempo');
         expect(await champ.inputValue()).toBe('80'); expect((await contenu(page)).meta.tempo).toBe(120);
@@ -107,7 +96,7 @@ test.describe('E12 — la figure du tempo', () => {
         expect(relu).toMatchObject({ tempo: 151.5, uniteTempo: 'noirePointee' });
         const xml = await page.evaluate(async () => String((await import('/src/io/musicxml.js')).genererMusicXML(window.app.editeur.partition)));
         expect(xml.replace(/\s+/g, '')).toMatch(/<beat-unit>quarter<\/beat-unit><beat-unit-dot\/?>(<\/beat-unit-dot>)?<per-minute>101<\/per-minute>/);
-        await taper(page, 'Control+z', 'Control+z', 'Control+z'); await choisir(page, /^Noire =/); expect((await contenu(page)).meta.uniteTempo).toBeUndefined();
+        await taper(page, 'Control+z', 'Control+z', 'Control+z'); await choisir(page, /^Noire$/); expect((await contenu(page)).meta.uniteTempo).toBeUndefined();
     });
 });
 
