@@ -1,11 +1,11 @@
-# Dernier passage des lots — 23/12/2026
+# Dernier passage des lots — 24/12/2026
 
-Lots 3, 4, 6 et les 96 bancs : commit `63fad61`. Lots 1, 2, 5, 7 : commit `cc0a0c0`, juste avant la correction de l'import MIDI et de la taille d'un bouton.
+Lots 2, 3, 5, 6, 7 et les 96 bancs : commit `6aecff3`. Lots 1 et 4 : commit `143b7f2`, juste avant la note de trop en fin de morceau et la taille de la flèche du métronome.
 
 - 1-ecriture : **169 verts, 0 rouge**
-- 2-son : **121 verts, 0 rouge**
-- 3-affichage : **415 verts, 0 rouge**, 9 sautés
-- 4-fichiers : **200 verts, 0 rouge**
+- 2-son : **122 verts, 0 rouge**
+- 3-affichage : **448 verts, 0 rouge**, 9 sautés
+- 4-fichiers : **201 verts, 0 rouge**
 - 5-morceaux : **58 verts, 0 rouge**
 - 6-tactile : **51 verts, 0 rouge**
 - 7-robustesse : **30 verts, 0 rouge**, 6 sautés
