@@ -5248,6 +5248,7 @@ class TabHubApp {
         popover.onkeydown = (e) => {
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.fermerPopoverFichiers(); this.el.btnFichiers.focus(); return; }
             const pas = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key], l = boutons();
+            if (!l.length) return;      // menu déjà refermé, dont un bouton caché gardait le focus : la touche est pour la partition
             if (pas) { e.preventDefault(); l[(l.indexOf(document.activeElement) + pas + l.length) % l.length].focus(); }
             e.stopPropagation();
         };

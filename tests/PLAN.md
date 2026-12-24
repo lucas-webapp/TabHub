@@ -85,6 +85,7 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **A8** Le curseur reste visible quand on écrit loin, et la lecture fait défiler la partition.
 - **A9** Messages, aperçu PDF et barre du haut lisibles sur les cinq écrans.
 - **A10, A11** (`reglages.spec.js`) : Réglages > Nouveau, unité du tempo, boutons du téléphone, de 320 à 430 px.
+- **A12** (`panneaux.spec.js`) : les panneaux tiennent dans l'écran, se ferment de trois façons sans rien changer ; tempo tapé, découpages, effets du clic droit.
 
 ### 4. Fichiers
 - **F1** Tout le corpus : `.json` exporté puis rouvert = le même morceau, exactement.

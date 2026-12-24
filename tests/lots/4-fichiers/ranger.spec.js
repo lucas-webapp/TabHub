@@ -56,3 +56,8 @@ test.describe('F8 — exporter une partie, et retrouver ses dossiers', () => {
         expect(await page.evaluate(() => window.app.bibliotheque.fiches().filter((f) => !f.supprimeLe && /^(Alpha|Beta|Gamma)$/.test(f.titre)).length)).toBe(3);
     });
 });
+test('F8 — sélection, « Nouveau dossier… » puis Annuler : la sélection reste, et sert encore @unique', async ({ appli: page }) => {
+    const pannes = []; page.on('pageerror', (e) => pannes.push(e.message)); await preparer(page); await page.locator('#btn-morceaux').click();
+    await page.locator('#morceaux-selection').click(); const l = page.locator('.morceau-ligne', { hasText: 'Gamma' }).first(); await l.click(); await page.locator('#morceaux-choix-deplacer').click(); await page.locator('#menu-morceau button', { hasText: 'Nouveau dossier' }).click(); await page.locator('#fenetre-dialogue button', { hasText: 'Annuler' }).click();
+    await expect(page.locator('#morceaux-choix-nombre')).toHaveText('1 choisi'); await l.click(); await expect(page.locator('#morceaux-choix-nombre')).toHaveText('0 choisi'); expect(pannes).toEqual([]);
+});

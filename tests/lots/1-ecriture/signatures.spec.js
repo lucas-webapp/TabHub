@@ -55,7 +55,8 @@ test.describe('E10 — les croches se groupent selon la mesure', () => {
         await ouvrirMorceau(page, 'melodie'); const avant = JSON.stringify((await contenu(page)).mesures);
         await page.evaluate(() => window.app.editeur.placerCurseur(3, 0, 0, 0)); await signature(page, { battements: 7, unite: 8, groupes: [3, 2, 2] });
         expect((await contenu(page)).mesures[3].signature).toEqual({ battements: 7, unite: 8, groupes: [3, 2, 2] }); await sain(page, '7/8 en mesure 4', { mesuresJustes: false });
-        await taper(page, 'Control+z'); expect(JSON.stringify((await contenu(page)).mesures)).toBe(avant);
+        // Deux choix, la grille puis le découpage : deux retours.
+        await taper(page, 'Control+z'); expect((await contenu(page)).mesures[3].signature).toEqual({ battements: 7, unite: 8 }); await taper(page, 'Control+z'); expect(JSON.stringify((await contenu(page)).mesures)).toBe(avant);
     });
     test('« Autre… » : une saisie incomprise le dit et ne change rien, Échap aussi @unique', async ({ appli: page }) => {
         const p = page.locator('#panneau-signature'); await liste(page).click();

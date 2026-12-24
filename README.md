@@ -1232,14 +1232,8 @@ jamais joué au tempo. Pour la même raison la vitesse **n'est pas retenue d'une
 un 50 % qui survivrait en silence à un rechargement rouvrirait l'application en train de jouer
 lentement sans que rien ne l'explique. C'est le raisonnement déjà appliqué à la bande de boucle.
 
-**Sur téléphone, le réglage change de place, et c'est une décision de mesure.** Le bouton pèse 46px
-et la barre du bas n'a que 19px de jeu à 320px : posé dans le bloc de lecture il la faisait déborder
-de 56px à 320, 63 à 360 et 33 à 390 (mesuré largeur par largeur). Les seuls pixels qu'il restait à
-reprendre étaient ceux de Lecture/Stop, arbitrés une fois à la mesure — et un réglage qu'on touche
-deux fois par séance ne se paie pas sur les deux boutons les plus visés de l'application. Le rang des
-quatre valeurs rejoint donc le popover voisin, sous les loupes et les mesures par ligne, dont le
-bouton est *déjà* dans la barre : zéro pixel de plus. C'est mot pour mot le raisonnement qui avait mis
-les loupes dans ce même popover.
+**Sur téléphone, le bouton « 100 % » n'est pas dans la barre** : elle n'a que 19px de jeu à 320px et il l'aurait fait déborder de 56. La
+vitesse se règle dans le panneau du **tempo**, qu'un toucher sur le nombre ouvre ; le nombre passe au vert quand on ralentit.
 
 **25 % en plancher, 100 % en plafond.** Au quart d'un tempo déjà lent, les notes cessent de former une
 phrase ; et ce réglage existe pour *ralentir* — jouer plus vite que l'écrit se fait en écrivant le bon
@@ -1888,12 +1882,12 @@ Trente-cinq défauts trouvés en déroulant `tests/PLAN.md`, tous corrigés ; é
 
 ## Toutes les signatures rythmiques (24/12)
 
-- **La liste** est rangée en Simples, Composées, Irrégulières ; « Autre… » accepte `11/8`, `3+2+2/8` ou `7/8 (3+2+2)`.
+- **La grille** est rangée en Simples, Composées, Irrégulières ; « Autre » accepte `13/8`, `3+2+2/8` ou `7/8 (3+2+2)`.
 - **Les paquets commandent tout** (`src/model/duration.js`) : ligatures, silences, accents du métronome, bornes de boucle. D'usage : 5 = 3+2, 7 = 2+2+3, 8 = 3+3+2,
   10 = 3+3+2+2, 11 = 3+3+3+2. Un autre découpage se garde dans `signature.groupes`, au fichier aussi.
 - **Une mesure neuve porte une seule pause**, centrée, et **a la taille de sa signature** : elle naissait toujours longue de quatre noires.
 - **N-olets** (clic droit > N-olet) : quintolet, sextolet, septolet ; en mesure composée, le bouton « 3 » fait un duolet, seul découpage qui y a un sens.
-- **L'unité du tempo** (clic sur « Tempo ») : noire, noire pointée, croche, blanche. Le fichier garde toujours le tempo à la noire : un ancien TabHub le joue juste.
+- **L'unité du tempo** (panneau du tempo) : noire, noire pointée, croche, blanche. Le fichier garde toujours le tempo à la noire : un ancien TabHub le joue juste.
 - **Deux chiffres séparés par un autre geste** (flèche, figure) sont deux notes, même tapés vite ; enchaînés, ils font toujours une case à deux chiffres.
 - **L'import MIDI en mesure composée** divise chaque temps en 3, 6 ou 12 et ne le prend plus pour du swing : une gigue exportée puis relue est la même.
 - **Raccourcir une note règle d'abord une mesure qui déborde** ; le reste seulement devient du silence.
@@ -2026,6 +2020,20 @@ Dit franchement, pour que la suite se décide sur des faits :
   la souris/le doigt directement sur la portée restent le seul geste.
 
 ---
+
+## Les panneaux posés à côté de leur bouton (24/12)
+
+Le principe des popovers de TrainHub (`src/ui/panneau.js`, contenus dans `src/ui/panneaux-musique.js`) : **sous le bouton sur ordinateur, en feuille au bas de
+l'écran au téléphone**. « OK », Échap ou un clic à côté ferment ; les réglages s'appliquent tout de suite.
+
+- **Tempo** (le mot « Tempo », le bouton « 100 % », ou le nombre au téléphone) : − et +, **taper le tempo**, la figure, la vitesse de lecture.
+- **Métronome** (la petite flèche à côté) : volume, croches, décompte. Au téléphone, elle remplace le bouton du décompte, et passe au vert quand il est allumé.
+- **Signature** : une grille ; à 5, 7, 8, 9, 10 ou 11 croches, les **découpages** possibles s'offrent aussitôt. Celui d'usage ne s'écrit pas au fichier.
+- **Questions sur place** (`saisirSurPlace`) : aller à une mesure, ajouter des mesures, reprises, annotation, accord, n-olet — sous la case du curseur.
+- **Effets** en icônes en tête du clic droit : le menu reste ouvert, pour en poser plusieurs.
+
+Différences voulues avec TrainHub : les touches s'arrêtent au panneau (ici, un chiffre écrirait une case derrière), l'ancre peut être une note, la feuille se lève
+au-dessus du clavier de l'écran. Restent des **fenêtres** : Exporter, Mes morceaux, aide rythmique, Réglages, et tout ce qui confirme une perte.
 
 ## Licences des ressources tierces
 

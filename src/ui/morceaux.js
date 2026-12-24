@@ -61,13 +61,14 @@ export function creerFenetreMorceaux(voile, actions) {
         const nom = await saisir({ titre: 'Nouveau dossier', texte: 'Un « / » dans le nom fait un sous-dossier : « Rock/Années 80 ».', etiquette: 'Nom du dossier', libelleOk: 'Créer' });
         if (nom == null) return;
         const cree = actions.creerDossier(nom);
-        if (cree && ids) actions.deplacer(ids, cree);
+        // La sélection ne s'efface qu'ici : effacée avant la réponse, « Annuler » laissait à l'écran des cases à cocher qui n'agissaient plus.
+        if (cree && ids) { actions.deplacer(ids, cree); choix = null; }
         rafraichir();
     }
     function menuDeplacer(ancre, ids) {
         const ou = (d) => () => { actions.deplacer(ids, d); choix = null; rafraichir(); };
         ouvrirMenu(ancre, [{ texte: 'Sans dossier', faire: ou(SANS) }, ...actions.dossiers().map((d) => ({ texte: libelleDossier(d), faire: ou(d) })), null,
-            { texte: 'Nouveau dossier…', faire: () => { choix = null; demanderDossier(ids); } }]);
+            { texte: 'Nouveau dossier…', faire: () => demanderDossier(ids) }]);
     }
     async function supprimer(liste) {
         if (!liste.length) return;
