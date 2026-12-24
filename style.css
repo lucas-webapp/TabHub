@@ -2310,6 +2310,8 @@ body.depot::after { content: 'Lâche tes fichiers pour les importer'; position: 
 
 .btn-icone.btn-options { width: 22px; margin-left: -4px; }
 .btn-icone.btn-options .icone { width: 13px; height: 13px; }
+@media (pointer: coarse) { .btn-icone.btn-options { width: 44px; margin-left: 0; } }
+@media (max-width: 359px) { .btn-icone.btn-options { width: 36px; margin-left: 0; } }
 #champ-tempo.ralenti { color: var(--accent); }
 #info-position { white-space: nowrap; }
 button.champ-signature {
@@ -2320,7 +2322,6 @@ button.champ-signature {
     padding-right: 15px; cursor: pointer; text-align: left; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) {
     #btn-decompte { display: none; }
-    .bloc-lecture .btn-icone.btn-options { width: 36px; margin-left: 0; }
     #champ-tempo { cursor: pointer; }
 }
 

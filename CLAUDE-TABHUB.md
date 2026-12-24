@@ -30,7 +30,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   Idée non faite : un seul bouton pour « mesures par ligne ».
 - **FAIT (24/12, à sa demande) : cinq popovers** à la manière de TrainHub : tempo (et tempo tapé), métronome, signature et découpage, questions sur place, effets en tête
   du clic droit. `ui/panneau.js` (mécanique), `ui/panneaux-musique.js` (contenus), `README.md` « Les panneaux posés à côté de leur bouton ». Tests : lot 3,
-  `panneaux.spec.js`. `saisir` (fenêtre) ne sert plus qu'aux noms de dossiers et de morceaux. **À lui faire vérifier** : la feuille du bas sur iPhone, clavier ouvert.
+  `panneaux.spec.js`. Trouvé en passant : la première note pouvait resonner après la fin (`arreter` déprogramme maintenant l'horloge). `saisir` (fenêtre) ne sert plus qu'aux noms de dossiers et de morceaux. **À lui faire vérifier** : la feuille du bas sur iPhone, clavier ouvert.
 - **Audit du son du 23/12** : 15 défauts corrigés, tenus par `tests/lots/2-son/pieges.spec.js`. À retenir : la tête va de NOTE en NOTE (`surLesNotes`), la bande de
   boucle garde les bords de case ; tout instant donné au transport est en temps SONNÉ ; `_retardDeSortie` lit `outputLatency` sur le contexte NATIF (Tone le cache).
   Non vérifié ici : le vrai retard d'un casque Bluetooth, et tout Safari.

@@ -139,3 +139,10 @@ test('S16 — écrire sans arrêt pendant la lecture : ni note doublée, ni perd
 test('S17 — taper un tempo à trois chiffres pendant la lecture ne passe pas par 20 @unique', async ({ page }) => {
     await pret(page); await ouvrirMorceau(page, 'melodie'); await page.locator('#btn-jouer').click(); const vus = []; await page.locator('#champ-tempo').click(); await page.locator('#champ-tempo').press('Control+a'); for (const c of '140') { await page.keyboard.type(c); vus.push(await page.evaluate(() => Math.round(window.Tone.Transport.bpm.value))); } await page.waitForTimeout(700); vus.push(await page.evaluate(() => Math.round(window.Tone.Transport.bpm.value))); await page.locator('#btn-stop').click(); expect(vus[3]).toBe(140); expect(Math.min(...vus)).toBeGreaterThan(30);
 });
+test('la première note ne resonne pas après la fin du morceau @unique', async ({ page }) => {
+    // Le hasard (un battement pile sur l'instant de l'arrêt) est joué ici à la main : le battement zéro, juste après la fin.
+    await S.preparerEcoute(page); await ouvrir(page); await ouvrirMorceau(page, 'ternaire'); await S.reveiller(page);
+    await page.evaluate(() => { window.app.lecteur.definirTempo(400); }); await page.locator('#btn-jouer').click(); await expect.poll(() => page.evaluate(() => window.app.lecteur.etat), { timeout: 8000 }).toBe('lecture'); await expect.poll(() => page.evaluate(() => window.app.lecteur.etat), { timeout: 8000 }).toBe('arret');
+    expect(await page.evaluate(() => { let n = 0; const s = window.app.lecteur.synthe, o = s.triggerAttackRelease; s.triggerAttackRelease = () => { n++; }; Tone.Transport._processTick(Tone.now(), 0); s.triggerAttackRelease = o; return n; })).toBe(0);
+    await page.locator('#btn-jouer').click(); await expect.poll(() => page.evaluate(() => window.app.lecteur.etat), { timeout: 4000 }).toBe('lecture');
+});

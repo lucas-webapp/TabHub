@@ -1599,7 +1599,10 @@ export class Lecteur {
         this._finDecompte = 0;
         // Tant que l'audio n'est pas en place, rien ne joue. Et y poser quand même un arrêt le ferait tomber APRÈS le premier départ, qui
         // partait puis se taisait aussitôt.
-        if (Tone && this.pret) { Tone.Transport.stop(); Tone.Transport.ticks = 0; }
+        // ON DÉPROGRAMME AUSSI. L'arrêt de fin se pose DANS un battement de l'horloge ; si le suivant tombe pile sur le même instant, l'horloge y est
+        // déjà remise à zéro et rejoue ce qui est écrit au début : une fois sur six environ, la première note sonnait après la dernière.
+        // `demarrer` reprogramme tout à chaque départ, il n'y a rien à garder.
+        if (Tone && this.pret) { Tone.Transport.stop(); Tone.Transport.ticks = 0; Tone.Transport.cancel(0); }
         this.synthe?.releaseAll?.();
         // La voix de bend est un Tone.Synth monophonique, à part du synthé principal (voir demarrer) :
         // son `releaseAll` n'existe pas, et sans ce relâchement explicite une note bendée continuait

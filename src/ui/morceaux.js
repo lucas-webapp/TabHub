@@ -130,7 +130,8 @@ export function creerFenetreMorceaux(voile, actions) {
         if (choix) {
             const c = el('input', 'morceau-coche'); c.type = 'checkbox'; c.checked = choix.has(e.id); c.setAttribute('aria-label', `Choisir « ${e.titre} »`); c.tabIndex = -1;
             l.classList.toggle('choisi', c.checked); b.setAttribute('aria-pressed', String(c.checked));
-            const basculer = () => { if (choix.has(e.id)) choix.delete(e.id); else choix.add(e.id); rafraichir(); hote.querySelector(`[data-id="${CSS.escape(e.id)}"] .morceau-ouvrir`)?.focus(); };
+            // Pendant que des morceaux s'effacent, la liste cochée est encore à l'écran alors que la sélection est finie : le clic ne fait rien.
+            const basculer = () => { if (!choix) return; if (choix.has(e.id)) choix.delete(e.id); else choix.add(e.id); rafraichir(); hote.querySelector(`[data-id="${CSS.escape(e.id)}"] .morceau-ouvrir`)?.focus(); };
             c.addEventListener('change', basculer); b.addEventListener('click', basculer);
             l.append(c, b);
         } else { b.title = e.ouvert ? 'Déjà ouvert : aller à son onglet' : 'Ouvrir'; b.addEventListener('click', () => actions.ouvrir(e)); l.append(b); }
