@@ -22,6 +22,7 @@ import {
     signatureEffective, armureEffective, modeEffectif, positionDansMesure, hauteurDeNote, noteLiee, nbCordes, REPERES,
     numeroDeMesure, capaciteMesure, longueurMesure, figuresPour,
 } from '../model/score.js';
+import { diagrammesDuMorceau } from '../model/diagrammes.js';
 import { ecrireHauteur, hauteurDepuisPas, alterationsDeLArmure, NOMS_LETTRES, tonaliteDe } from '../model/theory.js';
 import { INSTRUMENTS } from '../model/instruments.js';
 
@@ -481,6 +482,38 @@ const HAUTEUR_ANNOTATION = 2.4;
  */
 const HAUTEUR_ACCORDS = 1.8;
 
+/** DIAGRAMMES D'ACCORDS (voir model/diagrammes.js), en S : posés AU-DESSUS du nom, qui garde ainsi sa hauteur avec ou sans diagramme. */
+const DIAGRAMME = { corde: 0.62, case: 0.86, cases: 4, haut: 1, bas: 0.45 };
+const HAUTEUR_DIAGRAMME = DIAGRAMME.haut + DIAGRAMME.cases * DIAGRAMME.case + DIAGRAMME.bas;
+const LARGEUR_DIAGRAMME = 5 * DIAGRAMME.corde;
+
+/** Première case dessinée : 1 (avec le sillet) tant que tout y tient, sinon celle du doigt le plus bas, dont le numéro s'écrit à côté. */
+function departDuDiagramme({ cases }) {
+    const tenues = cases.filter((f) => f > 0);
+    return Math.max(0, ...tenues) <= DIAGRAMME.cases ? 1 : Math.min(...tenues);
+}
+const largeurDuDiagramme = (d, S) => (LARGEUR_DIAGRAMME + (departDuDiagramme(d) > 1 ? 1.3 : 0.3)) * S;
+
+/** Le diagramme : `x` = corde GRAVE (à gauche, comme partout), `yBas` = bas de la grille. */
+function poserDiagramme(out, d, x, yBas, S) {
+    const u = DIAGRAMME, depart = departDuDiagramme(d), y0 = yBas - u.cases * u.case * S, l = LARGEUR_DIAGRAMME * S, ep = Math.max(0.6, S * 0.075);
+    const poser = (p) => out.push({ ...p, bande: true });
+    const xCorde = (c) => x + (5 - c) * u.corde * S, yCase = (f) => y0 + (f - depart + 0.5) * u.case * S;
+    const rond = (cx, cy, r) => poser({ t: 'poly', couleur: 'encre', pts: Array.from({ length: 16 }, (_, i) => [cx + r * Math.cos(i * Math.PI / 8), cy + r * Math.sin(i * Math.PI / 8)]) });
+    for (let c = 0; c < 6; c++) poser(ligne(xCorde(c), y0, xCorde(c), yBas, ep));
+    for (let f = 0; f <= u.cases; f++) poser(ligne(x - ep / 2, y0 + f * u.case * S, x + l + ep / 2, y0 + f * u.case * S, ep));
+    // Le sillet, trait épais : c'est lui qui dit « tout en haut du manche ». Plus loin, le numéro de la case le remplace.
+    if (depart === 1) poser(rect(x - ep / 2, y0 - 0.2 * S, l + ep, 0.24 * S));
+    else poser(texte(x + l + 0.35 * S, yCase(depart) + 0.32 * S, String(depart), { taille: S * 0.9, police: 'sans-serif', poids: '600', ancre: 'debut', couleur: 'encre' }));
+    if (d.barre) poser(rect(xCorde(d.barre.a), yCase(d.barre.case) - 0.2 * S, xCorde(d.barre.de) - xCorde(d.barre.a), 0.4 * S));
+    d.cases.forEach((f, c) => {
+        const cx = xCorde(c), cy = y0 - 0.56 * S, r = 0.19 * S;
+        if (f > 0) rond(cx, yCase(f), 0.27 * S);
+        else if (f === 0) poser({ t: 'courbe', ep, couleur: 'encre', d: `M ${cx - r} ${cy} A ${r} ${r} 0 1 1 ${cx + r} ${cy} A ${r} ${r} 0 1 1 ${cx - r} ${cy}` });
+        else { poser(ligne(cx - r, cy - r, cx + r, cy + r, ep)); poser(ligne(cx - r, cy + r, cx + r, cy - r, ep)); }
+    });
+}
+
 /**
  * Hauteur de la bande des REPÈRES DE NAVIGATION (Segno, Coda, D.C., D.S., al Coda, Fine), en S.
  * Même principe qu'HAUTEUR_ANNOTATION et HAUTEUR_ACCORDS : réservée SEULEMENT si l'un des systèmes
@@ -931,6 +964,7 @@ export function mettreEnPage(partition, options = {}) {
     // l'autre, deux index suffisent — et la pagination du PDF découpe alors la liste au bon endroit
     // sans avoir à deviner à quel système appartient telle ligne d'après son ordonnée.
     const debutCorps = primitives.length;
+    const diagrammes = avecTab ? diagrammesDuMorceau(partition, geo.diagrammes) : new Map();
     const poserSysteme = (sys, iSys, aj) => {
         const debutPrimitives = primitives.length;
         // Bande d'annotation : réservée pour CE système SEULEMENT si l'une de ses mesures en porte
@@ -943,7 +977,9 @@ export function mettreEnPage(partition, options = {}) {
         // si les deux coexistent, celle-ci restant le repère le plus large qu'on cherche d'abord en
         // parcourant la page (voir edit/raccourcis.js#accord).
         const aUnAccord = sys.mesures.some(m => m.ref.voix.some(v => v.evenements.some(e => (e.accord || '').trim())));
-        const extraAccords = aUnAccord ? HAUTEUR_ACCORDS * S * aj.rangsAccords : 0;
+        // Un système dont un nom porte un diagramme donne sa hauteur à TOUS les étages : deux noms serrés gardent des étages réguliers.
+        const pasAccords = HAUTEUR_ACCORDS + (diagrammes.size && sys.mesures.some(m => m.ref.voix.some(v => v.evenements.some(e => diagrammes.has(e)))) ? HAUTEUR_DIAGRAMME : 0);
+        const extraAccords = aUnAccord ? pasAccords * S * aj.rangsAccords : 0;
         // Bande des repères de navigation : voir HAUTEUR_REPERE. LES MAISONS DE REPRISE (1re / 2e
         // fois) l'occupent aussi — ce sont des instructions de parcours au même titre qu'un D.C., et
         // elles se posent au plus près de la musique qu'elles commandent. Les faire cohabiter dans
@@ -953,7 +989,7 @@ export function mettreEnPage(partition, options = {}) {
         const aUnRepere = sys.mesures.some(m => !!m.ref.repere || m.ref.volta?.length);
         const extraRepere = aUnRepere ? HAUTEUR_REPERE * S : 0;
         // L'étage 0 d'une bande est le plus BAS : les suivants s'empilent au-dessus (voir rangerEtiquettes).
-        const yAccords = y + extraAnnotation + (aj.rangsAccords - 1) * HAUTEUR_ACCORDS * S + 1.5 * S;
+        const yAccords = y + extraAnnotation + (aj.rangsAccords * pasAccords - HAUTEUR_ACCORDS) * S + 1.5 * S;
         const yAnnotation = y + (aj.rangsAnnotations - 1) * HAUTEUR_ANNOTATION * S + 1.6 * S;
         // `extraHaut` : la place d'une note plus haute que la marge, ENTRE les étiquettes et la portée.
         const yPortee = y + geo.margeHaut * S + extraAnnotation + extraAccords + extraRepere + aj.extraHaut;
@@ -989,7 +1025,7 @@ export function mettreEnPage(partition, options = {}) {
             const finMesure = x + largeurMesure;
             x = poserMesure(primitives, ancrages, partition, m, {
                 x, largeurMesure, facteur: facteurEffectif, finMesure,
-                yPortee, yTab, yAnnotation, yAccords, yRepere, S, ST, cordes, clef, geo, iSys, avecPortee,
+                yPortee, yTab, yAnnotation, yAccords, pasAccords, diagrammes, yRepere, S, ST, cordes, clef, geo, iSys, avecPortee,
                 premiereDuSysteme: iDansSys === 0,
                 liaisons, coupeApres: debutsDeSysteme.has(m.index + 1),
                 xDebutSysteme: xDebut, xFinSysteme: xFin, releve, places: aj.places,
@@ -2028,7 +2064,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
 
             const pose = poserEvenement(out, partition, ref, {
                 pause: pause == null ? null : iEvenement === 0 ? pause : 0,
-                x: xNote, xDebut: xDebutEvt, largeur: largeurPremiereColonne, yPortee, yTab, yAccords, S, ST, cordes, clef, memoire, geo,
+                x: xNote, xDebut: xDebutEvt, largeur: largeurPremiereColonne, yPortee, yTab, yAccords, pasAccords: ctx.pasAccords, diagrammes: ctx.diagrammes, S, ST, cordes, clef, memoire, geo,
                 sensImpose, decalageSilence, notesParPasEtColonne, cleColonne: iCol, avecPortee,
                 releve: ctx.releve, places: ctx.places, echelleChiffres: m.echelleChiffres,
             });
@@ -2233,10 +2269,12 @@ function poserEvenement(out, partition, evenement, ctx) {
     // guitare/basse) et ce bloc ne s'exécute alors jamais.
     if (evenement.accord && yAccords != null) {
         const place = ctx.places?.get(evenement);
-        ctx.releve?.accords?.push({ ref: evenement, x, largeur: largeurTexte(evenement.accord, S * 1.2, 'sans-serif') });
-        out.push(texte(place?.x ?? x, yAccords - (place?.rang || 0) * HAUTEUR_ACCORDS * S, evenement.accord, {
+        const diagramme = ctx.diagrammes?.get(evenement), xNom = place?.x ?? x, yNom = yAccords - (place?.rang || 0) * ctx.pasAccords * S;
+        ctx.releve?.accords?.push({ ref: evenement, x, largeur: Math.max(largeurTexte(evenement.accord, S * 1.2, 'sans-serif'), diagramme ? largeurDuDiagramme(diagramme, S) : 0) });
+        out.push(texte(xNom, yNom, evenement.accord, {
             taille: S * 1.2, police: 'sans-serif', poids: '700', ancre: 'debut', couleur: 'encre', bande: true,
         }));
+        if (diagramme) poserDiagramme(out, diagramme, xNom + 0.1 * S, yNom - (1.2 + DIAGRAMME.bas) * S, S);
     }
 
     // ANCRE DES HAMPES EN MODE « TAB SEULE » (voir HAUTEUR_ZONE_HAMPE_TAB/ECART_ZONE_HAMPE_TAB) :

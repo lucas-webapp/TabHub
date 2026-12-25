@@ -194,6 +194,9 @@ const CLE_MESURES_LIGNE = 'tabhub.mesuresParLigne';
 const CLE_POSITION_OUTILS = 'tabhub.positionOutils';
 const CLE_PAVE = 'tabhub.pave';
 const CLE_TAB_SEULE = 'tabhub.tabSeule';
+/** Diagrammes au-dessus des noms d'accords : 'premiere' (fois, par défaut), 'chaque' ou 'non'. */
+const CLE_DIAGRAMMES = 'tabhub.diagrammes';
+const MODES_DIAGRAMMES = ['premiere', 'chaque', 'non'];
 /** Avance automatique du curseur après une case tapée (voir Editeur.saisirChiffre). Par DÉFAUT
  *  activée : écrire huit croches y coûte huit frappes au lieu de seize, et les notes isolées
  *  dominent largement le répertoire de tablature. Qui écrit surtout des accords l'éteint ici. */
@@ -328,6 +331,7 @@ class TabHubApp {
         // reste masqué là (voir remplirReglages) plutôt que d'exposer un interrupteur qui ne ferait
         // jamais rien — même principe que le pavé tactile juste au-dessus.
         this.tabSeule = localStorage.getItem(CLE_TAB_SEULE) === '1';
+        this.diagrammes = MODES_DIAGRAMMES.find((m) => m === localStorage.getItem(CLE_DIAGRAMMES)) || 'premiere';
         // `!== '0'` et non `=== '1'` : l'absence de réglage vaut ACTIVÉ, à la différence de
         // `tabSeule` juste au-dessus. Un nouvel arrivant doit profiter de l'avance sans avoir à la
         // trouver dans les réglages.
@@ -571,7 +575,7 @@ class TabHubApp {
                 mesuresParLigne: this.mesuresParLigne || null,
                 // Sans effet au piano (mettreEnPagePiano ne lit jamais cette option, voir son propre
                 // aiguillage en tête de mettreEnPage) : rien à conditionner ici sur l'instrument.
-                avecPortee: !this.tabSeule,
+                avecPortee: !this.tabSeule, diagrammes: this.diagrammes,
                 // CENTRER LE BLOC DE MUSIQUE dans la page (retour utilisateur : « la portée doit être
                 // centrée horizontalement (attention, sur téléphone elle doit rester à gauche) »).
                 // Voir engine/layout.js#decalageDeCentrage. Sur écran étroit, la musique est de toute
@@ -3084,7 +3088,7 @@ class TabHubApp {
             // effet au piano, comme sur l'écran (mettreEnPagePiano ne lit jamais cette option). Ce
             // n'est PAS un réglage de cette fenêtre : c'en serait un second accès, et l'aperçu le
             // montre déjà tel qu'il est.
-            avecPortee: !this.tabSeule,
+            avecPortee: !this.tabSeule, diagrammes: this.diagrammes,
         };
     }
 
@@ -6720,6 +6724,13 @@ class TabHubApp {
         this.dessiner();
     }
 
+    /** Diagrammes d'accords (voir model/diagrammes.js) : comme la TAB seule, un choix de l'appareil, que le PDF suit. */
+    appliquerDiagrammes(mode) {
+        this.diagrammes = MODES_DIAGRAMMES.includes(mode) ? mode : 'premiere';
+        localStorage.setItem(CLE_DIAGRAMMES, this.diagrammes);
+        this.dessiner();
+    }
+
     /** Peuple la fenêtre « Instrument et accordage » depuis l'état courant. */
     remplirReglages() {
         // Le dossier de rangement se rafraîchit AVEC le reste du panneau : c'est là qu'il s'affiche,
@@ -6843,6 +6854,12 @@ class TabHubApp {
                 btnTabSeule.setAttribute('aria-checked', String(this.tabSeule));
             };
         }
+
+        // DIAGRAMMES : guitare seulement, une basse ne se lit pas ainsi.
+        const selDiagrammes = document.getElementById('champ-diagrammes');
+        document.getElementById('ligne-diagrammes').hidden = piste.accordage.cordes.length !== 6;
+        selDiagrammes.value = this.diagrammes;
+        selDiagrammes.onchange = () => this.appliquerDiagrammes(selDiagrammes.value);
 
         const curseurVolGeneral = document.getElementById('champ-volume-general');
         const valeurVolGeneral = document.getElementById('valeur-volume-general');
@@ -7063,6 +7080,29 @@ const arrondi = (n) => Math.round(n * 100) / 100;
 
 window.app = new TabHubApp();
 
+/**
+ * S'OUVRIR SANS CONNEXION (voir sw.js). La page confie à l'appareil la liste de ce qu'elle vient de charger, une fois ouverte pour ne rien
+ * ralentir, et l'état s'affiche dans Réglages > Fichiers.
+ *
+ * JAMAIS SUR `localhost`, sauf demande : quand on travaille sur l'application, c'est le fichier du disque qu'on veut voir, pas une copie.
+ */
+async function preparerHorsConnexion() {
+    const ligne = document.getElementById('ligne-hors-connexion'), etat = document.getElementById('etat-hors-connexion');
+    if (/^(localhost|127\.|\[::1\])/.test(location.hostname) && localStorage.getItem('tabhub.horsConnexion') !== '1') return;
+    if (!navigator.serviceWorker) return;
+    ligne.hidden = false; etat.textContent = 'en préparation…';
+    try {
+        const suivi = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'garde') etat.textContent = e.data.pret ? 'prêt' : 'incomplet : rouvrir TabHub en étant connecté'; });
+        await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+        const actif = (await navigator.serviceWorker.ready).active;
+        if (document.readyState !== 'complete') await new Promise((ok) => window.addEventListener('load', ok, { once: true }));
+        const urls = performance.getEntriesByType('resource').map((r) => r.name);
+        for (const l of document.querySelectorAll('link[rel="manifest"], link[rel="icon"], link[rel="apple-touch-icon"]')) urls.push(l.href);
+        actif.postMessage({ type: 'garder', suivi, urls: urls.filter((u) => /^https?:/.test(u)) });
+    } catch (err) { etat.textContent = 'indisponible dans ce navigateur'; }
+}
+
 // ── PROTECTIONS DU TRAVAIL, au démarrage et à la mise en veille ──────────────────────────────────
 //
 // APRÈS la construction de l'application, jamais dedans : ce sont des gestes de la PAGE, pas de
@@ -7073,6 +7113,7 @@ window.app = new TabHubApp();
 // premier dessin ont la priorité, et un avertissement qui apparaît pendant que la page se monte n'est
 // pas lu.
 demanderStockageDurable();
+preparerHorsConnexion();
 setTimeout(() => window.app.verifierFraicheur(), 1200);
 
 // LE REPÈRE SE POSE SUR `visibilitychange`, ET NON SUR `beforeunload` : ce dernier n'arrive PAS sur

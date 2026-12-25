@@ -114,7 +114,7 @@ export function preparerPdf(partition, options = {}) {
         avertirErreurs: false,   // fond translucide : couleur écran, non portable vers jsPDF
         // TAB seule (voir main.js#appliquerTabSeule) : le PDF suit le même réglage que l'écran, la
         // même liste d'affichage partagée s'en charge sans code de plus ici.
-        avecPortee: options.avecPortee,
+        avecPortee: options.avecPortee, diagrammes: options.diagrammes,
         // LES TROIS RÉGLAGES DE L'APERÇU. `mesuresParLigne` n'était pas transmis du tout jusqu'ici :
         // le PDF découpait toujours au plus serré (mode glouton), quel que soit l'affichage à
         // l'écran. Ce n'était pas un oubli sans conséquence — c'est exactement ce qui empêchait de

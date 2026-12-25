@@ -534,6 +534,14 @@
                         <span class="interrupteur-curseur"></span>
                     </button>
                 </div>
+                <div class="ligne-champ" id="ligne-diagrammes" hidden>
+                    <label for="champ-diagrammes">Diagrammes d'accords</label>
+                    <select id="champ-diagrammes" class="champ">
+                        <option value="premiere">La première fois</option>
+                        <option value="chaque">À chaque nom</option>
+                        <option value="non">Jamais</option>
+                    </select>
+                </div>
             </div>
             <!-- CE QU'ON REFAISAIT À CHAQUE MORCEAU : qui écrit de la basse en 6/8 n'a pas à le redire. Ne touche jamais un morceau existant. -->
             <div class="rubrique" data-onglet="Nouveau">
@@ -572,6 +580,10 @@
                 <div class="ligne-champ">
                     <label id="etiquette-brouillon">Enregistrement automatique</label>
                     <span class="valeur-etat" id="etat-brouillon" aria-live="polite">—</span>
+                </div>
+                <div class="ligne-champ" id="ligne-hors-connexion" hidden>
+                    <label>Ouverture sans connexion</label>
+                    <span class="valeur-etat" id="etat-hors-connexion" aria-live="polite">—</span>
                 </div>
                 <div class="ligne-champ" id="ligne-brouillon-abime" hidden>
                     <label>Travail illisible mis de côté</label>
