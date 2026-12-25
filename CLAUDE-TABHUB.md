@@ -34,7 +34,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   fait rien, Ctrl+D répète la mesure ; au téléphone « Mes morceaux » remplace « Enregistrer » (passé dans Fichiers) ; fichiers lâchés sur la fenêtre ; export d'une
   sélection ou d'un dossier ; la sauvegarde complète garde les dossiers.
   Idée non faite : un seul bouton pour « mesures par ligne ».
-- **FAIT (25/12, sa plainte : « impossible de recopier une tablature ») : la saisie réparée**, sur la branche de travail ; `main` attend son accord. Règles : `README.md`
+- **FAIT (25/12, sa plainte : « impossible de recopier une tablature ») : la saisie réparée**, sur `main` depuis le 25/12 (`12479ed`, avec le triolet). Règles : `README.md`
   « Recopier une partition… » ; tests `recopie.spec.js` (lot 1) et « la partition recopiée s'entend » (lot 2). Leçon : les tests d'avant écrivaient des mesures pleines de notes, jamais une
   ligne avec des silences pointés. **À lui faire vérifier** : la même recopie sur son appareil, et le son de la basse sur son téléphone.
 - **FAIT (24/12, à sa demande) : cinq popovers** à la manière de TrainHub : tempo (et tempo tapé), métronome, signature et découpage, questions sur place, effets en tête
