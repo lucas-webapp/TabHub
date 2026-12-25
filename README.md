@@ -2098,3 +2098,15 @@ En l'écrivant, trois défauts de l'**export** MusicXML corrigés : la main gauc
 - **Diagrammes d'accords** : au-dessus du nom, d'après l'accordage et le capodastre du morceau. Réglages : la première fois (défaut), à chaque fois, ou jamais. `model/diagrammes.js` cherche
   d'abord la position usuelle, puis calcule une position jouable ; un nom qu'il ne comprend pas n'a pas de diagramme, plutôt qu'un faux.
 - **Hors connexion** : après une première visite, TabHub s'ouvre sans réseau (`sw.js`). Connecté, c'est toujours la dernière version qui est servie : la copie ne sert que si le réseau manque.
+
+## La place des altérations (25/12)
+
+Un triolet en tête de mesure touchait la barre, et son dièse recouvrait la note d'avant. Deux remèdes (`engine/layout.js#degagerAlterations`, `#retraitDevant`), qui n'agissent que
+dans les mesures où ça se produit :
+
+- **après la barre**, la musique recule juste assez pour que la première note, son dièse ou son chiffre ne la touche pas. Ce recul se prend sur le blanc de la fin de la mesure ;
+- **devant un dièse**, la place est prise d'abord aux autres notes du même temps. Si le temps n'y suffit pas, la mesure entière s'élargit : les temps restent égaux entre eux. Au plus le
+  double, et jamais plus que la ligne.
+
+Mesuré sur la moitié du corpus MusicXML (24 000 mesures) : 92 % gardent exactement leur largeur, les altérations qui recouvrent une tête passent de 1 195 à 53 (des triples croches surtout), pour 16 lignes
+de plus sur 4 130. **Reste** : dans un accord, deux altérations sur des notes voisines se dessinent encore l'une sur l'autre.

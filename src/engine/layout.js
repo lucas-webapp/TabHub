@@ -220,8 +220,9 @@ function poserAvecAjustement(poserSysteme, sys, iSys, primitives, ancrages, liai
  * de la MÊME corde (deux cordes voisines ne se gênent pas).
  */
 const CHIFFRES_SERRES = 0.85;
+const demiChiffre = (n, taille) => (n.ghost ? 1 : String(n.frette).length + (n.harmonique ? 1.6 : 0)) * 0.278 * taille;
 function desserrerChiffres(colonnes, tailleChiffre, S) {
-    const demi = (n, echelle) => (n.ghost ? 1 : String(n.frette).length + (n.harmonique ? 1.6 : 0)) * 0.278 * tailleChiffre * echelle;
+    const demi = (n, echelle) => demiChiffre(n, tailleChiffre * echelle);
     const manque = (echelle) => {
         let pire = 1;
         const derniere = new Map();      // corde → { x, demi } du dernier chiffre posé dessus
@@ -241,6 +242,98 @@ function desserrerChiffres(colonnes, tailleChiffre, S) {
     const facteur = manque(CHIFFRES_SERRES);
     for (const c of colonnes) c.largeur *= facteur;
     return { echelle: CHIFFRES_SERRES, facteur };
+}
+
+/**
+ * LA PLACE D'UNE ALTÉRATION, D'UN ACCORD ÉGRENÉ, D'UNE PREMIÈRE NOTE. Une tête se pose à 42 % de sa colonne et ce qui la précède se dessine
+ * à sa gauche, hors de toute largeur réservée : sur une note brève, le dièse recouvrait la tête d'avant, et la première note mordait la
+ * barre. Deux remèdes, qui ne touchent QUE les mesures où ça se produit : `degagerAlterations` (entre deux notes) et `retraitDevant`
+ * (après la barre). En interlignes : le blanc après la barre, celui devant une altération, l'écart sous lequel deux têtes se touchent.
+ */
+const AIR = { barre: 0.3, alteration: 0.12, tetes: 1.25 };
+/** Jusqu'où une mesure peut s'élargir pour ses altérations : le double suffit à des doubles croches toutes altérées. Au-delà (des triples), on resserre, plutôt que de remplir la page d'une seule mesure. */
+const ELARGISSEMENT_MAX = 2;
+
+/**
+ * Ce que chaque note occupe à gauche et à droite de son axe, portée par portée : [[{ col, gauche, droite, barre, devant }]]. `barre` compte
+ * aussi le chiffre de tablature et son masque ; `devant` dit qu'un signe précède la tête. Les altérations se décident dans l'ordre même
+ * où poserEvenement les demandera (voix, évènement, hauteur) : c'est la même mémoire, elle doit être interrogée pareil.
+ */
+function encombrements(partition, mesure, colonnes, armure, clefs, { avecPortee = true, cordes = 0, tailleChiffre = 0 }) {
+    const memoire = memoireAlterations(armure), portees = clefs.map(() => new Map());
+    mesure.voix.forEach((voix, iVoix) => {
+        if (!voix.evenements.some((e) => e.notes.length)) return;   // une pause, posée au milieu
+        const iPortee = Math.min(iVoix, clefs.length - 1), clef = clefs[iPortee];
+        let t = 0;
+        for (const ref of voix.evenements) {
+            const debut = t, col = colonnes.findIndex((c) => Math.abs(c.debut - debut) < 1e-5);
+            t += dureeEnNoires(ref.duree);
+            if (col < 0) continue;
+            const silence = ref.silence || !ref.notes.length;
+            const demi = silence ? G.largeurDe(G.SILENCES[ref.duree.valeur] || G.SILENCES[4]) / 2 : avecPortee ? G.demiTete(ref.duree.valeur) : 0;
+            let gauche = demi;
+            if (!silence && avecPortee) {
+                const ecritures = ref.notes.map((n) => hauteurDeNote(partition, n)).filter((m) => m != null).map((m) => ecrireHauteur(m + clef.transposition, armure));
+                for (const e of ecritures.sort((a, b) => a.pas - b.pas)) {
+                    const alt = memoire.besoin(e);
+                    if (alt !== null) gauche = Math.max(gauche, G.largeurDe(G.ALTERATIONS[String(alt)]) + demi + 0.2);
+                }
+            }
+            const chiffres = silence || !cordes ? 0 : Math.max(...ref.notes.map((n) => tailleChiffre * (0.32 + 0.19 * (n.ghost ? 1 : String(n.frette).length) + (n.harmonique && !n.ghost ? 0.36 : 0))));
+            const onde = !silence && ref.arpege && ref.notes.length > 1 ? 0.84 : 0;
+            // La demi-largeur de chaque chiffre, par corde, une fois réduit (voir desserrerChiffres) : les deux besoins se comptent ENSEMBLE, sinon ils s'ajoutent.
+            const chiffre = new Map(silence || !cordes ? [] : ref.notes.map((n) => [n.corde, demiChiffre(n, tailleChiffre * CHIFFRES_SERRES)]));
+            const ici = { col, chiffre, gauche: gauche + onde, droite: demi + (ref.duree.points || 0) * 0.42, barre: Math.max(gauche, chiffres) + onde, devant: gauche + onde > demi + 1e-6 };
+            const deja = portees[iPortee].get(col);
+            portees[iPortee].set(col, deja ? { col, chiffre: new Map([...deja.chiffre, ...ici.chiffre]), gauche: Math.max(deja.gauche, ici.gauche), droite: Math.max(deja.droite, ici.droite), barre: Math.max(deja.barre, ici.barre), devant: deja.devant || ici.devant } : ici);
+        }
+    });
+    return portees.map((p) => [...p.values()].sort((a, b) => a.col - b.col));
+}
+
+/**
+ * Fait la place des altérations : d'abord prise aux AUTRES notes du même temps, tant que leurs têtes ne se touchent pas ; si le temps n'y
+ * suffit pas, la mesure entière s'élargit de ce qui manque. Les temps restent donc égaux entre eux (voir repartirParTemps), et une mesure
+ * sans conflit garde ses positions exactes. `bruts` : les poids d'avant la répartition ; `place` : la largeur qu'une ligne peut offrir. Rend le facteur d'élargissement.
+ */
+function degagerAlterations(colonnes, bruts, portees, repartir, S, place) {
+    const distance = (a, b) => { let d = 0.42 * (colonnes[b].largeur - colonnes[a].largeur); for (let i = a; i < b; i++) d += colonnes[i].largeur; return d; };
+    const paires = portees.flatMap((p) => p.slice(1).map((n, i) => ({ a: p[i].col, b: n.col, besoin: n.devant ? (p[i].droite + n.gauche + AIR.alteration) * S : 0,
+        chiffres: Math.max(0, ...[...n.chiffre].filter(([corde]) => p[i].chiffre.has(corde)).map(([corde, demi]) => p[i].chiffre.get(corde) + demi + 0.3)) * S })));
+    if (!paires.some((q) => q.besoin > distance(q.a, q.b) + 1e-6)) return 1;
+    // Les autres peuvent céder de la place, pas jusqu'à se toucher ; celles qui étaient déjà plus serrées ne le sont pas davantage.
+    for (const q of paires) q.besoin = Math.max(q.besoin, q.chiffres, Math.min(distance(q.a, q.b), AIR.tetes * S));
+    const poids = [...bruts], avant = colonnes.map((c) => c.largeur);
+    let mieux = { facteur: Infinity, largeurs: null };
+    for (let tour = 0; tour < 30; tour++) {
+        const facteur = Math.max(1, ...paires.map((q) => q.besoin / distance(q.a, q.b)));
+        if (facteur < mieux.facteur - 1e-6) mieux = { facteur, largeurs: colonnes.map((c) => c.largeur) };
+        if (facteur <= 1 + 1e-6) break;
+        for (const q of paires) { const manque = q.besoin / distance(q.a, q.b); if (manque > 1) for (let i = q.a; i < q.b; i++) poids[i] *= manque; }
+        colonnes.forEach((c, i) => { c.largeur = poids[i]; });
+        repartir();
+    }
+    const facteur = Math.max(1, Math.min(mieux.facteur, ELARGISSEMENT_MAX, place / mieux.largeurs.reduce((t, l) => t + l, 0)));
+    // PLAFONNÉE, la mesure n'a pas la place demandée : on ne sert les altérations qu'à proportion, pour que les autres notes ne se retrouvent
+    // jamais plus serrées qu'avant (avec cette part `p`, elles gardent au moins leur écart d'origine).
+    const p = facteur < mieux.facteur - 1e-6 ? (1 - 1 / facteur) / (1 - 1 / mieux.facteur) : 1;
+    colonnes.forEach((c, i) => { c.largeur = (p * mieux.largeurs[i] + (1 - p) * avant[i]) * facteur; });
+    return facteur;
+}
+
+/**
+ * Recule la musique après la barre (ou après l'en-tête, qui a déjà sa respiration) pour que rien ne la touche. Pris d'abord sur le blanc
+ * d'AVANT la barre suivante, dont il reste assez pour un crochet : la largeur de la mesure reste ainsi celle de sa signature dans presque
+ * tous les cas. Seul l'excédent (`m.elargie`) l'agrandit.
+ */
+function reculerLaMusique(m, S) {
+    m.retrait = retraitDevant(m, m.enTete, S);
+    m.elargie = Math.max(0, m.retrait - 0.6 * S);
+    m.enTete += m.elargie;
+}
+function retraitDevant(m, enTete, S) {
+    const besoin = Math.max(0, ...m.portees.map((p) => (p[0]?.col === 0 ? p[0].barre + AIR.barre : 0))) * S;
+    return Math.max(0, besoin - 0.42 * (m.colonnes[0]?.largeur || 0) - (enTete > 0 ? 1.5 * S : 0));
 }
 
 /**
@@ -713,6 +806,7 @@ function besoinsDe(m, premiereDuSysteme, avecPortee = true) {
 function mesurerMesure(m, besoins, clef, S, ST, cordes) {
     m.besoins = besoins;
     m.enTete = largeurEnTete(besoins, m.armure, m.signature, clef, S, ST, cordes);
+    reculerLaMusique(m, S);
     m.largeurTotale = m.enTete + m.largeurNotes + 1.4 * S;   // marge avant la barre de mesure
     return m.largeurTotale;
 }
@@ -892,11 +986,14 @@ export function mettreEnPage(partition, options = {}) {
         // son espacement régulier — la raison d'être de toute cette répartition.
         const etendue = longueurMesure(partition, i);
         let largeurNotes = etendue * LARGEUR_PAR_NOIRE * S;
-        repartirParTemps(colonnes, etendue, uniteDeGroupement(sig), largeurNotes);
+        const bruts = colonnes.map((c) => c.largeur), repartir = () => repartirParTemps(colonnes, etendue, uniteDeGroupement(sig), etendue * LARGEUR_PAR_NOIRE * S);
+        repartir();
+        const portees = encombrements(partition, mesure, colonnes, arm, [clef], { avecPortee, cordes, tailleChiffre: geo.tailleChiffreTab });
+        largeurNotes *= degagerAlterations(colonnes, bruts, portees, repartir, S, largeurUtile - 14 * S);
         const serre = cordes > 0 ? desserrerChiffres(colonnes, geo.tailleChiffreTab * S, S) : { echelle: 1, facteur: 1 };
         largeurNotes *= serre.facteur;
         return {
-            index: i, ref: mesure, signature: sig, armure: arm, capacite, colonnes, echelleChiffres: serre.echelle,
+            index: i, ref: mesure, signature: sig, armure: arm, capacite, colonnes, portees, echelleChiffres: serre.echelle,
             largeurNotes,
             // Une signature ou une armure ne se redessine que si la mesure la CHANGE (champ non nul) —
             // c'est précisément l'information que porte le `null` du modèle.
@@ -1156,10 +1253,13 @@ function mettreEnPagePiano(partition, geo) {
         // ce qu'elle porte. La réglette, qui pose ses graduations sur ces mêmes colonnes, garde donc
         // son espacement régulier — la raison d'être de toute cette répartition.
         const etendue = longueurMesure(partition, i);
-        const largeurNotes = etendue * LARGEUR_PAR_NOIRE * S;
-        repartirParTemps(colonnes, etendue, uniteDeGroupement(sig), largeurNotes);
+        const bruts = colonnes.map((c) => c.largeur), repartir = () => repartirParTemps(colonnes, etendue, uniteDeGroupement(sig), etendue * LARGEUR_PAR_NOIRE * S);
+        repartir();
+        // Une altération de la main gauche ne gêne pas la main droite : chaque portée fait sa place, sur les mêmes colonnes.
+        const portees = encombrements(partition, mesure, colonnes, arm, [clefSol, clefFa], {});
+        const largeurNotes = etendue * LARGEUR_PAR_NOIRE * S * degagerAlterations(colonnes, bruts, portees, repartir, S, largeurUtile - 14 * S);
         return {
-            index: i, ref: mesure, signature: sig, armure: arm, capacite, colonnes,
+            index: i, ref: mesure, signature: sig, armure: arm, capacite, colonnes, portees,
             largeurNotes,
             changeSignature: !!mesure.signature,
             changeArmure: mesure.armure !== null && mesure.armure !== undefined,
@@ -1184,6 +1284,7 @@ function mettreEnPagePiano(partition, geo) {
             largeurEnTete(besoins, m.armure, m.signature, clefSol, S),
             largeurEnTete(besoins, m.armure, m.signature, clefFa, S),
         );
+        reculerLaMusique(m, S);
         m.largeurTotale = m.enTete + m.largeurNotes + 1.4 * S;
         return m.largeurTotale;
     };
@@ -1339,7 +1440,7 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
 
     // Numéro de mesure, au-dessus de la portée de sol — la même place que guitare/basse.
     const numeroPiano = numeroDeMesure(partition, m.index);
-    const texteNumero = numeroPiano == null ? null : texte(xDebutMesure + m.enTete + 0.2 * S, yPortee - 1.6 * S, String(numeroPiano), {
+    const texteNumero = numeroPiano == null ? null : texte(xDebutMesure + m.enTete - m.elargie + 0.2 * S, yPortee - 1.6 * S, String(numeroPiano), {
         taille: S * 1.05, police: 'sans-serif', poids: '600', ancre: 'debut', couleur: 'discret',
     });
     if (texteNumero) out.push(texteNumero);
@@ -1362,7 +1463,7 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
     // Même moteur, mêmes TROIS PASSES que poserMesure (têtes puis hampes/ligatures puis liaisons) —
     // voir son commentaire pour la justification de l'ordre. `cordes: 0` y désactive la tablature
     // (voir poserEvenement) : seule la portée compte au piano.
-    const xNotes = xDebutMesure + m.enTete;
+    const xNotes = xDebutMesure + m.enTete - m.elargie + m.retrait;
     const xColonnes = [];
     { let xx = xNotes; for (const c of m.colonnes) { xColonnes.push(xx); xx += c.largeur * facteur; } }
     const xFinMesureNotes = xColonnes.length ? xColonnes[xColonnes.length - 1] + m.colonnes[m.colonnes.length - 1].largeur * facteur : xNotes;
@@ -1949,7 +2050,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
         }
         x += (largeur + 0.9) * S;
     }
-    if (m.enTete > 0) x += 1.5 * S;   // la respiration comptée par largeurEnTete
+    if (m.enTete - m.elargie > 0) x += 1.5 * S;   // la respiration comptée par largeurEnTete
 
     // Numéro de mesure, au-dessus de la portée, à l'aplomb du début de la mesure. `null` pour une
     // LEVÉE, qui n'en porte pas (voir numeroDeMesure) : c'est la convention de la gravure, et elle
@@ -2003,6 +2104,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
     // les deux lisent leur position dans la MÊME suite d'abscisses (voir calculerColonnes), plutôt
     // que d'avancer chacune à son compte — ce qui les ferait dériver l'une de l'autre dès leur
     // premier désaccord rythmique.
+    x += m.retrait;   // après le numéro et l'annotation, qui restent à l'aplomb de la barre
     const xColonnes = [];
     { let xx = x; for (const c of m.colonnes) { xColonnes.push(xx); xx += c.largeur * facteur; } }
     const xFinMesureNotes = xColonnes.length ? xColonnes[xColonnes.length - 1] + m.colonnes[m.colonnes.length - 1].largeur * facteur : x;
