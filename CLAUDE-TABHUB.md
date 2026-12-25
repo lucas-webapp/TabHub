@@ -13,6 +13,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   et l'ouverture sans réseau sur iPhone. Non demandés, donc non faits : (1) boucle qui accélère, écran qui ne s'éteint pas ; (3) vrai son de guitare et de basse.
 - **FAIT (25/12, « Corriger le triolet »)** : place après la barre et devant les altérations (`README.md`, « La place des altérations » ; banc `place_alterations`). Pas fait : deux altérations
   sur des notes voisines d'un même accord se recouvrent encore.
+  Vu une fois, jamais reproduit : une exception de Tone.js pendant le singe (`tests/reports/latest.md`).
 - **FAIT (23/12) — refonte de l'interface**, proposée à l'utilisateur après sa demande (« on peut faire bien mieux pour l'interface, par exemple la gestion des fichiers
   comme sur HarmoHub »). Quatre points, dans l'ordre :
   1. **FAIT : fenêtre « Mes morceaux »** (`src/io/bibliotheque.js`, `src/ui/morceaux.js`, `README.md` « Mes morceaux »), banc `morceaux`.
