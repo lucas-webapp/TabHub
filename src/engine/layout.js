@@ -258,17 +258,12 @@ const ELARGISSEMENT_MAX = 2;
  * Ce que chaque note occupe à gauche et à droite de son axe, portée par portée : [[{ col, gauche, droite, barre, devant }]]. `barre` compte
  * aussi le chiffre de tablature et son masque ; `devant` dit qu'un signe précède la tête. Les altérations se décident dans l'ordre même
  * où poserEvenement les demandera (voix, évènement, hauteur) : c'est la même mémoire, elle doit être interrogée pareil.
- *
- * `crochet` : ce que le crochet d'une note SEULE, hampe en haut, avance à droite de sa tête. Une double isolée, serrée contre la suivante, lui posait
- * son crochet dessus (25/12). Il finit au ras de sa propre tête (`pas`) : seule une note à la même hauteur ou plus haute, ou un silence, le rencontre.
  */
-function encombrements(partition, mesure, colonnes, armure, clefs, signature, { avecPortee = true, cordes = 0, tailleChiffre = 0 }) {
+function encombrements(partition, mesure, colonnes, armure, clefs, { avecPortee = true, cordes = 0, tailleChiffre = 0 }) {
     const memoire = memoireAlterations(armure), portees = clefs.map(() => new Map());
     mesure.voix.forEach((voix, iVoix) => {
         if (!voix.evenements.some((e) => e.notes.length)) return;   // une pause, posée au milieu
-        const iPortee = Math.min(iVoix, clefs.length - 1), clef = clefs[iPortee], median = clef.pasRef + (clef.ligne - 2) * 2;
-        const suite = voix.evenements.map((e) => ({ ref: e, crochets: crochetsDe(e.duree.valeur), estSilence: e.silence || !e.notes.length }));
-        const reliees = new Set(avecPortee && signature ? grouperLigatures(suite, signature).flat().map((p) => p.ref) : voix.evenements);
+        const iPortee = Math.min(iVoix, clefs.length - 1), clef = clefs[iPortee];
         let t = 0;
         for (const ref of voix.evenements) {
             const debut = t, col = colonnes.findIndex((c) => Math.abs(c.debut - debut) < 1e-5);
@@ -276,17 +271,10 @@ function encombrements(partition, mesure, colonnes, armure, clefs, signature, { 
             if (col < 0) continue;
             const silence = ref.silence || !ref.notes.length;
             const demi = silence ? G.largeurDe(G.SILENCES[ref.duree.valeur] || G.SILENCES[4]) / 2 : avecPortee ? G.demiTete(ref.duree.valeur) : 0;
-            let gauche = demi, crochet = 0, pas = Infinity;
+            let gauche = demi;
             if (!silence && avecPortee) {
                 const ecritures = ref.notes.map((n) => hauteurDeNote(partition, n)).filter((m) => m != null).map((m) => ecrireHauteur(m + clef.transposition, armure));
-                ecritures.sort((a, b) => a.pas - b.pas);
-                if (ecritures.length) {
-                    pas = ecritures[ecritures.length - 1].pas;
-                    const enHaut = mesure.voix.length > 1 && clefs.length === 1 ? iVoix === 0 : pas - median < median - ecritures[0].pas;
-                    const n = crochetsDe(ref.duree.valeur);
-                    if (n > 0 && enHaut && !reliees.has(ref)) crochet = G.boiteDe(G.crochet(n, -1)).droite;
-                }
-                for (const e of ecritures) {
+                for (const e of ecritures.sort((a, b) => a.pas - b.pas)) {
                     const alt = memoire.besoin(e);
                     if (alt !== null) gauche = Math.max(gauche, G.largeurDe(G.ALTERATIONS[String(alt)]) + demi + 0.2);
                 }
@@ -295,9 +283,9 @@ function encombrements(partition, mesure, colonnes, armure, clefs, signature, { 
             const onde = !silence && ref.arpege && ref.notes.length > 1 ? 0.84 : 0;
             // La demi-largeur de chaque chiffre, par corde, une fois réduit (voir desserrerChiffres) : les deux besoins se comptent ENSEMBLE, sinon ils s'ajoutent.
             const chiffre = new Map(silence || !cordes ? [] : ref.notes.map((n) => [n.corde, demiChiffre(n, tailleChiffre * CHIFFRES_SERRES)]));
-            const ici = { col, chiffre, gauche: gauche + onde, droite: demi + (ref.duree.points || 0) * 0.42, barre: Math.max(gauche, chiffres) + onde, devant: gauche + onde > demi + 1e-6, crochet, pas };
+            const ici = { col, chiffre, gauche: gauche + onde, droite: demi + (ref.duree.points || 0) * 0.42, barre: Math.max(gauche, chiffres) + onde, devant: gauche + onde > demi + 1e-6 };
             const deja = portees[iPortee].get(col);
-            portees[iPortee].set(col, deja ? { col, chiffre: new Map([...deja.chiffre, ...ici.chiffre]), gauche: Math.max(deja.gauche, ici.gauche), droite: Math.max(deja.droite, ici.droite), barre: Math.max(deja.barre, ici.barre), devant: deja.devant || ici.devant, crochet: Math.max(deja.crochet, ici.crochet), pas: Math.max(deja.pas, ici.pas) } : ici);
+            portees[iPortee].set(col, deja ? { col, chiffre: new Map([...deja.chiffre, ...ici.chiffre]), gauche: Math.max(deja.gauche, ici.gauche), droite: Math.max(deja.droite, ici.droite), barre: Math.max(deja.barre, ici.barre), devant: deja.devant || ici.devant } : ici);
         }
     });
     return portees.map((p) => [...p.values()].sort((a, b) => a.col - b.col));
@@ -310,8 +298,7 @@ function encombrements(partition, mesure, colonnes, armure, clefs, signature, { 
  */
 function degagerAlterations(colonnes, bruts, portees, repartir, S, place) {
     const distance = (a, b) => { let d = 0.42 * (colonnes[b].largeur - colonnes[a].largeur); for (let i = a; i < b; i++) d += colonnes[i].largeur; return d; };
-    const paires = portees.flatMap((p) => p.slice(1).map((n, i) => ({ a: p[i].col, b: n.col, besoin: (n.devant || (p[i].crochet && n.pas >= p[i].pas) ? p[i].droite + n.gauche + AIR.alteration : 0) * S
-            + (p[i].crochet && n.pas >= p[i].pas ? p[i].crochet * S : 0),
+    const paires = portees.flatMap((p) => p.slice(1).map((n, i) => ({ a: p[i].col, b: n.col, besoin: n.devant ? (p[i].droite + n.gauche + AIR.alteration) * S : 0,
         chiffres: Math.max(0, ...[...n.chiffre].filter(([corde]) => p[i].chiffre.has(corde)).map(([corde, demi]) => p[i].chiffre.get(corde) + demi + 0.3)) * S })));
     if (!paires.some((q) => q.besoin > distance(q.a, q.b) + 1e-6)) return 1;
     // Les autres peuvent céder de la place, pas jusqu'à se toucher ; celles qui étaient déjà plus serrées ne le sont pas davantage.
@@ -1001,7 +988,7 @@ export function mettreEnPage(partition, options = {}) {
         let largeurNotes = etendue * LARGEUR_PAR_NOIRE * S;
         const bruts = colonnes.map((c) => c.largeur), repartir = () => repartirParTemps(colonnes, etendue, uniteDeGroupement(sig), etendue * LARGEUR_PAR_NOIRE * S);
         repartir();
-        const portees = encombrements(partition, mesure, colonnes, arm, [clef], sig, { avecPortee, cordes, tailleChiffre: geo.tailleChiffreTab });
+        const portees = encombrements(partition, mesure, colonnes, arm, [clef], { avecPortee, cordes, tailleChiffre: geo.tailleChiffreTab });
         largeurNotes *= degagerAlterations(colonnes, bruts, portees, repartir, S, largeurUtile - 14 * S);
         const serre = cordes > 0 ? desserrerChiffres(colonnes, geo.tailleChiffreTab * S, S) : { echelle: 1, facteur: 1 };
         largeurNotes *= serre.facteur;
@@ -1269,7 +1256,7 @@ function mettreEnPagePiano(partition, geo) {
         const bruts = colonnes.map((c) => c.largeur), repartir = () => repartirParTemps(colonnes, etendue, uniteDeGroupement(sig), etendue * LARGEUR_PAR_NOIRE * S);
         repartir();
         // Une altération de la main gauche ne gêne pas la main droite : chaque portée fait sa place, sur les mêmes colonnes.
-        const portees = encombrements(partition, mesure, colonnes, arm, [clefSol, clefFa], sig, {});
+        const portees = encombrements(partition, mesure, colonnes, arm, [clefSol, clefFa], {});
         const largeurNotes = etendue * LARGEUR_PAR_NOIRE * S * degagerAlterations(colonnes, bruts, portees, repartir, S, largeurUtile - 14 * S);
         return {
             index: i, ref: mesure, signature: sig, armure: arm, capacite, colonnes, portees,
@@ -2539,6 +2526,7 @@ function poserEvenement(out, partition, evenement, ctx) {
     // grave et une mélodie très aiguë pourraient toutes deux se voir attribuer des hampes vers le
     // haut, qui se chevaucheraient au lieu de rester chacune de son côté.
     pose.sensHampe = sensImpose ?? (ecartHaut >= ecartBas ? 1 : -1);
+    pose.sensLibre = sensImpose == null;
     pose.pasMedian = pasMedian;
 
     const teteGlyphe = G.teteDe(evenement.duree.valeur);
@@ -2705,6 +2693,11 @@ function poserHampes(out, poses, groupes, S) {
     // --- Notes isolées ---------------------------------------------------------------------------
     for (const p of poses) {
         if (p.estSilence || enGroupe.has(p) || p.ref.duree.valeur < 2) continue;
+        // LE CROCHET D'UNE NOTE SEULE NE TOMBE PAS SUR LA SUIVANTE. Hampe en haut, il part du bord droit de la tête et avance d'un interligne : une double isolée,
+        // serrée contre la note d'après, lui dessinait dessus (25/12). Hampe en bas, il tient sous sa propre tête. On retourne donc la hampe plutôt que
+        // d'écarter les notes, ce qui casserait la vitesse constante de la tête de lecture. Une note plus grave passe dessous et ne gêne pas.
+        const apres = p.crochets > 0 && p.sensHampe < 0 && p.sensLibre ? poses[poses.indexOf(p) + 1] : null;
+        if (apres && !apres.estSilence && apres.yHaut <= p.yHaut + 0.01 && apres.x - p.x < (2 * (p.demiTete ?? 0.59) + G.boiteDe(G.crochet(p.crochets, -1)).droite) * S) p.sensHampe = 1;
         const sens = p.sensHampe;
         const xh = xDeHampe(p, sens, S);
         const attache = sens < 0 ? p.yBas : p.yHaut;
