@@ -11,6 +11,10 @@ test('T1 — chaque touche du pavé écrit ce qu\'elle annonce @doigt', async ({
     for (let n = 0; n <= 9; n++) { await page.evaluate(() => window.app.editeur.nouveau('guitare')); await case_(page, n); expect((await cases(page))[0], `touche ${n}`).toBe(`0/${n}`); }
     await page.evaluate(() => window.app.editeur.nouveau('guitare')); await case_(page, '✕'); expect(await page.evaluate(() => window.app.editeur.partition.mesures[0].voix[0].evenements[0].notes[0]?.ghost)).toBe(true); await page.locator('#pave-tactile', { hasText: 'Effacer' }).getByText('Effacer').tap(); expect((await cases(page))[0]).toBe('_'); expect(await controler(page)).toEqual([]);
 });
+test('T1 — « Effacer » juste après une frappe efface la note qu\'on vient d\'écrire, pas celle d\'avant @doigt', async ({ appli: page }) => {
+    await page.evaluate(() => window.app.editeur.nouveau('guitare')); await case_(page, 5); await case_(page, 7); await page.locator('#pave-tactile').getByText('Effacer').tap();
+    expect((await cases(page)).slice(0, 2)).toEqual(['0/5', '_']); await page.locator('#pave-tactile').getByText('Effacer').tap(); expect((await cases(page))[0], 'un second toucher n\'emporte rien de plus').toBe('0/5');
+});
 test('T1 — deux chiffres à la suite : 10 à 24, et deux touches lentes n\'en font pas une @doigt', async ({ appli: page }) => {
     for (const n of [10, 12, 15, 19, 20, 24]) { await page.evaluate(() => window.app.editeur.nouveau('guitare')); const l = page.locator('#pave-tactile .btn-case'); for (const c of String(n)) await l.nth(Number(c)).tap(); const e = (await cases(page)); expect(e.join(' '), `case ${n}`).toContain(`0/${n}`); }
 });

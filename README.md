@@ -907,9 +907,9 @@ avance entre les deux. C'est donc la **position** qui tranche : le chiffre compl
 précédente seulement si le curseur y est resté. Avance éteinte, il y est — tout se comporte comme
 avant. Avance allumée, on revient d'un `←`.
 
-**Depuis le 23/12 (demande de l'utilisateur), un second chiffre tapé en moins d'une demi-seconde complète aussi la case**, au
-clavier comme au pavé, comme le font les éditeurs de tablature courants : « 1 » puis « 0 » = case 10. Prix accepté : les notes « 2 » puis « 3 »
-enchaînées aussi vite donnent la case 23. Ne sont pas concernés : un premier chiffre au-delà de 2, un total au-delà de la dernière case, une
+**Depuis le 23/12 (demande de l'utilisateur), un second chiffre tapé aussitôt complète aussi la case**, au
+clavier comme au pavé, comme le font les éditeurs de tablature courants : « 1 » puis « 0 » en moins d'une demi-seconde = case 10. Après un « 2 »,
+seulement 0,3 s (25/12) : « 2 4 2 4 » sur une corde est une ligne de basse banale et faisait deux cases 24. Ne sont pas concernés : un premier chiffre au-delà de 2, un total au-delà de la dernière case, une
 touche maintenue.
 
 **On n'a pas tenté de deviner.** Une version envisagée revenait seule sur la note quand on changeait
@@ -1878,7 +1878,7 @@ Trente-cinq défauts trouvés en déroulant `tests/PLAN.md`, tous corrigés ; é
   deux chiffres se recouvriraient. En PDF, une ligne plus large que le papier réduit la gravure au lieu d'être coupée.
 - **Sortie du son** : un limiteur, neutre sur les passages calmes. La tête de lecture suit ce qu'on *entend*, pas l'horloge
   du transport, en avance de 0,1 s. À 2/2 et 3/2 le métronome bat la blanche ; les ligatures restent à la noire.
-- **Au doigt** : « 1 » puis « 0 » en moins d'une demi-seconde écrivent la case 10 (le clavier, lui, ne change pas) ; toucher deux fois
+- **Au doigt** : « 1 » puis « 0 » en moins d'une demi-seconde écrivent la case 10 (au clavier aussi) ; toucher deux fois
   une note de l'autre voix y passe ; téléphone couché, le pavé tient sur une ligne et les outils aussi.
 
 ## Toutes les signatures rythmiques (24/12)
@@ -2110,3 +2110,18 @@ dans les mesures où ça se produit :
 
 Mesuré sur la moitié du corpus MusicXML (24 000 mesures) : 92 % gardent exactement leur largeur, les altérations qui recouvrent une tête passent de 1 195 à 53 (des triples croches surtout), pour 16 lignes
 de plus sur 4 130. **Reste** : dans un accord, deux altérations sur des notes voisines se dessinent encore l'une sur l'autre.
+
+## Recopier une partition sans se battre avec les silences (25/12)
+
+Une ligne de basse de six mesures (doubles, silences pointés, notes étouffées) ne pouvait pas être recopiée. Le modèle est dans le corpus de tests
+(`recopie`), réécrit avec de vrais gestes par `tests/lots/1-ecriture/recopie.spec.js`. Les règles à ne pas défaire :
+
+- **La palette dit la vérité** : la figure allumée est celle qui s'écrirait ici (`dureeVisee`), y compris son point. Choisir une figure la donne sans point.
+- **Un silence ne bloque jamais une note.** Cliquer dedans vise un endroit, choisir une figure ne le déplace pas. Le signe du silence vise son début.
+- **« Silence » (`R`) sur un silence** en pose un de la figure choisie et avance. En pleine saisie, `→` avance d'une figure dans le vide.
+- **Une note étouffée (`✕`) avance** comme une case.
+- **Après une frappe, le curseur est venu tout seul** sur la suite : une figure prépare la prochaine note sans changer celle qui se trouve là, et un
+  effet (staccato, vibrato…) va à la note qu'on vient d'écrire. Dès qu'on bouge le curseur soi-même, tout s'applique à la note sous le curseur.
+- **« Effacer » (`Suppr`) juste après une frappe** efface la note qu'on vient d'écrire : au doigt, il ne trouvait que la case vide d'après.
+- **Le grave du son de secours** (piano pas encore chargé) a ses harmoniques : un mi de basse était 20 dB trop faible sur un petit haut-parleur.
+- **Le crochet d'une note isolée** a sa place : il tombait sur la note d'après.

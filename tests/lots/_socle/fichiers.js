@@ -56,7 +56,7 @@ function ecrites(nom, { deplier = true, lier = true, sonne = false } = {}) {
         let longueur = 0;
         ms[iM].forEach((voix, iV) => { let t = 0; for (const e of voix) { for (const n of e.notes) {
             const midi = (m.instrument === 'piano' ? 0 : CORDES[m.instrument][n.corde]) + n.frette, cle = `${iV}:${m.instrument === 'piano' ? midi : n.corde}`, avant = tenues.get(cle), a = debut + swing(t), z = debut + swing(t + e.noires);
-            tenues.delete(cle); let x = avant; if (lier && avant) avant.duree += z - a; else notes.push(x = { t: a, midi, duree: z - a, mesure: iM, ghost: !!n.ghost }); if (n.lien === 'tie') tenues.set(cle, x);
+            tenues.delete(cle); let x = avant; if (lier && avant) avant.duree += z - a; else notes.push(x = { t: a, midi, duree: z - a, mesure: iM, ghost: !!n.ghost, staccato: !!e.staccato }); if (n.lien === 'tie') tenues.set(cle, x);
         } t += e.noires; } longueur = Math.max(longueur, t); });
         debut += longueur; void levee;
     }

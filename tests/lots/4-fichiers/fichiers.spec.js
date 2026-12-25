@@ -29,7 +29,7 @@ test.describe('F2 — MIDI et MusicXML', () => {
         await ouvrirMorceau(page, nom); const m = F.lireMidi((await F.exporter(page, 'midi-exporter')).octets), voulu = F.ecrites(nom, { sonne: true });
         expect(Math.abs(m.tempo - MORCEAUX[nom].tempo)).toBeLessThan(0.1); expect(F.resume(m.notes)).toEqual(F.resume(voulu));
         for (const n of m.notes) expect(n.duree, `durée à ${n.t}`).toBeGreaterThan(0);
-        if (nom !== 'effets') { const d = (l) => l.map((x) => `${x.t.toFixed(2)}:${x.midi}:${x.duree.toFixed(2)}`).sort(); expect(d(m.notes)).toEqual(d(voulu)); }
+        if (nom !== 'effets') { const d = (l) => l.map((x) => `${x.t.toFixed(2)}:${x.midi}:${x.duree.toFixed(2)}`).sort(); for (const n of voulu) if (n.staccato) n.duree /= 2; /* il sonne la moitié de ce qui est écrit */ expect(d(m.notes)).toEqual(d(voulu)); }
     });
     for (const nom of NOMS.filter((n) => n !== 'piano' && n !== 'piano_extremes' && n !== 'manche')) test(`MIDI de « ${nom} » réimporté : la même musique @unique`, async ({ appli: page }) => {
         await ouvrirMorceau(page, nom); const f = await F.exporter(page, 'midi-exporter'); await instrument(page, nom); await F.donner(page, f.octets, 'essai.mid', 'midi');

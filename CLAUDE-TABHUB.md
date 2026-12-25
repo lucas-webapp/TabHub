@@ -34,6 +34,9 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   fait rien, Ctrl+D répète la mesure ; au téléphone « Mes morceaux » remplace « Enregistrer » (passé dans Fichiers) ; fichiers lâchés sur la fenêtre ; export d'une
   sélection ou d'un dossier ; la sauvegarde complète garde les dossiers.
   Idée non faite : un seul bouton pour « mesures par ligne ».
+- **FAIT (25/12, sa plainte : « impossible de recopier une tablature ») : la saisie réparée**, sur la branche de travail ; `main` attend son accord. Règles : `README.md`
+  « Recopier une partition… » ; tests `recopie.spec.js` (lot 1) et « la partition recopiée s'entend » (lot 2). Leçon : les tests d'avant écrivaient des mesures pleines de notes, jamais une
+  ligne avec des silences pointés. **À lui faire vérifier** : la même recopie sur son appareil, et le son de la basse sur son téléphone.
 - **FAIT (24/12, à sa demande) : cinq popovers** à la manière de TrainHub : tempo (et tempo tapé), métronome, signature et découpage, questions sur place, effets en tête
   du clic droit. `ui/panneau.js` (mécanique), `ui/panneaux-musique.js` (contenus), `README.md` « Les panneaux posés à côté de leur bouton ». Tests : lot 3,
   `panneaux.spec.js`. Trouvé en passant : la première note pouvait resonner après la fin (`arreter` déprogramme maintenant l'horloge). `saisir` (fenêtre) ne sert plus qu'aux noms de dossiers et de morceaux. **À lui faire vérifier** : la feuille du bas sur iPhone, clavier ouvert.
@@ -43,7 +46,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 - **Exploration du 23/12** (robot, clavier seul, petits écrans) : défauts corrigés et tenus par `tests/exploration_test.js` ; robot rejouable dans le lot 7.
   Constaté et laissé tel quel : Entrée et Tab servent à écrire, donc les boutons des barres ne s'atteignent pas au clavier. `Ctrl+O` ouvre « Mes morceaux ».
 - **FAIT LE 23/12 — les 35 défauts des lots de tests sont corrigés** (`tests/reports/bugs.md`, un banc pour chacun ; règles à ne pas défaire : `README.md`, « Ce que les lots de tests
-  ont fait corriger »). Choix **validés par l'utilisateur** : à 2/2 le métronome bat **2** coups ; « 1 » puis « 0 » en moins d'une demi-seconde = **case 10**, au doigt **et au clavier** ;
+  ont fait corriger »). Choix **validés par l'utilisateur** : à 2/2 le métronome bat **2** coups ; « 1 » puis « 0 » en moins d'une demi-seconde = **case 10**, au doigt **et au clavier** (0,3 s après un « 2 » depuis le 25/12 : « 2 4 » faisait 24) ;
   le MIDI joue les reprises. Pour le reste, il laisse trancher « en fonction de ce que font les logiciels habituellement ».
   - **À lui faire vérifier** (Chromium seulement ici) : sur iPhone, l'appui long puis le lever du doigt (T2-1), le pavé sur deux lignes, le téléphone couché ; sur Safari, les accords forts avec
     le vrai piano (S8-1, essayé ici avec le son de remplacement) et la tête de lecture ; sur Mac, `Alt`+`3` et les autres `Alt`+lettre (non vérifiés).

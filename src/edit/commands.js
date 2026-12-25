@@ -1014,6 +1014,14 @@ export class Editeur {
         return this.effacerNotes(this.evenementCourant().notes.map(n => ({ mesure: c.mesure, voix: c.voix, evenement: c.evenement, corde: n.corde, frette: n.frette })));
     }
 
+    /**
+     * Suppr, et « Effacer » du pavé : la note sous le curseur. JUSTE APRÈS UNE FRAPPE, le curseur est déjà sur la case vide d'après et rien ne
+     * s'effaçait ; au doigt, sans Retour arrière, c'était le seul bouton. On efface alors la note qu'on vient d'écrire.
+     */
+    effacerIci() {
+        return !this.noteCourante() && this._derniereNote() ? this.effacerOuReculer() : this.effacerNote();
+    }
+
     /** Retour arrière : efface la note, ou recule si la case était déjà vide. */
     effacerOuReculer() {
         if (this.noteCourante()) return this.effacerNote();

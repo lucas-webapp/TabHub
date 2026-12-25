@@ -88,7 +88,7 @@ export const ACTIONS = [
 
     // --- Saisie (clavier seulement : les chiffres SONT la saisie) --------------------------------
     { id: 'effacer', touches: ['backspace'], libelle: 'Effacer la note', palette: false, faire: ed => ed.effacerOuReculer() },
-    { id: 'supprimer', touches: ['delete'], libelle: 'Effacer la note', palette: false, faire: ed => ed.effacerNote() },
+    { id: 'supprimer', touches: ['delete'], libelle: 'Effacer la note', palette: false, faire: ed => ed.effacerIci() },
     { id: 'inserer', touches: ['enter', 'insert'], libelle: 'Insérer un évènement', palette: false, faire: ed => ed.insererEvenement() },
     // LA PROCHAINE CASE À REMPLIR d'un rythme inséré (voir commands.js#allerCaseSuivanteARemplir et
     // ui/rythme.js). Tabulation : la touche du « champ suivant » dans tous les formulaires, et c'est
