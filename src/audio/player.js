@@ -15,7 +15,7 @@ import { aplatir, hauteurDeNote, hauteurSonnante, retardArpege, resonance, noteL
          grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne } from '../model/score.js';
 import { departsDeGroupes, dureeEnNoires, uniteDeBattement, noiresParMesure } from '../model/duration.js';
 
-/** Sous ce mi (corde de ré, case 2), le son de secours prend sa voix grave, riche en harmoniques (voir _mettreEnPlace). */
+/** Sur une BASSE, sous ce mi (corde de ré, case 14), le son de secours prend sa voix grave, riche en harmoniques (voir _mettreEnPlace). */
 const GRAVE = 52;
 
 /** Réduction du volume par rapport au 0 dB de Tone.js : une polyphonie à six voix sature vite. */
@@ -347,7 +347,8 @@ export class Lecteur {
         });
         grave.maxPolyphony = 64;
         grave.connect(filtreDoublure);
-        const secours = (note) => (Tone.Frequency(note).toMidi() < GRAVE ? grave : doublure);
+        // SUR UNE BASSE SEULEMENT : la guitare s'entendait bien, et changer de timbre au milieu de son manche s'entendrait aussi.
+        const secours = (note) => (this._surBasse && Tone.Frequency(note).toMidi() < GRAVE ? grave : doublure);
 
         // Puis le vrai PIANO échantillonné — la même bibliothèque publique (Salamander) que HarmoHub,
         // hébergée par le projet Tone.js lui-même. Un échec de téléchargement (hors ligne, réseau trop
@@ -627,6 +628,7 @@ export class Lecteur {
         // affectation directe la remettait silencieusement à 100 % à la première note.
         this.definirTempo(partition.meta.tempo || 120);
 
+        this.regarderInstrument(partition);
         const plat = aplatir(partition);
         this.duree = dureeTotale(partition);
         // LA GRILLE TERNAIRE (voir model/score.js#grilleTernaire) : `null` sur un morceau binaire, et
@@ -1719,6 +1721,9 @@ export class Lecteur {
         if (this._boucleAnim) cancelAnimationFrame(this._boucleAnim);
         this._boucleAnim = null;
     }
+
+    /** Une basse : sa corde la plus grave descend sous le ré grave d'une guitare désaccordée. */
+    regarderInstrument(partition) { this._surBasse = Math.min(99, ...(partition.piste?.accordage?.cordes || [])) < 36; }
 
     /** Note isolée, pour le retour sonore à la saisie. Silencieux tant que l'audio n'est pas armé. */
     apercu(midi, velocite = 0.7, { etouffee = false } = {}) {

@@ -2123,5 +2123,5 @@ Une ligne de basse de six mesures (doubles, silences pointés, notes étouffées
 - **Après une frappe, le curseur est venu tout seul** sur la suite : une figure prépare la prochaine note sans changer celle qui se trouve là, et un
   effet (staccato, vibrato…) va à la note qu'on vient d'écrire. Dès qu'on bouge le curseur soi-même, tout s'applique à la note sous le curseur.
 - **« Effacer » (`Suppr`) juste après une frappe** efface la note qu'on vient d'écrire : au doigt, il ne trouvait que la case vide d'après.
-- **Le grave du son de secours** (piano pas encore chargé) a ses harmoniques : un mi de basse était 20 dB trop faible sur un petit haut-parleur.
+- **Le grave du son de secours** (piano pas encore chargé) a ses harmoniques, sur une basse seulement : un mi de basse était 20 dB trop faible sur un petit haut-parleur.
 - **Le crochet d'une note isolée** tombait sur la note d'après : sa hampe se retourne vers le bas, et aucune note ne bouge (la tête de lecture garde sa vitesse).
