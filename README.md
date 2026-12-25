@@ -3,7 +3,8 @@
 Éditeur web de **tablatures et partitions** pour guitare, basse et **piano** : saisie au clavier
 (guitare/basse) ou directement sur la portée (piano), double portée solfège + TAB synchronisées (ou
 grand-portée à deux clés pour le piano), lecture audio avec tête de lecture, boucle de lecture pour
-retravailler un passage, export PDF vectoriel, fichiers `.json` et **MIDI** (import et export).
+retravailler un passage, export PDF vectoriel, fichiers `.json` et **MIDI** (import et export),
+**Guitar Pro** et **MusicXML** (import).
 
 Application compagnon de [HarmoHub](https://github.com/lucas-webapp/HarmoHub), dont elle reprend
 l'architecture et le vocabulaire visuel.
@@ -1966,7 +1967,8 @@ src/
     keyboard.js         branchement du clavier
   audio/player.js     Tone.js, transport, tête de lecture
   io/                 fichiers : json.js (sauver/ouvrir), pdf.js (paginer/exporter),
-                        midi.js, versions.js (historique local, borné)
+                        midi.js, versions.js (historique local, borné),
+                        importation.js (tronc commun) + lire-musicxml.js, guitarpro.js, gpif.js, zip.js
   ui/                 icons.js, toolbar.js, dialogue.js (fenêtres de l'app, pas du navigateur),
                         rythme.js (aide rythmique : la grille cliquable et l'aperçu gravé),
                         onglets.js (la barre d'onglets — dessin seul, l'état vit dans main.js)
@@ -1991,10 +1993,7 @@ Dit franchement, pour que la suite se décide sur des faits :
   cran de plus.
 - **Un synthétiseur simple**, pas un échantillon de guitare — un son d'échantillons pèserait plusieurs
   mégaoctets à vendorer.
-- **Pas d'IMPORT Guitar Pro** (`.gp5`, `.gpx`) **ni MusicXML.** L'export MusicXML existe (voir
-  *Fichiers*) ; le sens inverse est un autre travail — un fichier venu d'ailleurs peut porter dix
-  portées, des instruments que TabHub ne connaît pas et une notation dont il n'écrit rien, et décider
-  quoi en faire ne se règle pas par un analyseur.
+- **Un instrument par morceau.** Un fichier Guitar Pro de tout le groupe s'ouvre une piste à la fois, et la batterie ne s'écrit pas.
 - **L'import MIDI fond tout dans une seule voix** (sauf au piano : une voix par main, coupées au do central). Deux lignes indépendantes qui sonnent ensemble
   deviennent une suite d'accords : séparer les voix d'un fichier source est un problème autrement
   plus dur, et l'import ne pose jamais la seconde voix que TabHub sait pourtant graver. Le rythme, lui,
@@ -2011,13 +2010,8 @@ Dit franchement, pour que la suite se décide sur des faits :
   les intervalles concernés l'écart de vitesse va de 6 % à 19 %, inaudible comme accélération, mais
   c'est bien un glissando « à la bande » et non un ré-échantillonnage à hauteur variable. Hors ligne,
   faute d'échantillons, c'est le synthétiseur de repli qui joue ces notes.
-- **Piano : quelques aspérités, hors du geste central (clic pour poser/retirer une hauteur, qui
-  fonctionne).** Toutes les notes d'un accord partagent le même identifiant interne (`corde: 0`, sans
-  équivalent piano) : Suppr efface l'accord ENTIER plutôt qu'une seule de ses notes (cliquer de
-  nouveau sur la hauteur voulue reste le moyen fiable de la retirer seule), un effet par note
-  (hammer-on, bend…) ne vise que la première note d'un accord, et une liaison entre deux accords peut
-  se raccorder à la mauvaise note. Ni saisie au clavier (chiffres, flèches) ni lasso de sélection —
-  la souris/le doigt directement sur la portée restent le seul geste.
+- **Piano : pas de saisie d'une hauteur aux chiffres.** On pose les notes au clic ou au doigt ; ensuite les flèches choisissent la note dans l'accord, la montent ou la
+  descendent, et Suppr n'efface qu'elle.
 
 ---
 
@@ -2065,3 +2059,42 @@ python3 outils/generer-logos.py chemin/vers/PlusJakartaSans-ExtraBold.ttf
 
 Les deux polices se récupèrent chez leurs éditeurs (Bravura chez Steinberg, Plus Jakarta Sans sur
 Google Fonts) ; elles ne sont nécessaires que pour régénérer, jamais pour faire tourner l'appli.
+
+---
+
+## Ouvrir les tablatures des autres (25/12)
+
+**Fichiers > Importer** (ou le fichier lâché sur la fenêtre) ouvre **Guitar Pro** (`.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gp`) et **MusicXML** (`.musicxml`, `.xml`, `.mxl`). C'est le
+*contenu* qui dit le format, pas le nom ; le sélecteur n'a donc plus de filtre, qui aurait grisé ces fichiers sur un iPhone.
+
+- **Plusieurs instruments** : une fenêtre les liste (cordes, nombre de notes), on en choisit un. Plusieurs *fichiers* d'un coup : le premier instrument de chacun, rangé dans
+  « Mes morceaux ».
+- **Ce qui passe** : cordes et cases, accordage, capodastre, deux voix, n-olets, liaisons, hammer-on, glissés, bends, palm mute, vibrato, harmoniques, tapping, accords égrenés, laisser
+  sonner, accents, nuances, accords chiffrés, sections, reprises, maisons, renvois, levée, armure, swing.
+- **Ce qui ne passe pas est DIT**, compté dans le message (« non repris : 3 petites notes, 1 changement de tempo ») : petites notes, tempo qui change en route, harmoniques
+  artificielles sur un nœud naturel, notes plus brèves que la triple croche. Une troisième voix se fond dans la seconde en découpant les notes longues.
+- **Sans tablature dans le fichier** (une flûte, un chant) : les notes sont placées sur le manche en bougeant la main le moins possible ; au piano si aucun manche ne les joue toutes.
+
+**Comment c'est fait.** Chaque lecteur rend la même chose, un « morceau lu » (décrit en tête d'`io/importation.js`), et une seule fonction en fait une partition. Un format de plus
+n'est donc qu'un lecteur de plus. Trois pièges : dans Guitar Pro 3 à 5, rien n'est repéré, un octet sauté de trop décale toute la suite ; MusicXML écrit souvent la guitare deux fois
+(notation et tablature), avec des informations différentes sur chaque portée, qu'il faut réunir ; et ses durées sont arrondies, on se fie à la figure écrite.
+
+**Ce qui a été comparé**, hors dépôt, à la lecture du même fichier par alphaTab :
+
+- 160 fichiers Guitar Pro 3 à 5 fabriqués au hasard (17 296 notes) : 158 identiques ; dans les deux autres, c'est alphaTab qui se trompe de maison. 40 `.gp` et 40 `.gpx`
+  fabriqués de même : une double barre en dernière mesure les distingue, rien d'autre.
+- 410 partitions MusicXML du corpus music21 (305 000 notes) : 394 identiques. Les 16 autres : petites notes placées autrement, plusieurs signatures à la fois (non pris en charge).
+  Une fois écrites en partition, il y manque 63 attaques en tout, dont 36 **sans que le message le dise** (quadruples croches et n-olets serrés, dans 6 pistes).
+- Une mesure trop longue dans le fichier le reste : TabHub la signale, il ne la corrige pas.
+
+**Non essayé** : un fichier enregistré par Guitar Pro lui-même (nos `.gp` et `.gpx` sont fabriqués à partir d'alphaTab, nos `.gp3` à `.gp5` par PyGuitarPro).
+
+En l'écrivant, trois défauts de l'**export** MusicXML corrigés : la main gauche du piano perdait nuances, accents et accords ; « add9 » se relisait comme l'accord simple ; les maisons
+(1re, 2e fois) n'étaient pas écrites.
+
+## Effets de guitare, diagrammes, hors connexion (25/12)
+
+- **Effets** : vibrato, harmonique, tapping (sur la note), laisser sonner et accord égrené (sur tout l'accord), dans la palette « Effets » et au clic droit. Écrits, joués, exportés.
+- **Diagrammes d'accords** : au-dessus du nom, d'après l'accordage et le capodastre du morceau. Réglages : la première fois (défaut), à chaque fois, ou jamais. `model/diagrammes.js` cherche
+  d'abord la position usuelle, puis calcule une position jouable ; un nom qu'il ne comprend pas n'a pas de diagramme, plutôt qu'un faux.
+- **Hors connexion** : après une première visite, TabHub s'ouvre sans réseau (`sw.js`). Connecté, c'est toujours la dernière version qui est servie : la copie ne sert que si le réseau manque.

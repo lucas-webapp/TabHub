@@ -117,7 +117,7 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **R4** Morceau de 48 puis 200 mesures : la frappe reste fluide, l'annulation aussi.
 
 ### 8. Bancs
-Les 92 bancs existants (`bash tests/lancer.sh`), en dernier : ils disent si le terrain connu a bougé.
+Les 99 bancs existants (`bash tests/lancer.sh`), en dernier : ils disent si le terrain connu a bougé.
 
 ## Ce que ces lots ne verront pas
 - **Safari et l'iPhone** : tout tourne sur le moteur de Chromium ; « iphone » est la taille et le tactile, pas le navigateur. À vérifier par l'utilisateur.

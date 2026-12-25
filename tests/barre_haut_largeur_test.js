@@ -158,7 +158,7 @@ const TELEPHONES = [360, 375, 390, 414, 430];
             return { bouton: b.getBoundingClientRect().width > 0, groupe: g.getBoundingClientRect().width > 0 };
         });
         exiger(effets.bouton && !effets.groupe,
-            'sur ordinateur, un seul bouton « Effets » remplace les neuf boutons de geste');
+            'sur ordinateur, un seul bouton « Effets » remplace les quatorze boutons de geste');
         await page.click('.btn-effets-bascule');
         await page.waitForTimeout(250);
         const deplie = await page.evaluate(() => {
@@ -168,8 +168,8 @@ const TELEPHONES = [360, 375, 390, 414, 430];
                      nb: g.querySelectorAll('.btn-outil').length,
                      dansLEcran: r.left >= 0 && r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1 };
         });
-        check(deplie.ouvert && deplie.visible && deplie.nb === 9,
-            'un clic les déplie tous les neuf dans un popover');
+        check(deplie.ouvert && deplie.visible && deplie.nb === 14,
+            'un clic les déplie tous les quatorze dans un popover');
         check(deplie.dansLEcran, 'et ce popover tient entièrement dans la fenêtre, jamais à cheval sur un bord');
         await page.keyboard.press('Escape');
         await page.waitForTimeout(150);

@@ -29,14 +29,14 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="TabHub">
-    <link rel="stylesheet" href="style.css?v=202612240400">
+    <link rel="stylesheet" href="style.css?v=202612250400">
     <!-- L'EFFET VERRE (option, Réglages > Apparence) : verre.js pose data-glass / data-glass-bg sur <html> d'après les réglages de
          l'appareil, et il DOIT se charger ici, sans defer, pour le faire avant le premier affichage (sinon l'appli paraîtrait un
          instant sans verre, puis serait repeinte). verre.css n'a d'effet que sous html[data-glass="1"] : éteint, le rendu est celui
          d'avant — hors le réglage lui-même, qui se voit toujours. -->
-    <link rel="stylesheet" href="verre.css?v=202612240400">
-    <link rel="stylesheet" href="verre-surfaces.css?v=202612240400">
-    <script src="verre.js?v=202612240400" data-app="tabhub"></script>
+    <link rel="stylesheet" href="verre.css?v=202612250400">
+    <link rel="stylesheet" href="verre-surfaces.css?v=202612250400">
+    <script src="verre.js?v=202612250400" data-app="tabhub"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Bibliothèques vendues en local plutôt qu'appelées sur un CDN, comme dans HarmoHub : l'appli
          doit pouvoir tourner hors ligne, et une version figée ne peut pas changer sous nos pieds.
@@ -723,7 +723,7 @@
         <div class="fenetre-pied">
             <button type="button" class="btn-neutre" id="morceaux-disque" hidden>Fichiers du disque…</button>
             <span class="pousse"></span>
-            <button type="button" class="btn-neutre" id="morceaux-importer">Importer…</button>
+            <button type="button" class="btn-neutre" id="morceaux-importer" title="Un morceau TabHub (.json), un fichier Guitar Pro, MusicXML ou MIDI">Importer…</button>
             <button type="button" class="btn-plein" id="morceaux-nouveau">Nouveau morceau</button>
         </div>
     </div>
@@ -1053,6 +1053,21 @@
     </div>
 </div>
 
+<!-- Un fichier Guitar Pro ou MusicXML contient souvent tout le groupe : TabHub écrit un instrument à la fois (voir main.js#choisirPiste). -->
+<div class="voile" id="fenetre-piste" hidden>
+    <div class="fenetre" role="dialog" aria-modal="true" aria-labelledby="titre-piste">
+        <div class="fenetre-tete">
+            <h2 id="titre-piste">Quel instrument ouvrir ?</h2>
+            <span class="pousse"></span>
+            <button type="button" class="btn-icone" data-fermer aria-label="Fermer"></button>
+        </div>
+        <div class="fenetre-corps liste-formats">
+            <p class="note-fenetre" id="piste-fichier"></p>
+            <div class="liste-formats" id="liste-pistes"></div>
+        </div>
+    </div>
+</div>
+
 <!-- Choix à l'import MIDI : un nouveau morceau (remplace tout, comme avant) ou à la suite de celui
      en cours (nouvelle partie annotée, sans rien toucher à ce qui existe déjà) — voir
      main.js#chargerFichierMidi/choisirDans, edit/commands.js#ajouterMesures. -->
@@ -1086,7 +1101,9 @@
     </div>
 </div>
 
-<input type="file" id="entree-fichier" accept="application/json,.json,audio/midi,audio/x-midi,.mid,.midi" multiple hidden>
+<!-- SANS `accept` : un iPhone grise les fichiers dont il ne connaît pas l'extension, et il ne connaît ni .gp5 ni .mxl. Le contenu décide, et ce
+     qui n'est pas une partition est refusé en clair (voir io/importation.js). -->
+<input type="file" id="entree-fichier" multiple hidden>
 <div class="message" id="message" role="status" aria-live="polite"></div>
 <div class="menu-contextuel" id="menu-contextuel" role="menu" hidden></div>
 
@@ -1095,7 +1112,7 @@
      une liste d'actions posée près d'un point d'ancrage), peuplé une fois pour toutes ici plutôt que
      reconstruit à chaque ouverture, ses actions ne dépendant jamais de ce qui a été cliqué. -->
 <!-- CINQ ENTRÉES, et pas une par format : on cherche « exporter », puis on choisit en quoi (voir #fenetre-exporter). Une seule entrée
-     « Importer » aussi : l'extension du fichier dit ce que c'est. Les fichiers du disque sont au pied de « Mes morceaux », la sauvegarde
+     « Importer » aussi : le contenu du fichier dit ce que c'est. Les fichiers du disque sont au pied de « Mes morceaux », la sauvegarde
      complète dans « Exporter » et dans la fenêtre du nuage. « Versions » disparaît quand l'historique est éteint
      (voir main.js#rafraichirEntreeVersions). -->
 <div class="menu-contextuel" id="popover-fichiers" role="menu" aria-label="Fichiers" hidden>
@@ -1104,7 +1121,7 @@
     <button type="button" class="menu-telephone" data-action="enregistrer">Enregistrer</button>
     <button type="button" data-action="versions">Versions précédentes…</button>
     <hr class="separateur">
-    <button type="button" data-action="ouvrir">Importer…</button>
+    <button type="button" data-action="ouvrir" title="Un morceau TabHub (.json), un fichier Guitar Pro, MusicXML ou MIDI">Importer…</button>
     <button type="button" data-action="exporter">Exporter…</button>
 </div>
 
@@ -1130,6 +1147,6 @@
     </div>
 </div>
 
-<script type="module" src="src/main.js?v=202612240400"></script>
+<script type="module" src="src/main.js?v=202612250400"></script>
 </body>
 </html>

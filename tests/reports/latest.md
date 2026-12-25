@@ -1,12 +1,12 @@
-# Dernier passage des lots — 24/12/2026
+# Dernier passage des lots — 25/12/2026
 
-Lots 2, 3, 5, 6, 7 et les 96 bancs : commit `6aecff3`. Lots 1 et 4 : commit `143b7f2`, juste avant la note de trop en fin de morceau et la taille de la flèche du métronome.
+Lots 1, 2, 3, 5, 6 et 7 : commit de l'import, avant ses deux dernières retouches (`src/io/importation.js` seul). Lot 4, panneaux du lot 3 et bancs : rejoués sur la version livrée.
 
-- 1-ecriture : **169 verts, 0 rouge**
-- 2-son : **122 verts, 0 rouge**
-- 3-affichage : **448 verts, 0 rouge**, 9 sautés
-- 4-fichiers : **201 verts, 0 rouge**
-- 5-morceaux : **58 verts, 0 rouge**
+- 1-ecriture : **176 verts, 0 rouge**
+- 2-son : **123 verts, 1 rouge** (« basse », piano : enregistrement troué, machine chargée) ; rejoué seul, 3 passages sur 3 verts
+- 3-affichage : **448 verts, 5 rouges**, 9 sautés : l'attente de « A12 » datait de neuf effets, il y en a quatorze. Test mis à jour, les 72 tests des panneaux rejoués : verts
+- 4-fichiers : **206 verts, 0 rouge**
+- 5-morceaux : **59 verts, 0 rouge**
 - 6-tactile : **51 verts, 0 rouge**
 - 7-robustesse : **30 verts, 0 rouge**, 6 sautés
-- 8-bancs : **96 bancs, aucun rouge**
+- 8-bancs : **99 bancs, aucun rouge**

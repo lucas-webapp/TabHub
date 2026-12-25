@@ -44,6 +44,7 @@ import { rendreSvg, PALETTE } from './render/svg.js';
 import { Lecteur } from './audio/player.js';
 import { mesurerLecture } from './audio/precision.js';
 import { enregistrerPartition, estUnMorceau, lireFichierPartition, telecharger } from './io/json.js';
+import { estFichierEtranger, lireMorceauEtranger, nombreDeNotes, partitionDepuis } from './io/importation.js';
 import { lireVersions, archiver, reprendreSecours, supprimerVersion, viderVersions, daterVersion, MAX_VERSIONS } from './io/versions.js';
 import { exporterPdf, preparerPdf, FORMATS, JEUX_MARGES, BORNES_PDF, PALETTE_PDF } from './io/pdf.js';
 import { exporterMidi, exporterMidiParPartie, analyserFichierMidi, analyserZonesManche, construirePartitionDepuisMidi, detecterRythme } from './io/midi.js';
@@ -2999,7 +3000,7 @@ class TabHubApp {
         }
     }
 
-    /** « Importer… » : morceaux .json, sauvegarde complète ou fichier MIDI — un seul sélecteur, voir importer(). */
+    /** « Importer… » : morceaux .json, sauvegarde complète, MIDI, MusicXML ou Guitar Pro — un seul sélecteur, voir importer(). */
     ouvrir() { this.el.entreeFichier.click(); }
 
     ouvrirExport() {
@@ -3018,7 +3019,13 @@ class TabHubApp {
         for (const f of fichiers) {
             if (estMidi(f)) { refuses.push(f.name); continue; }
             let brut = null;
-            try { brut = JSON.parse(await f.text()); } catch { /* illisible : dit plus bas, ou par chargerFichier */ }
+            if (!estFichierEtranger(f)) try { brut = JSON.parse(await f.text()); } catch { /* illisible : dit plus bas, ou par chargerFichier */ }
+            // Ni JSON ni MIDI : MusicXML ou Guitar Pro, quel que soit le nom. En nombre, on ne demande pas trente fois quel instrument : le premier.
+            if (brut === null && !/\.json$/i.test(f.name)) {
+                if (fichiers.length === 1) return this.chargerFichierEtranger(f);
+                try { lus.push(partitionDepuis(await lireMorceauEtranger(f)).partition); } catch (err) { refuses.push(f.name); }
+                continue;
+            }
             if (brut?.format === 'tabhub-sauvegarde' && Array.isArray(brut.morceaux)) { lus.push(...brut.morceaux.filter(estUnMorceau).map((m) => normaliser(m))); Object.assign(dossiers, brut.dossiers); }
             else if (fichiers.length === 1) return this.chargerFichier(f);
             else if (estUnMorceau(brut)) lus.push(normaliser(brut));
@@ -3027,9 +3034,39 @@ class TabHubApp {
         await this.integrerSauvegarde(lus, refuses, dossiers);
     }
 
-    async chargerFichier(fichier) {
+    /** MUSICXML ET GUITAR PRO : on lit, on demande l'instrument s'il y en a plusieurs, puis le chemin ordinaire (garde-fous compris). */
+    async chargerFichierEtranger(fichier) {
         try {
-            const partition = await lireFichierPartition(fichier);
+            const lu = await lireMorceauEtranger(fichier);
+            const rang = lu.pistes.length > 1 ? await this.choisirPiste(lu) : 0;
+            if (rang == null) return;   // annulé
+            const { partition, pertes } = partitionDepuis(lu, +rang);
+            // Deux instruments du même fichier portent le même titre : le sous-titre les distingue.
+            if (lu.pistes.length > 1 && !partition.meta.sousTitre) partition.meta.sousTitre = lu.pistes[rang].nom.slice(0, 200);
+            await this.chargerFichier(fichier, partition, pertes);
+        } catch (err) {
+            this.message(err.message || 'Impossible d\'ouvrir ce fichier', 6000);
+        }
+    }
+
+    /** Rend le rang de l'instrument choisi, ou `null`. */
+    choisirPiste(lu) {
+        document.getElementById('piste-fichier').textContent = `« ${lu.titre} » en contient ${lu.pistes.length}. TabHub en écrit un par morceau : réimporte le fichier pour les autres.`;
+        document.getElementById('liste-pistes').replaceChildren(...lu.pistes.map((p, i) => {
+            const b = document.createElement('button'), nom = document.createElement('strong'), detail = document.createElement('span'), n = nombreDeNotes(p);
+            b.type = 'button'; b.className = 'choix-format'; b.dataset.choix = String(i);
+            nom.textContent = p.nom || `Piste ${i + 1}`;
+            detail.textContent = [p.cordes ? `${p.cordes.length} cordes` : p.clavier ? 'Clavier' : 'Notes sans tablature', `${n} note${n > 1 ? 's' : ''}`].join(' · ');
+            b.append(nom, detail);
+            return b;
+        }));
+        return this.choisirDans('fenetre-piste');
+    }
+
+    /** `lue` : une partition déjà lue (venue d'un autre format), avec ce qui n'a pas pu l'être. */
+    async chargerFichier(fichier, lue = null, pertes = []) {
+        try {
+            const partition = lue || await lireFichierPartition(fichier), sans = pertes.length ? ` · non repris : ${pertes.join(', ')}` : '', duree = sans ? 9000 : undefined;
             // OUVRIR LE MÊME MORCEAU N'EST PAS OUVRIR UN AUTRE MORCEAU, et jusqu'ici les deux
             // passaient par la même porte. Réouvrir « Étude » alors qu'« Étude » est déjà ouvert
             // n'est presque jamais une demande d'écrasement : c'est qu'on ne sait plus laquelle des
@@ -3048,7 +3085,7 @@ class TabHubApp {
                     this.nouvelOnglet();
                     this.editeur.remplacer(partition);
                     this.dessiner();
-                    this.message(`Ouvert dans un nouvel onglet : ${partition.meta.titre}`);
+                    this.message(`Ouvert dans un nouvel onglet : ${partition.meta.titre}${sans}`, duree);
                     return;
                 }
                 // « ecraser » : on continue par le chemin normal, garde-fou compris.
@@ -3061,9 +3098,9 @@ class TabHubApp {
             if (!(await this.peutEcraserLeMorceau('Ouvrir un fichier', { demanderVersion: true }))) return;
             this.arreter();
             this.editeur.remplacer(partition);
-            this.message(`Importé : ${partition.meta.titre}`);
+            this.message(`Importé : ${partition.meta.titre}${sans}`, duree);
         } catch (err) {
-            this.message(err.message || 'Impossible d\'ouvrir ce fichier');
+            this.message(err.message || 'Impossible d\'ouvrir ce fichier', 6000);
         }
     }
 

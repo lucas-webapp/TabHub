@@ -171,6 +171,9 @@ const SUFFIXES = [
     ['6', 'major-sixth'], ['5', 'power'], ['m', 'minor'], ['', 'major'],
 ];
 
+/** Le chemin inverse, pour l'import : l'écriture ordinaire d'une nature d'accord (`null` : inconnue de nous). */
+export const suffixeDe = (kind) => (kind === 'major' ? '' : SUFFIXES.find(([, k]) => k === kind)?.[0] ?? null);
+
 export function analyserAccord(texte) {
     const brut = String(texte || '').trim();
     const m = /^([A-Ga-g])([#b♯♭]?)(.*)$/.exec(brut);
@@ -182,7 +185,8 @@ export function analyserAccord(texte) {
     const trouve = SUFFIXES.find(([s]) => s === suffixe.trim());
     const kind = trouve ? trouve[1] : 'other';
     const sortie = { lettre, alter, kind, texte: brut };
-    if (!trouve) sortie.kindTexte = suffixe.trim();
+    // Aussi quand deux écritures partagent la même nature (« add9 » n'est qu'un « major » pour le format) : sans le texte, la seconde se relirait comme la première.
+    if (!trouve || suffixeDe(kind) !== suffixe.trim()) sortie.kindTexte = suffixe.trim();
     if (basse) {
         const b = /^([A-Ga-g])([#b♯♭]?)/.exec(basse.trim());
         if (b) sortie.basse = { lettre: b[1].toUpperCase(), alter: (b[2] === '#' || b[2] === '♯') ? 1 : ((b[2] === 'b' || b[2] === '♭') ? -1 : 0) };
@@ -356,7 +360,7 @@ function poserNote(flux, partition, evt, note, ctx) {
     if (!silence && ctx.nbVoix > 1) flux.seule('stem', iVoix === 0 ? 'up' : 'down');
     // NOTE FANTÔME : une tête entre parenthèses, exactement ce que TabHub dessine.
     if (!silence && note.ghost) flux.seule('notehead', 'normal', ' parentheses="yes"');
-    else if (!silence && note.harmonique && portee === 1) flux.seule('notehead', 'diamond');
+    else if (!silence && note.harmonique && avecJeu) flux.seule('notehead', 'diamond');
     if (ctx.nbPortees > 1) flux.seule('staff', String(portee));
 
     // --- Notations : tout ce qui se pose SUR la note ---
@@ -386,8 +390,8 @@ function poserNote(flux, partition, evt, note, ctx) {
         || (!silence && (entrant === 'tie' || (lien === 'tie' && arrivee)))
         || (!silence && ['hammer', 'pull', 'slide'].includes(lien) && arrivee)
         || (!silence && ['hammer', 'pull', 'slide'].includes(entrant))
-        || (premiere && portee === 1 && (evt.accent || evt.staccato))
-        || (!silence && (evt.arpege || evt.laisserSonner || (portee === 1 && note.vibrato)))
+        || (premiere && avecJeu && (evt.accent || evt.staccato))
+        || (!silence && (evt.arpege || evt.laisserSonner || (avecJeu && note.vibrato)))
         || aTechnique;
     if (aQuelqueChose) {
         flux.ouvrir('notations');
@@ -410,13 +414,13 @@ function poserNote(flux, partition, evt, note, ctx) {
         // « Laisser sonner » : une liaison qui part dans le vide, la seule façon que le format ait de le dire note par note.
         if (!silence && evt.laisserSonner && !(lien === 'tie' && arrivee)) flux.seule('tied', '', ' type="let-ring"');
         if (!silence && evt.arpege) flux.seule('arpeggiate', '', ` direction="${evt.arpege === 'haut' ? 'up' : 'down'}"`);
-        if (!silence && note.vibrato && portee === 1) {
+        if (!silence && note.vibrato && avecJeu) {
             flux.ouvrir('ornaments');
             flux.seule('wavy-line', '', ' type="start" number="1"');
             flux.seule('wavy-line', '', ' type="stop" number="1"');
             flux.fermer('ornaments');
         }
-        if (premiere && portee === 1 && (evt.accent || evt.staccato)) {
+        if (premiere && avecJeu && (evt.accent || evt.staccato)) {
             flux.ouvrir('articulations');
             if (evt.accent) flux.seule('accent', '');
             if (evt.staccato) flux.seule('staccato', '');
@@ -536,10 +540,14 @@ function poserMesure(flux, partition, iMesure, chaines, etatPrecedent) {
         flux.fermer('attributes');
     }
 
-    if (mesure.repriseDebut) {
+    // UNE MAISON S'OUVRE À GAUCHE ET SE FERME À DROITE, quel que soit le nombre de mesures qu'elle couvre : le modèle la note sur chacune.
+    const maison = mesure.volta?.length ? mesure.volta.join(',') : '', voisine = (d) => partition.mesures[iMesure + d]?.volta?.join(',') || '';
+    const ouvre = maison && (voisine(-1) !== maison || mesure.repriseDebut), ferme = maison && (voisine(1) !== maison || mesure.repriseFin);
+    if (mesure.repriseDebut || ouvre) {
         flux.ouvrir('barline', ' location="left"');
-        flux.seule('bar-style', 'heavy-light');
-        flux.seule('repeat', '', ' direction="forward"');
+        if (mesure.repriseDebut) flux.seule('bar-style', 'heavy-light');
+        if (ouvre) flux.seule('ending', maison.replaceAll(',', '., ') + '.', ` number="${maison}" type="start"`);
+        if (mesure.repriseDebut) flux.seule('repeat', '', ' direction="forward"');
         flux.fermer('barline');
     }
 
@@ -577,7 +585,7 @@ function poserMesure(flux, partition, iMesure, chaines, etatPrecedent) {
     // UNE mémoire d'altérations PAR MESURE, partagée par ses voix dans l'ordre où on les écrit —
     // exactement comme la gravure à l'écran (voir engine/layout.js, « partagée : une altération vaut
     // pour la MESURE entière, toutes voix confondues »).
-    const memoire = memoireAlterations(armure);
+    const memoire = memoireAlterations(armure), memoireGauche = memoireAlterations(armure);   // chaque portée du piano retient ses propres altérations
     let premierFlux = true;
     let ecritDansLeFlux = 0;
     for (const { portee, iVoix } of flux2) {
@@ -606,17 +614,17 @@ function poserMesure(flux, partition, iMesure, chaines, etatPrecedent) {
                       // Voir `aJeu` dans poserNote : la corde et la case vont à la TABLATURE, le
                       // hammer-on / pull-off / bend à la NOTATION, et c'est une mesure qui l'a décidé.
                       avecCordeCase: tab && portee === 2,
-                      avecJeu: portee === 1,
-                      memoire: portee === 1 ? memoire : null,
+                      avecJeu: portee === 1 || clefsPiano,
+                      memoire: portee === 1 ? memoire : clefsPiano ? memoireGauche : null,
                       suite: chaine.suite };
         evenements.forEach((evt, iEvenement) => {
             const index = chaine.index.get(`${iMesure}:${iEvenement}`);
             // SUR LA PORTÉE DE NOTATION SEULEMENT : un nom d'accord, un « P.M. » ou une nuance
             // écrits DEUX fois (une par portée) s'affichent deux fois chez le lecteur, l'un
             // par-dessus l'autre.
-            if (evt.accord && portee === 1) poserHarmonie(flux, evt.accord);
-            if (evt.palmMute && portee === 1) poserMots(flux, 'P.M.', 'above');
-            if (evt.nuance && DYNAMIQUES.has(evt.nuance) && portee === 1) {
+            if (evt.accord && ctx.avecJeu) poserHarmonie(flux, evt.accord);
+            if (evt.palmMute && ctx.avecJeu) poserMots(flux, 'P.M.', 'above');
+            if (evt.nuance && DYNAMIQUES.has(evt.nuance) && ctx.avecJeu) {
                 flux.ouvrir('direction', ' placement="below"');
                 flux.ouvrir('direction-type');
                 flux.ouvrir('dynamics');
@@ -639,9 +647,11 @@ function poserMesure(flux, partition, iMesure, chaines, etatPrecedent) {
     // --- Barre de fin ---------------------------------------------------------------------------
     const style = mesure.repriseFin ? 'light-heavy'
         : (mesure.barre === 'finale' ? 'light-heavy' : (mesure.barre === 'double' ? 'light-light' : null));
-    if (style) {
+    if (style || ferme) {
         flux.ouvrir('barline', ' location="right"');
-        flux.seule('bar-style', style);
+        if (style) flux.seule('bar-style', style);
+        // Ouverte à droite (« discontinue ») quand rien ne la ferme : c'est la dernière fois, on continue.
+        if (ferme) flux.seule('ending', '', ` number="${maison}" type="${mesure.repriseFin ? 'stop' : 'discontinue'}"`);
         if (mesure.repriseFin) flux.seule('repeat', '', ` direction="backward" times="${Math.max(2, mesure.nbFois || 2)}"`);
         flux.fermer('barline');
     }

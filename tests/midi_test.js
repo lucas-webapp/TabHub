@@ -268,7 +268,8 @@ const { check, exiger, plan, bilan } = creerHarnais('MIDI');
         });
 
         exiger(await page.evaluate(() =>
-            !!document.querySelector('#fenetre-exporter [data-action="midi-exporter"]') && /\.mid/.test(document.querySelector('#entree-fichier').accept)),
+            !!document.querySelector('#fenetre-exporter [data-action="midi-exporter"]') && !document.querySelector('#entree-fichier').accept),
+            // Aucun filtre : un iPhone grise les extensions qu'il ne connaît pas (.gp5, .musicxml).
             'le MIDI s\'exporte par la fenêtre Exporter et s\'importe par le sélecteur unique');
 
         const attenteMidi = page.waitForEvent('download');

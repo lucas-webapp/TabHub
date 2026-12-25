@@ -71,7 +71,7 @@ test('A12 — questions sur place : − et +, Entrée, et n-olet défait', async
 test('A12 — effets en tête du menu du clic droit : posés, montrés, et le menu reste ouvert', async ({ appli: page }) => {
     await page.evaluate(() => { const e = window.app.editeur; e.saisirChiffre(5); e.placerCurseur(0, 0, 0, 0); window.app.dessiner(); });
     const ouvrir = () => page.evaluate(() => { const a = window.app.ancreDeLaNote(), b = a.getBoundingClientRect(); window.app.ouvrirMenuContextuel({ clientX: b.left + 4, clientY: b.top + 2, preventDefault() {}, stopPropagation() {} }); }), e = (id) => page.locator(`#menu-contextuel [data-effet="${id}"]`);
-    await ouvrir(); await expect(page.locator('.rangee-effets button')).toHaveCount(9); await page.waitForTimeout(450); await e('palmMute').click(); await e('accent').click(); await expect(page.locator('#menu-contextuel')).toBeVisible(); for (const id of ['palmMute', 'accent']) await expect(e(id)).toHaveClass(/actif/);
+    await ouvrir(); await expect(page.locator('.rangee-effets button')).toHaveCount(14); await page.waitForTimeout(450); await e('palmMute').click(); await e('accent').click(); await expect(page.locator('#menu-contextuel')).toBeVisible(); for (const id of ['palmMute', 'accent']) await expect(e(id)).toHaveClass(/actif/);
     await e('accent').click(); await expect(e('accent')).not.toHaveClass(/actif/); await page.keyboard.press('Escape'); await expect(page.locator('#menu-contextuel')).toBeHidden(); expect(await controler(page)).toEqual([]);
     await page.evaluate(() => window.app.editeur.placerCurseur(2, 0, 0, 0)); await page.waitForTimeout(100); await ouvrir(); await expect(page.locator('.rangee-effets'), 'rien à poser sur un silence').toHaveCount(0);
 });

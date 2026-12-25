@@ -8,7 +8,12 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 ## Suite à faire (lue par `/reprise` — à réécrire à la fin de CHAQUE demande)
 
-- **EN COURS (23/12) — refonte de l'interface**, proposée à l'utilisateur après sa demande (« on peut faire bien mieux pour l'interface, par exemple la gestion des fichiers
+- **FAIT (25/12, à sa demande « Je veux 2, 4 et 5 »)** : effets de guitare, diagrammes d'accords, hors connexion, accords de piano note par note, et **import Guitar Pro et MusicXML**
+  (`README.md`, deux dernières sections ; bancs `effets`, `diagrammes`, `hors_connexion`, `import_fichiers`). **À lui faire vérifier** : un vrai fichier de Guitar Pro (rien de tel ici),
+  et l'ouverture sans réseau sur iPhone. Non demandés, donc non faits : (1) boucle qui accélère, écran qui ne s'éteint pas ; (3) vrai son de guitare et de basse.
+  **Défaut connu, NON corrigé** (déjà sur `main` en `b17d1cc`, sans rapport avec l'import) : un triolet en tête de mesure touche la barre, et son altération recouvre la tête d'avant. La
+  première note est posée à 42 % de SA colonne, étroite pour une note brève (`largeurColonne`, `repartirParTemps`). Le corriger change l'espacement partout : à décider avec lui.
+- **FAIT (23/12) — refonte de l'interface**, proposée à l'utilisateur après sa demande (« on peut faire bien mieux pour l'interface, par exemple la gestion des fichiers
   comme sur HarmoHub »). Quatre points, dans l'ordre :
   1. **FAIT : fenêtre « Mes morceaux »** (`src/io/bibliotheque.js`, `src/ui/morceaux.js`, `README.md` « Mes morceaux »), banc `morceaux`.
   2. **FAIT : menu Fichiers en cinq entrées**, `importer()` (un seul sélecteur, plusieurs fichiers), `#fenetre-exporter`. La liste et la corbeille de la fenêtre du
@@ -83,7 +88,7 @@ Dépôts dans le conteneur (éphémère, à recloner au besoin) : `/home/user/ta
   - **test de précision de la lecture** (Réglages > « Précision de la lecture », `src/audio/precision.js`) : mesure programmation, rendu, sortie ET ce qui est
     écrit. Sur Safari de l'utilisateur : programmation exacte (0 ms de retard sur 22 notes), attaque médiane du piano 26 ms (écart-type 11,5 ms), et le « décalage » entendu venait de la **partition**
     (silence de triple-croche, mesure de 5 temps), pas du moteur audio.
-- **Ligne de base du balayage : AUCUN rouge** (23/12, 96 bancs, branche de travail, les 35 corrections comprises). `disque`, `garde_fous_fichiers` et `rangement_fichiers`, longtemps notés
+- **Ligne de base du balayage : AUCUN rouge** (25/12, 99 bancs, branche de travail, les 35 corrections comprises). `disque`, `garde_fous_fichiers` et `rangement_fichiers`, longtemps notés
   « rouges d'avant », sont verts dans le conteneur actuel : leur échec venait de l'environnement. S'ils rougissent de nouveau, les rejouer sur le commit d'avant avant de conclure.
 
 ## Git
@@ -118,6 +123,8 @@ ne rien réinstaller. Sans accès à un vrai Firebase : les bancs utilisent des 
 
 ## Écrire un banc (dossier `tests/`)
 
+- **Un banc neuf n'est cru qu'après un sabotage attrapé** (25/12) : `import_fichiers` affichait 51 PASS sans rien vérifier, intitulé et condition inversés dans `check(condition, intitulé)`.
+  Quand les effets ou les menus changent, rejouer AUSSI `barre_haut_largeur`, `tactile`, `midi` et le lot 3 : ils comptent les boutons.
 - Squelette : `require('./_harness')('nom')` → `check`, `exiger`, `plan`, `bilan`. **`plan(n)` doit égaler le nombre exact de vérifications exécutées** : un banc qui
   s'arrête en route est signalé « couverture incomplète » (et c'est parfois la seule chose qui rougit : ajouter une vérification explicite).
 - Navigateur : `ouvrirApp({ avant: [...] })`, `avecFauxFirebase({ uid, nom, dejaConnecte })`, `taper` (donne le focus par programme, pas par clic) dans `tests/_page.js`.

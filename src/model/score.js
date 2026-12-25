@@ -613,7 +613,7 @@ export function noteLiee(note, suivantes, auClavier) {
  * CE QU'UN HARMONIQUE AJOUTE À LA CASE ÉCRITE, en demi-tons. Effleurer la corde à la case 7 ne donne pas la note de la case 7 mais la
  * douzième de la corde à vide : seuls les nœuds de la corde sonnent. Ailleurs, l'harmonique est artificiel et sonne une octave plus haut.
  */
-const NOEUDS = { 12: 0, 19: 0, 24: 0, 7: 12, 16: 12, 5: 19, 9: 19, 4: 24, 3: 28 };
+export const NOEUDS = { 12: 0, 19: 0, 24: 0, 7: 12, 16: 12, 5: 19, 9: 19, 4: 24, 3: 28 };
 
 /** La hauteur qu'on ENTEND : celle de la case, sauf pour un harmonique. Lue par le son et par l'export MIDI, jamais par la gravure. */
 export function hauteurSonnante(partition, note) {

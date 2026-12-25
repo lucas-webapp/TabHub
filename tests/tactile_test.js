@@ -204,9 +204,15 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         const contact = (type, q) => doigt.send('Input.dispatchTouchEvent', { type, touchPoints: q ? [{ x: q.x, y: q.y }] : [] });
         const mesures = () => page.evaluate(() => JSON.stringify(window.app.editeur.partition.mesures));
         const avantAppui = await mesures();
-        p = await pointDeLaCase(1);
-        await contact('touchStart', p); await page.waitForTimeout(800); await contact('touchEnd'); await page.waitForTimeout(250);
-        const dessous = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('#menu-contextuel button'), p);
+        // Selon la hauteur du menu, le doigt peut tomber ENTRE deux entrées, où il n'y aurait rien à éprouver : on cherche une case où un bouton est dessous.
+        let dessous = false;
+        for (let i = 0; i < 4 && !dessous; i++) {
+            if (i) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
+            p = await pointDeLaCase(1); p.y += [0, -8, 8, 16][i];
+            await contact('touchStart', p); await page.waitForTimeout(800); await contact('touchEnd'); await page.waitForTimeout(250);
+            dessous = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('#menu-contextuel button'), p);
+            if (!await menu.isVisible() || await mesures() !== avantAppui) break;   // le défaut cherché : inutile d'essayer ailleurs
+        }
         check(dessous && await menu.isVisible() && await mesures() === avantAppui,
             'LEVER LE DOIGT NE CHOISIT RIEN, alors qu\'une entrée du menu est bien dessous : le menu reste ouvert, le morceau est intact');
         const bas = await menu.evaluate((m) => { const b = m.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight; });
