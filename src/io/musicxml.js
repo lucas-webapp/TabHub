@@ -41,7 +41,7 @@
 import { dureeEnNoires, uniteTempo, tempoAffiche } from '../model/duration.js';
 import {
     signatureEffective, armureEffective, modeEffectif, capaciteMesure, dureeEcrite, numeroDeMesure,
-    hauteurDeNote, nbCordes, decouperEnEvenements,
+    hauteurDeNote, hauteurSonnante, noteLiee, nbCordes, decouperEnEvenements,
 } from '../model/score.js';
 import { ecrireHauteur } from '../model/theory.js';
 import { memoireAlterations } from '../engine/layout.js';
@@ -276,20 +276,17 @@ function chainerVoix(partition, iVoix) {
     return suite;
 }
 
-/** Le lien porté par la note de MÊME CORDE de l'évènement précédent, s'il y en a un. */
-function lienEntrant(suite, index, corde) {
-    const precedent = suite[index - 1];
-    if (!precedent) return null;
-    const note = precedent.ref.notes?.find(n => n.corde === corde);
-    return note?.lien || null;
+/** Le lien qui ARRIVE sur cette note, depuis l'évènement précédent, s'il y en a un (voir model/score.js#noteLiee). */
+function lienEntrant(suite, index, note, auClavier) {
+    const precedent = suite[index - 1], ici = suite[index]?.ref.notes || [];
+    return precedent?.ref.notes?.find(n => n.lien && noteLiee(n, ici, auClavier) === note)?.lien || null;
 }
 
-/** La note de MÊME CORDE de l'évènement suivant existe-t-elle ? Un hammer-on sans arrivée ne
- *  s'ouvre pas : un `<slur type="start">` jamais refermé casse la lecture chez certains éditeurs. */
-function aUneArrivee(suite, index, corde) {
+/** L'arrivée existe-t-elle ? Un hammer-on sans arrivée ne s'ouvre pas : un `<slur type="start">` jamais refermé casse la lecture chez
+ *  certains éditeurs. */
+function aUneArrivee(suite, index, note, auClavier) {
     const suivant = suite[index + 1];
-    if (!suivant || suivant.ref.silence) return false;
-    return !!suivant.ref.notes?.find(n => n.corde === corde);
+    return !!suivant && !suivant.ref.silence && !!noteLiee(note, suivant.ref.notes || [], auClavier);
 }
 
 function memeNolet(a, b) {
@@ -325,9 +322,9 @@ function poserNote(flux, partition, evt, note, ctx) {
     // éléments distincts du format, et il faut les DEUX — le premier pour qu'un lecteur ne réattaque
     // pas la note, le second pour qu'il trace l'arc. Beaucoup d'exports n'écrivent que le second, et
     // le fichier se rejoue alors en notes répétées.
-    const entrant = silence ? null : lienEntrant(suite, index, note.corde);
+    const entrant = silence ? null : lienEntrant(suite, index, note, !nbCordes(partition));
     if (!silence && entrant === 'tie') flux.seule('tie', '', ' type="stop"');
-    if (!silence && note.lien === 'tie' && aUneArrivee(suite, index, note.corde)) flux.seule('tie', '', ' type="start"');
+    if (!silence && note.lien === 'tie' && aUneArrivee(suite, index, note, !nbCordes(partition))) flux.seule('tie', '', ' type="start"');
 
     flux.seule('voice', String(voixXml));
     const type = TYPES[evt.duree.valeur];
@@ -359,6 +356,7 @@ function poserNote(flux, partition, evt, note, ctx) {
     if (!silence && ctx.nbVoix > 1) flux.seule('stem', iVoix === 0 ? 'up' : 'down');
     // NOTE FANTÔME : une tête entre parenthèses, exactement ce que TabHub dessine.
     if (!silence && note.ghost) flux.seule('notehead', 'normal', ' parentheses="yes"');
+    else if (!silence && note.harmonique && portee === 1) flux.seule('notehead', 'diamond');
     if (ctx.nbPortees > 1) flux.seule('staff', String(portee));
 
     // --- Notations : tout ce qui se pose SUR la note ---
@@ -368,7 +366,7 @@ function poserNote(flux, partition, evt, note, ctx) {
     const debutNolet = nolet && !memeNolet(nolet, noletAvant);
     const finNolet = nolet && !memeNolet(nolet, noletApres);
     const lien = silence ? null : note.lien;
-    const arrivee = !silence && aUneArrivee(suite, index, note.corde);
+    const arrivee = !silence && aUneArrivee(suite, index, note, !nbCordes(partition));
     // DEUX FAMILLES DE `<technical>`, CHACUNE SUR SA PORTÉE — et ce partage vient d'une MESURE, pas
     // d'un principe. Verovio, un moteur de gravure indépendant qui lit MusicXML, refuse d'attacher
     // une articulation à un groupe de tablature : « Adding 'artic' to a 'tabGrp' », cinq fois sur un
@@ -381,13 +379,15 @@ function poserNote(flux, partition, evt, note, ctx) {
     // ensemble. La corde et la case, elles, restent sur la tablature — c'est elle qui les dessine,
     // et elles n'ont aucun sens ailleurs.
     const aJeu = avecJeu && !silence && (
-        (['hammer', 'pull'].includes(lien) && arrivee) || ['hammer', 'pull'].includes(entrant) || !!note.bend?.demiTons);
+        (['hammer', 'pull'].includes(lien) && arrivee) || ['hammer', 'pull'].includes(entrant) || !!note.bend?.demiTons
+        || !!note.harmonique || !!note.tapping);
     const aTechnique = !silence && (avecCordeCase || aJeu);
     const aQuelqueChose = (premiere && (debutNolet || finNolet))
         || (!silence && (entrant === 'tie' || (lien === 'tie' && arrivee)))
         || (!silence && ['hammer', 'pull', 'slide'].includes(lien) && arrivee)
         || (!silence && ['hammer', 'pull', 'slide'].includes(entrant))
         || (premiere && portee === 1 && (evt.accent || evt.staccato))
+        || (!silence && (evt.arpege || evt.laisserSonner || (portee === 1 && note.vibrato)))
         || aTechnique;
     if (aQuelqueChose) {
         flux.ouvrir('notations');
@@ -407,6 +407,15 @@ function poserNote(flux, partition, evt, note, ctx) {
         // fois. Le n-olet, lui, reste sur les deux — son `<time-modification>` définit la DURÉE, pas
         // un ornement, et une tablature qui montrerait trois croches dans le temps de deux sans son
         // « 3 » serait fausse à la lecture.
+        // « Laisser sonner » : une liaison qui part dans le vide, la seule façon que le format ait de le dire note par note.
+        if (!silence && evt.laisserSonner && !(lien === 'tie' && arrivee)) flux.seule('tied', '', ' type="let-ring"');
+        if (!silence && evt.arpege) flux.seule('arpeggiate', '', ` direction="${evt.arpege === 'haut' ? 'up' : 'down'}"`);
+        if (!silence && note.vibrato && portee === 1) {
+            flux.ouvrir('ornaments');
+            flux.seule('wavy-line', '', ' type="start" number="1"');
+            flux.seule('wavy-line', '', ' type="stop" number="1"');
+            flux.fermer('ornaments');
+        }
         if (premiere && portee === 1 && (evt.accent || evt.staccato)) {
             flux.ouvrir('articulations');
             if (evt.accent) flux.seule('accent', '');
@@ -422,6 +431,12 @@ function poserNote(flux, partition, evt, note, ctx) {
                 if (['hammer', 'pull'].includes(lien) && arrivee) {
                     flux.seule(lien === 'hammer' ? 'hammer-on' : 'pull-off', lien === 'hammer' ? 'H' : 'P', ' type="start" number="1"');
                 }
+                if (note.harmonique) {
+                    flux.ouvrir('harmonic');
+                    flux.seule(hauteurSonnante(partition, note) === hauteurDeNote(partition, note) || note.frette < 12 ? 'natural' : 'artificial', '');
+                    flux.fermer('harmonic');
+                }
+                if (note.tapping) flux.seule('tap', 'T');
                 if (note.bend?.demiTons) {
                     flux.ouvrir('bend');
                     flux.seule('bend-alter', String(note.bend.demiTons));

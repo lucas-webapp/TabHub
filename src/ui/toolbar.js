@@ -405,7 +405,7 @@ export function construireBarreOutils(hote, editeur, actionsFichier = {}) {
     // trouve, quel que soit le cadre qui l'héberge.
     const GROUPES_REPLIES = {
         effet: { classe: 'btn-effets-bascule', libelle: 'Effets', hote: 'duree',
-                 titre: 'Effets (hammer-on, pull-off, slide, liaison, bend, palm mute, note fantôme, accent, staccato)' },
+                 titre: 'Effets (hammer-on, pull-off, slide, liaison, bend, palm mute, note fantôme, accent, staccato, vibrato, harmonique, tapping, laisser sonner, accord égrené)' },
         repere: { classe: 'btn-reperes-bascule', libelle: 'Repères', hote: 'ecriture',
                   titre: 'Repères et barres (reprises, double barre, barre finale, Segno, Coda, D.C., D.S., al Coda, Fine)' },
     };

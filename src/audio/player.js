@@ -10,7 +10,7 @@
 // minuterie parallèle, il lit la position réelle du transport audio. Les deux ne peuvent pas diverger.
 
 import { midiVersNomTone } from '../model/theory.js';
-import { aplatir, hauteurDeNote, dureeTotale, signatureEffective, capaciteMesure, longueurMesure, positionDebutMesure,
+import { aplatir, hauteurDeNote, hauteurSonnante, retardArpege, resonance, noteLiee, nbCordes, dureeTotale, signatureEffective, capaciteMesure, longueurMesure, positionDebutMesure,
          parcoursDeLecture, aDesReprises,
          grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne } from '../model/score.js';
 import { departsDeGroupes, dureeEnNoires, uniteDeBattement, noiresParMesure } from '../model/duration.js';
@@ -629,7 +629,7 @@ export class Lecteur {
         // La durée du transport est celle de ce qu'on VA JOUER, reprises comprises — sans quoi
         // l'arrêt de fin tomberait au milieu du deuxième passage.
         if (this._parcours) this.duree = this._parcours.duree;
-        const consommees = new Set();
+        const consommees = new Set(), auClavier = !nbCordes(partition);
         this._evenements = [];
 
         // « L'évènement suivant/précédent » se cherche DANS LA MÊME VOIX, jamais à l'index voisin
@@ -664,10 +664,10 @@ export class Lecteur {
             let etouffeeFaite = false;
 
             for (const note of evenement.notes) {
-                const cle = `${entree.mesure}:${entree.voix}:${entree.evenement}:${note.corde}`;
+                const cle = `${entree.mesure}:${entree.voix}:${entree.evenement}:${note.corde}:${note.frette}`;
                 if (consommees.has(cle)) continue;
 
-                const midi = hauteurDeNote(partition, note);
+                const midi = hauteurSonnante(partition, note);
                 if (midi == null) continue;
 
                 // LA NOTE ÉTOUFFÉE SORT ICI, avant tout le reste : elle n'a pas de hauteur à tenir,
@@ -689,7 +689,9 @@ export class Lecteur {
 
                 // Prolonge tant que la chaîne de liaisons continue sur la même corde, DANS LA MÊME VOIX.
                 let duree = entree.duree;
-                let courante = note, suivante = suivantMemeVoix.get(entree);
+                let courante = note, suivante = suivantMemeVoix.get(entree), derniere = entree;
+                // Le vibrato d'une note tenue commence où il est ÉCRIT, qui peut être la deuxième moitié de la tenue.
+                let vibreA = note.vibrato ? 0 : null;
 
                 // UN SLIDE EST UN SEUL SON DONT LA HAUTEUR GLISSE — pas deux notes plaquées côte à
                 // côte (retour utilisateur : « ajouter l'effet slide, pas uniquement le hammer-on.
@@ -709,11 +711,11 @@ export class Lecteur {
                 // slide arrivait sur la croche écrite, un sixième de temps avant celle qu'on entend.
                 const etapes = [], sonne = (x) => sonneDepuisEcrit(this._grilleTernaire, entree.debut + x) - sonneDepuisEcrit(this._grilleTernaire, entree.debut);
                 while ((courante.lien === 'tie' || courante.lien === 'slide') && suivante) {
-                    const noteSuivante = suivante.ref.notes.find(n => n.corde === note.corde);
+                    const noteSuivante = noteLiee(courante, suivante.ref.notes, auClavier);
                     if (!noteSuivante) break;
-                    const midiSuivant = hauteurDeNote(partition, noteSuivante);
+                    const midiSuivant = hauteurSonnante(partition, noteSuivante);
                     if (courante.lien === 'slide' && midiSuivant == null) break;
-                    consommees.add(`${suivante.mesure}:${suivante.voix}:${suivante.evenement}:${note.corde}`);
+                    consommees.add(`${suivante.mesure}:${suivante.voix}:${suivante.evenement}:${noteSuivante.corde}:${noteSuivante.frette}`);
                     // `arriveeA` : l'instant, compté depuis le début du son, où cette hauteur doit être
                     // atteinte — c'est-à-dire l'attaque qu'aurait eue la note absorbée. Le glissando
                     // arrive donc PILE sur le temps, comme joué.
@@ -723,8 +725,10 @@ export class Lecteur {
                         const [attente, montee] = BEND;
                         etapes.push({ midi: midiSuivant + noteSuivante.bend.demiTons, arriveeA: sonne(duree + suivante.duree * (attente + montee)), montee: suivante.duree * montee });
                     }
+                    if (noteSuivante.vibrato && vibreA == null) vibreA = duree;
                     duree += suivante.duree;
                     courante = noteSuivante;
+                    derniere = suivante;
                     suivante = suivantMemeVoix.get(suivante);
                 }
 
@@ -733,26 +737,30 @@ export class Lecteur {
                 // courante — comme le faisait une première version — atténuait donc exactement la
                 // mauvaise des deux : celle qu'on vient d'attaquer à la main droite, à pleine force.
                 const entreePrecedente = precedentMemeVoix.get(entree);
-                const precedente = entreePrecedente ? entreePrecedente.ref.notes.find(n => n.corde === note.corde) : null;
+                const precedente = entreePrecedente ? entreePrecedente.ref.notes.find(n => n.lien && noteLiee(n, evenement.notes, auClavier) === note) : null;
                 const obtenueSansAttaque = precedente && ['hammer', 'pull', 'slide'].includes(precedente.lien);
                 let velocite = evenement.accent ? 1 : 0.78;
                 if (obtenueSansAttaque) velocite *= 0.62;
+                // Une corde frappée par la main droite, ou seulement effleurée, sonne moins fort qu'une corde pincée.
+                else if (note.tapping) velocite *= 0.75;
+                if (note.harmonique) velocite *= 0.7;
                 // (Plus de cas `note.ghost` ici : une étouffée n'arrive jamais jusqu'à cette ligne,
                 // elle est partie plus haut vers sa propre voix. Le laisser en place aurait été du
                 // code mort qui donne à croire qu'une note fantôme est encore une note jouée doucement.)
                 // Palm mute et staccato écourtent la note sans en changer la place : c'est bien ce que
                 // font ces deux gestes sur l'instrument.
-                let sonnante = duree;
+                let sonnante = duree + resonance(partition, derniere, note, suivantMemeVoix);
                 if (evenement.palmMute) sonnante = Math.min(sonnante, duree * 0.34);
                 if (evenement.staccato) sonnante = Math.min(sonnante, duree * 0.5);
+                const retard = retardArpege(partition, evenement, note);
 
                 this._evenements.push({
-                    debut: entree.debut,
+                    debut: entree.debut + retard,
                     // LA MESURE D'ORIGINE, pour retrouver les passages où cette note se joue (voir le
                     // dépliage des reprises, plus bas). Une note LIÉE par-dessus une barre garde la
                     // mesure de son ATTAQUE : c'est là qu'elle sonne, sa prolongation suit.
                     mesure: entree.mesure,
-                    duree: Math.max(0.05, sonnante),
+                    duree: Math.max(0.05, sonnante - retard),
                     note: midiVersNomTone(midi),
                     velocite: Math.max(0.05, Math.min(1, velocite)),
                     // Le BEND voyage jusqu'à la programmation en DEMI-TONS, pas en nom de note : c'est
@@ -765,6 +773,8 @@ export class Lecteur {
                     // programmation plus bas) : c'est le geste le plus spécifique des deux, et les
                     // combiner demanderait une rampe à deux dimensions que personne n'a demandée.
                     glisse: etapes.length ? { midi, etapes } : null,
+                    // Le moment où la main se met à vibrer, en noires sonnées depuis l'attaque ; `null` sans vibrato.
+                    vibrato: vibreA == null ? null : { midi, depuis: sonne(vibreA) },
                 });
             }
         });
@@ -808,7 +818,7 @@ export class Lecteur {
                     const secondes = Tone.Ticks(ticksDuree).toSeconds();
                     if (e.etouffee) this._jouerEtouffee(e, temps);
                     else if (e.bend) this._jouerBend(e, secondes, temps);
-                    else if (e.glisse) this._jouerSlide(e, ticksDuree, temps);
+                    else if (e.glisse || e.vibrato) this._jouerSlide(e, ticksDuree, temps);
                     else this.synthe.triggerAttackRelease(e.note, secondes, temps, e.velocite);
                 }, `${Math.round((debutSonne + decalage) * PPQ)}i`);
             }
@@ -1273,11 +1283,11 @@ export class Lecteur {
     _jouerBend(e, secondes, temps) {
         const [ATTENTE, MONTEE] = BEND;
         // Un seul palier : on tient la hauteur écrite, puis on pousse jusqu'à la hauteur visée.
-        this._jouerGlissando(e.bend.midi, [{
+        this._jouerGlissando(e.bend.midi, this._vibrer(e, [{
             depuis: secondes * ATTENTE,
             a: secondes * (ATTENTE + MONTEE),
             midi: e.bend.midi + e.bend.demiTons,
-        }], secondes, temps, e.velocite, e.note);
+        }], secondes), secondes, temps, e.velocite, e.note);
     }
 
     /**
@@ -1337,14 +1347,30 @@ export class Lecteur {
 
         const paliers = [];
         let debutPalier = 0;
-        for (const etape of e.glisse.etapes) {
+        for (const etape of e.glisse?.etapes || []) {
             const arrivee = enSecondes(etape.arriveeA);
             const glissement = etape.montee ? enSecondes(etape.montee) : Math.min((arrivee - enSecondes(debutPalier)) * PART_GLISSEE, PLAFOND_GLISSE);
             // Tenir la hauteur jusqu'au départ du doigt, puis glisser pour arriver pile sur le temps.
             paliers.push({ depuis: Math.max(0, arrivee - glissement), a: arrivee, midi: etape.midi });
             debutPalier = etape.arriveeA;
         }
-        this._jouerGlissando(e.glisse.midi, paliers, secondes, temps, e.velocite, e.note);
+        this._jouerGlissando((e.glisse || e.vibrato).midi, this._vibrer(e, paliers, secondes), secondes, temps, e.velocite, e.note);
+    }
+
+    /**
+     * AJOUTE LE VIBRATO AU BOUT DU GESTE : la main vibre sur la hauteur où elle est ARRIVÉE, donc après le bend ou le slide, jamais pendant.
+     * La hauteur oscille AU-DESSUS de la note (une corde ne peut que se tendre), cinq à six fois par seconde, après un court instant de note
+     * droite : une ondulation dès l'attaque s'entend comme une guitare désaccordée.
+     */
+    _vibrer(e, paliers, secondes) {
+        if (!e.vibrato) return paliers;
+        const DEMI_PERIODE = 0.09, AMPLITUDE = 0.45;
+        const dernier = paliers[paliers.length - 1], base = dernier ? dernier.midi : e.vibrato.midi;
+        const ecrit = globalThis.Tone.Ticks(Math.round(e.vibrato.depuis * globalThis.Tone.Transport.PPQ)).toSeconds();
+        let t = Math.max(ecrit + Math.min(0.12, secondes * 0.2), dernier ? dernier.a : 0), haut = true;
+        const suite = [...paliers];
+        for (; t + DEMI_PERIODE <= secondes + 1e-6; t += DEMI_PERIODE, haut = !haut) suite.push({ depuis: t, a: t + DEMI_PERIODE, midi: base + (haut ? AMPLITUDE : 0) });
+        return suite;
     }
 
     /**

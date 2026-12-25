@@ -359,6 +359,10 @@ body > * { min-width: 0; }
     width: max-content; max-width: min(230px, calc(100vw - 16px));
     box-shadow: 0 14px 38px rgba(0, 0, 0, .55);
 }
+/* Quatorze effets : une vraie grille, sinon « P.M. », plus large que les autres, décale toute sa rangée. */
+.groupe-outils[data-groupe="effet"].ouvert { display: grid; grid-template-columns: repeat(5, auto); }
+.groupe-outils[data-groupe="effet"].ouvert .btn-outil { padding-inline: 0; }
+@media (max-width: 720px) { .groupe-outils[data-groupe="effet"].ouvert { grid-template-columns: repeat(4, auto); } }
 
 /* FLÈCHES DE DÉFILEMENT DE LA BARRE D'OUTILS — voir ui/toolbar.js#flecheDefilement. `sticky` les
    colle au bord VISIBLE du conteneur qui défile (pas au bord du contenu, qui serait hors champ) :
@@ -2326,7 +2330,7 @@ button.champ-signature {
 }
 
 /* Les effets de la note, en tête du menu du clic droit : une grille d'icônes plutôt que neuf lignes de plus. */
-.menu-contextuel .rangee-effets { display: grid; grid-template-columns: repeat(9, minmax(27px, 1fr)); gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--btn-neutral-border-hover); }
+.menu-contextuel .rangee-effets { display: grid; grid-template-columns: repeat(7, minmax(30px, 1fr)); gap: 2px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--btn-neutral-border-hover); }
 #menu-contextuel .rangee-effets button { display: flex; align-items: center; justify-content: center; width: auto; min-height: var(--h-bouton); padding: 0; border: 1px solid transparent; }
 @media (pointer: coarse) { .menu-contextuel .rangee-effets { grid-template-columns: repeat(5, 1fr); } }
 #menu-contextuel .rangee-effets button.actif { color: var(--accent); background: rgba(0, 230, 118, .16); border-color: var(--btn-green-border); }

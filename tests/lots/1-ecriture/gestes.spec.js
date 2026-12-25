@@ -113,3 +113,58 @@ test.describe('E7 — transposer, accorder, capodastre', () => {
         }
     });
 });
+
+test.describe('E8 — les effets de manche', () => {
+    const effets = (page) => page.evaluate(() => { const e = window.app.editeur.evenementCourant(), n = window.app.editeur.noteCourante(); return [n?.vibrato && 'vibrato', n?.harmonique && 'harmonique', n?.tapping && 'tapping', e.laisserSonner && 'laisserSonner', e.arpege && 'arpege ' + e.arpege].filter(Boolean).join(' '); });
+    test('une touche pose, la même retire, et rien ne reste dans le fichier @unique', async ({ appli: page }) => {
+        await ouvrirMorceau(page, 'accords'); await page.evaluate(() => window.app.editeur.placerCurseur(0, 0, 5, 0)); const avant = await etat(page);
+        for (const [touche, nom] of [['v', 'vibrato'], ['o', 'harmonique'], ['k', 'tapping'], ['l', 'laisserSonner']]) { await taper(page, touche); expect(await effets(page)).toBe(nom); await sain(page, nom); await taper(page, touche); expect(await etat(page), `${nom} retiré : le même morceau qu'avant`).toEqual(avant); }
+        await taper(page, 'e'); expect(await effets(page)).toBe('arpege haut'); await taper(page, 'e'); expect(await effets(page)).toBe('arpege bas'); await taper(page, 'e'); expect(await etat(page)).toEqual(avant);
+    });
+    test('sur une sélection : toutes les notes, accords compris, d\'un seul geste @unique', async ({ appli: page }) => {
+        await ouvrirMorceau(page, 'accords'); const avant = await etat(page), vibrees = () => page.evaluate(() => window.app.editeur.partition.mesures[0].voix[0].evenements.map((e) => e.notes.filter((n) => n.vibrato).length));
+        await page.evaluate(() => { const a = window.app; a.editeur.partition.mesures[0].voix[0].evenements[0].notes[1].vibrato = true; a.selectionNotes.clear(); a.editeur.partition.mesures[0].voix[0].evenements.forEach((e, i) => e.notes.forEach((n) => a.selectionNotes.add(`0:0:${i}:${n.corde}`))); a.dessiner(); });
+        await taper(page, 'v'); expect(await vibrees(), 'un mélange s\'allume en entier').toEqual([6, 5]); await sain(page, 'allumé');
+        await taper(page, 'v'); expect(await vibrees()).toEqual([0, 0]); expect(await etat(page)).toEqual(avant);
+    });
+    test('refus dits, et pas d\'effet de manche au piano @unique', async ({ appli: page }) => {
+        const dit = () => page.evaluate(() => document.getElementById('message').textContent); await taper(page, 'v'); expect(await dit()).toMatch(/mets d'abord le curseur/i); await ouvrirMorceau(page, 'melodie'); await taper(page, 'e'); expect(await dit()).toMatch(/au moins deux notes/i);
+        await ouvrirMorceau(page, 'piano'); await page.locator('.btn-effets-bascule').click();
+        for (const id of ['vibrato', 'harmonique', 'tapping']) await expect(page.locator(`#barre-outils [data-action="${id}"]`)).toBeHidden(); for (const id of ['laisserSonner', 'arpege']) await expect(page.locator(`#barre-outils [data-action="${id}"]`)).toBeVisible();
+    });
+});
+
+test.describe('E9 — les accords au piano', () => {
+    const accord = (page) => page.evaluate(() => { const e = window.app.editeur.evenementCourant(); return e.notes.map((n) => n.frette).sort((a, b) => a - b).join(' ') || '_'; });
+    const surAccord = async (page) => { await ouvrirMorceau(page, 'piano'); await page.evaluate(() => window.app.editeur.placerCurseur(1, 4, 0, 0)); };
+    test('Suppr efface la note visée, ↑ ↓ la choisissent, le reste de l\'accord ne bouge pas @unique', async ({ appli: page }) => {
+        await surAccord(page); const avant = await etat(page); expect(await accord(page)).toBe('72 76 79');
+        await taper(page, 'Delete'); expect(await accord(page), 'sans choix, la plus aiguë').toBe('72 76'); await sain(page, 'une note effacée'); await taper(page, 'Control+z'); expect(await etat(page)).toEqual(avant);
+        await page.evaluate(() => window.app.editeur.placerCurseur(1, 4, 0, 0)); await taper(page, 'ArrowDown'); await taper(page, 'Delete'); expect(await accord(page), 'celle du milieu').toBe('72 79');
+        await taper(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Control+ArrowUp'); expect(await accord(page), 'case +1 : la seule note visée monte').toBe('73 79');
+        await taper(page, 'Backspace', 'Backspace'); expect(await accord(page)).toBe('_'); await sain(page, 'accord vidé note à note');
+    });
+    test('le curseur montre la note visée, à sa hauteur @unique', async ({ appli: page }) => {
+        await surAccord(page); const marque = () => page.evaluate(() => { const a = window.app, m = a.marquesCurseur(), t = a.ancrageCurseur().tetes; return { n: m.length, note: t.find((x) => Math.abs(x.y - (m[1].y + m[1].h / 2)) < 1).frette }; });
+        expect(await marque()).toEqual({ n: 3, note: 79 }); await taper(page, 'ArrowDown'); expect((await marque()).note).toBe(76); await taper(page, 'ArrowLeft'); expect(await page.evaluate(() => window.app.marquesCurseur().length), 'note seule : pas de marque en plus').toBe(1);
+    });
+    test('clic droit sur une note de l\'accord : la supprimer, ou l\'accord entier @unique', async ({ appli: page }) => {
+        const ouvrir = () => page.evaluate(() => { const a = window.app, e = a.page.ancrages.evenements.find((x) => x.mesure === 1 && x.voix === 0 && x.evenement === 4), b = document.querySelector('#feuille svg').getBoundingClientRect(), k = b.width / a.page.largeur; a.ouvrirMenuContextuel({ preventDefault() {}, clientX: b.left + e.x * k, clientY: b.top + e.tetes.find((t) => t.frette === 76).y * k }); });
+        await surAccord(page); await ouvrir(); await page.locator('#menu-contextuel button', { hasText: /^Supprimer [A-G]/ }).click(); expect(await accord(page)).toBe('72 79');
+        await surAccord(page); await ouvrir(); await page.locator('#menu-contextuel button', { hasText: 'Supprimer l\'accord entier' }).click(); expect(await page.evaluate(() => window.app.editeur.partition.mesures[1].voix[0].evenements.flatMap((e) => e.notes).length)).toBe(4); await sain(page, 'accord entier');
+    });
+    test('un accord tenu : chaque note sa liaison, une seule attaque chacune, et le lasso choisit des notes @unique', async ({ appli: page }) => {
+        const r = await page.evaluate(async () => {
+            const M = await import('/src/model/score.js'), X = await import('/src/io/musicxml.js'), I = await import('/src/io/midi.js'), ed = window.app.editeur; ed.nouveau('piano');
+            const acc = (lien) => M.creerEvenement({ valeur: 1 }, [60, 64, 67].map((h) => M.creerNote(0, h, { lien })));
+            ed.partition.mesures[0].voix[0].evenements = [acc('tie')]; ed.partition.mesures[1].voix[0].evenements = [acc(null)]; ed.prevenir('document');
+            await window.app.lecteur.demarrer(); window.app.lecteur.programmer(ed.partition); const xml = X.genererMusicXML(ed.partition);
+            return { liens: ed.partition.mesures[0].voix[0].evenements[0].notes.map((n) => n.lien), sons: window.app.lecteur._evenements.map((e) => [e.debut, e.duree]), arcs: window.app.page.primitives.filter((p) => p.t === 'courbe').length,
+                debuts: (xml.match(/<tie type="start"/g) || []).length, fins: (xml.match(/<tie type="stop"/g) || []).length, midi: [...I.genererMidi?.(ed.partition) || []].filter((o) => o === 0x90).length };
+        });
+        expect(r.liens).toEqual(['tie', 'tie', 'tie']); expect(r.sons).toEqual([[0, 8], [0, 8], [0, 8]]); expect(r.arcs, 'un arc par note').toBeGreaterThanOrEqual(3); expect([r.debuts, r.fins]).toEqual([3, 3]);
+        const b = await page.evaluate(() => { const a = window.app, e = a.page.ancrages.evenements[0], z = document.querySelector('#feuille svg').getBoundingClientRect(), k = z.width / a.page.largeur, y = (h) => z.top + e.tetes.find((t) => t.frette === h).y * k, x = z.left + e.x * k; return { x, haut: y(67), milieu: y(64) }; });
+        await page.mouse.move(b.x - 9, b.haut - 14); await page.mouse.down(); await page.mouse.move(b.x + 9, (b.haut + b.milieu) / 2 + (b.milieu - b.haut) / 1.5, { steps: 6 }); await page.mouse.up();
+        expect(await page.evaluate(() => window.app.selectionNotes.size)).toBe(2); await taper(page, 'Delete'); expect(await page.evaluate(() => window.app.editeur.partition.mesures[0].voix[0].evenements[0].notes.map((n) => n.frette))).toEqual([60]); await sain(page, 'lasso au piano');
+    });
+});

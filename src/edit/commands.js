@@ -20,7 +20,7 @@
 import {
     creerPartition, creerMesure, renouvelerIds, creerEvenement, creerNote, creerVoix, cloner, normaliser,
     signatureEffective, armureEffective, modeEffectif, nbCordes, dureeEcrite, capaciteMesure, REPERES,
-    decouperEnEvenements, figuresSilencePour, MAX_VOIX, aplatir, LIENS,
+    decouperEnEvenements, figuresSilencePour, MAX_VOIX, aplatir, LIENS, noteLiee,
 } from '../model/score.js';
 import { dureeEnNoires, noiresParMesure, uniteDeGroupement, estComposee, groupesValides, uniteTempo, UNITES_TEMPO, VALEURS_FIGURES } from '../model/duration.js';
 import { INSTRUMENTS, accordageParDefaut, accordagePredefini, identifierAccordage, hauteurDeCase } from '../model/instruments.js';
@@ -198,8 +198,7 @@ export class Editeur {
                 const suivant = liste[k + 1]?.ref;
                 for (const note of ev.notes) {
                     if (!note.lien) continue;
-                    const cible = suivant && !suivant.silence
-                        && suivant.notes.some(nn => nn.corde === note.corde);
+                    const cible = suivant && !suivant.silence && noteLiee(note, suivant.notes, this.auClavier());
                     if (!cible) { note.lien = null; retires++; }
                 }
             }
@@ -338,8 +337,18 @@ export class Editeur {
     mesureCourante() { return this.partition.mesures[this.curseur.mesure]; }
     voixCourante() { return this.mesureCourante().voix[this.curseur.voix]; }
     evenementCourant() { return this.voixCourante().evenements[this.curseur.evenement]; }
+    /** Un instrument sans cordes : `corde` n'y distingue rien, c'est la hauteur (`frette`) qui dit de quelle note on parle. */
+    auClavier() { return !nbCordes(this.partition); }
+
+    /**
+     * LA NOTE VISÉE. Sur un manche, celle de la corde du curseur. Au piano, celle dont le curseur a retenu la hauteur (la dernière écrite,
+     * cliquée ou choisie avec ↑ ↓) ; sans hauteur retenue, la plus AIGUË, celle qu'on entend comme la mélodie. Il y en a toujours une : un
+     * accord entier n'est jamais la cible, sans quoi une touche l'effacerait en entier.
+     */
     noteCourante() {
-        return this.evenementCourant().notes.find(n => n.corde === this.curseur.corde) || null;
+        const notes = this.evenementCourant().notes;
+        if (!this.auClavier()) return notes.find(n => n.corde === this.curseur.corde) || null;
+        return notes.find(n => n.frette === this.curseur.hauteur) || notes.reduce((h, n) => (!h || n.frette > h.frette ? n : h), null);
     }
 
     /** Nombre de voix de la mesure `index` (celle du curseur par défaut). 1 la plupart du temps. */
@@ -350,6 +359,14 @@ export class Editeur {
     /** Déplace le curseur d'une corde. Ne franchit PAS les bords : une TAB n'a pas de corde 7. */
     deplacerCorde(delta) {
         this._chiffreClos();
+        // AU PIANO, ↑ ↓ parcourent les notes de l'accord : `delta` négatif va vers l'aigu, comme sur les cordes.
+        if (this.auClavier()) {
+            const l = this.evenementCourant().notes.map(n => n.frette).sort((a, b) => b - a), i = l.indexOf(this.noteCourante()?.frette) + delta;
+            if (!l.length || i < 0 || i >= l.length) return false;
+            this.curseur.hauteur = l[i];
+            this.prevenir('curseur');
+            return true;
+        }
         const n = nbCordes(this.partition);
         const suivant = this.curseur.corde + delta;
         if (suivant < 0 || suivant >= n) return false;
@@ -389,6 +406,7 @@ export class Editeur {
      * cours et rien à retrouver.
      */
     resterSurLeTemps(delta) {
+        if (this.auClavier()) return this.deplacerCorde(delta);
         const ancre = this._dernierChiffre?.cible;
         const existe = ancre && this.partition.mesures[ancre.mesure]?.voix[ancre.voix]?.evenements[ancre.evenement];
         if (existe) {
@@ -916,6 +934,7 @@ export class Editeur {
         } else {
             evenement.silence = false;
             evenement.notes.push(creerNote(0, midi));
+            this.curseur.hauteur = midi;
             // La durée collante ne s'applique qu'à un évènement encore VIERGE (voir saisirChiffre) :
             // ajouter une seconde hauteur à un accord déjà écrit ne doit pas en changer le rythme.
             // REDIMENSIONNE en sûreté plutôt que d'écraser `duree` — même raison qu'à saisirChiffre :
@@ -939,7 +958,8 @@ export class Editeur {
         const avant = evenement.notes.length;
         if (!avant) return false;
         this.memoriser();
-        evenement.notes = evenement.notes.filter(n => n.corde !== this.curseur.corde);
+        const visee = this.noteCourante();
+        evenement.notes = evenement.notes.filter(n => n !== visee);
         if (!evenement.notes.length) evenement.silence = true;
         // LE TEMPS LIBÉRÉ REJOINT LES SILENCES VOISINS, à chaque effacement (voir
         // _fusionnerSilences). La condition qui vivait ici — ne reconsolider que si PLUS AUCUN
@@ -963,9 +983,15 @@ export class Editeur {
         return evenement.notes.length !== avant;
     }
 
+    /** Efface tout l'évènement visé d'un coup, en gardant sa place : l'accord devient un silence. */
+    effacerAccord() {
+        const c = this.curseur;
+        return this.effacerNotes(this.evenementCourant().notes.map(n => ({ mesure: c.mesure, voix: c.voix, evenement: c.evenement, corde: n.corde, frette: n.frette })));
+    }
+
     /** Retour arrière : efface la note, ou recule si la case était déjà vide. */
     effacerOuReculer() {
-        if (this.evenementCourant().notes.some(n => n.corde === this.curseur.corde)) return this.effacerNote();
+        if (this.noteCourante()) return this.effacerNote();
         this.deplacerEvenement(-1);
         return this.effacerNote();
     }
@@ -1019,7 +1045,7 @@ export class Editeur {
             // recevrait trois fois « allonger » et durerait trois fois trop longtemps.
             if (!evt || vus.has(evt)) continue;
             vus.add(evt);
-            cibles.push({ evt, voix, mesure: r.mesure, iVoix: r.voix, corde: r.corde });
+            cibles.push({ evt, voix, mesure: r.mesure, iVoix: r.voix, corde: r.corde, hauteur: r.frette });
         }
         if (!cibles.length) return false;
 
@@ -1031,7 +1057,7 @@ export class Editeur {
             for (const c of cibles) {
                 const i = c.voix.evenements.indexOf(c.evt);
                 if (i < 0) continue;
-                this.curseur = { mesure: c.mesure, voix: c.iVoix, evenement: i, corde: c.corde, decalage: 0 };
+                this.curseur = { mesure: c.mesure, voix: c.iVoix, evenement: i, corde: c.corde, hauteur: c.hauteur, decalage: 0 };
                 this._dernierChiffre = null;
                 if (faire(this, actions) !== false) faits++;
             }
@@ -1045,7 +1071,7 @@ export class Editeur {
             const i = c.voix.evenements.indexOf(c.evt);
             if (i < 0) continue;
             for (const note of c.evt.notes) {
-                this.derniereSelection.push({ mesure: c.mesure, voix: c.iVoix, evenement: i, corde: note.corde });
+                this.derniereSelection.push({ mesure: c.mesure, voix: c.iVoix, evenement: i, corde: note.corde, ...(this.auClavier() ? { frette: note.frette } : {}) });
             }
         }
         this.curseur = curseurAvant;
@@ -1064,7 +1090,8 @@ export class Editeur {
             const voix = mesure?.voix[r.voix];
             const evenement = voix?.evenements[r.evenement];
             if (!evenement) continue;
-            evenement.notes = evenement.notes.filter(n => n.corde !== r.corde);
+            const visee = this.noteDe(r);
+            evenement.notes = evenement.notes.filter(n => n !== visee);
             if (!evenement.notes.length) evenement.silence = true;
             voixTouchees.set(`${r.mesure}:${r.voix}`, { voix, mesure: r.mesure });
         }
@@ -2884,7 +2911,42 @@ export class Editeur {
         this.memoriser();
         const e = this.evenementCourant();
         e[nom] = !e[nom];
+        // Un champ né après les autres disparaît quand il s'éteint (voir model/score.js#EFFETS_DE_NOTE) : poser puis retirer rend le même morceau.
+        if (nom === 'laisserSonner' && !e[nom]) delete e[nom];
         this.prevenir('edition');
+    }
+
+    /**
+     * Vibrato, harmonique, tapping : sur la note visée, ou sur TOUTES les notes choisies au lasso. Une sélection mélangée s'allume d'abord
+     * en entier ; elle ne s'éteint que si toutes l'avaient déjà — basculer chacune de son côté inverserait le mélange au lieu de l'unir.
+     */
+    basculerEffetNote(nom, refs = []) {
+        this.derniereErreur = null;
+        const choisies = refs.map(r => this.noteDe(r)).filter(Boolean);
+        const notes = choisies.length ? choisies : [this.noteCourante()].filter(Boolean);
+        if (!notes.length) { this.derniereErreur = 'Cet effet se pose sur une note : mets d\'abord le curseur dessus.'; return false; }
+        this.memoriser();
+        const allumer = !notes.every(n => n[nom]);
+        for (const n of notes) { if (allumer) n[nom] = true; else delete n[nom]; }
+        this.prevenir('edition');
+        return true;
+    }
+
+    /** La note désignée par un repère de sélection { mesure, voix, evenement, corde, frette }. */
+    noteDe(r) {
+        const notes = this.partition.mesures[r.mesure]?.voix[r.voix]?.evenements[r.evenement]?.notes || [];
+        return notes.find(n => n.corde === r.corde && (r.frette == null || n.frette === r.frette)) || null;
+    }
+
+    /** L'accord égrené circule comme le bend : du grave à l'aigu, de l'aigu au grave, puis plus rien. */
+    arpegeSuivant() {
+        this.derniereErreur = null;
+        const e = this.evenementCourant();
+        if (e.notes.length < 2) { this.derniereErreur = 'On égrène un accord : il faut au moins deux notes au même endroit.'; return false; }
+        this.memoriser();
+        if (!e.arpege) e.arpege = 'haut'; else if (e.arpege === 'haut') e.arpege = 'bas'; else delete e.arpege;
+        this.prevenir('edition');
+        return true;
     }
 
     /**
@@ -2907,7 +2969,7 @@ export class Editeur {
         if (!LIENS[lien]) return false;
         const note = this.noteCourante();
         if (!note) return false;
-        if (note.lien !== lien && !this._cibleDeLiaison(note)) {
+        if (note.lien !== lien && !this._cibleDeLiaison(note, lien)) {
             // LA PROLONGATION ÉCRIT SA NOTE D'ARRIVÉE. C'est le geste le plus courant qu'on fasse
             // avec une liaison — tenir une note par-dessus la barre de mesure —, et il était refusé
             // tant que la suite n'existait pas. Il fallait donc écrire la mesure suivante, revenir en
@@ -2968,13 +3030,13 @@ export class Editeur {
 
     /** La note vers laquelle une liaison partant de `note` irait — `null` s'il n'y en a aucune.
      *  Même chaînage que `_nettoyerLiens`, dont c'est la question posée à l'endroit. */
-    _cibleDeLiaison(note) {
+    _cibleDeLiaison(note, lien) {
         const c = this.curseur;
         const liste = aplatir(this.partition).filter(e => e.voix === c.voix);
         const k = liste.findIndex(e => e.mesure === c.mesure && e.evenement === c.evenement);
         const suivant = k >= 0 ? liste[k + 1]?.ref : null;
         if (!suivant || suivant.silence) return null;
-        return suivant.notes.find(nn => nn.corde === note.corde) || null;
+        return noteLiee({ ...note, lien }, suivant.notes, this.auClavier());
     }
 
     basculerGhost() {
@@ -3068,10 +3130,13 @@ export class Editeur {
         const note = this.noteCourante();
         if (!note) return false;
         const casesMax = INSTRUMENTS[this.partition.piste.instrument]?.casesMax ?? 24;
-        const suivant = note.frette + delta;
-        if (suivant < 0 || suivant > casesMax) return false;
+        const suivant = note.frette + delta, clavier = this.auClavier();
+        // Au piano `frette` est une hauteur : bornée au clavier, et jamais posée sur une touche que l'accord tient déjà.
+        if (suivant < (clavier ? 21 : 0) || suivant > (clavier ? 108 : casesMax)) return false;
+        if (clavier && this.evenementCourant().notes.some(n => n.frette === suivant)) return false;
         this.memoriser('transposer');
         note.frette = suivant;
+        if (clavier) this.curseur.hauteur = suivant;
         // Une case posée à la main est jouable par construction (bornée ci-dessus) : la note cesse
         // d'être hors manche, et l'intention mémorisée n'a plus lieu d'être.
         delete note.horsManche;

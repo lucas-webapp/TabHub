@@ -3,7 +3,8 @@ const { test, expect, ouvrir, taper, controler, choisirSignature } = require('..
 const { NOMS, PAR_SIGNATURE, MORCEAUX, attendu, ouvrirMorceau } = require('../_socle/corpus');
 const S = require('../_socle/son');
 
-const SANS_LONG = NOMS.filter((n) => n !== 'long');
+// « manche » s'écoute en S3 : des notes qui résonnent ensemble battent, et le détecteur d'attaques prendrait ces battements pour des coups.
+const SANS_LONG = NOMS.filter((n) => n !== 'long' && n !== 'manche');
 async function pret(page, nom, { piano = false } = {}) {
     await S.preparerEcoute(page); if (piano) await S.servirPiano(page);
     await ouvrir(page); if (nom) await ouvrirMorceau(page, nom);
@@ -45,6 +46,24 @@ test.describe('S3 — effets', () => {
         // La note martelée (ré4, 62) contre la même note attaquée au coup d'après (mesure 1, n° 3).
         const f = (n) => S.amplitude(s, t0 + n * q + 0.03, t0 + n * q + 0.3, 62);
         expect(f(0.5), 'la note martelée est plus douce que la même note attaquée').toBeLessThan(f(1) * 0.9);
+    });
+});
+
+test.describe('S3 — effets de manche', () => {
+    for (const piano of [false, true]) test(`vibrato, harmoniques, accord égrené, laisser sonner, ${piano ? 'piano' : 'secours'} @unique`, async ({ page }) => {
+        await pret(page, 'manche', { piano }); const a = attendu('manche'), s = await S.ecouterLecture(page, 18 * a.spn + 0.6), t0 = S.attaques(s)[0], q = a.spn;
+        const force = (de, fin, midi) => S.amplitude(s, t0 + de, t0 + fin, midi);
+        // LE VIBRATO, vu par la hauteur mesurée sur de courtes fenêtres : elle monte et redescend plusieurs fois, sans jamais passer sous la note.
+        const hauteurs = []; for (let t = 2 * q + 0.25; t < 3.6 * q; t += 0.03) { let m = [-1, 0]; for (let c = 68.6; c <= 70; c += 0.05) { const f = force(t, t + 0.06, c); if (f > m[0]) m = [f, c]; } hauteurs.push(m[1]); }
+        const milieu = (Math.max(...hauteurs) + Math.min(...hauteurs)) / 2; let passages = 0; for (let i = 1; i < hauteurs.length; i++) if ((hauteurs[i] > milieu) !== (hauteurs[i - 1] > milieu)) passages++;
+        expect(Math.max(...hauteurs) - Math.min(...hauteurs), 'la hauteur ondule').toBeGreaterThan(0.2); expect(passages, 'plusieurs fois').toBeGreaterThan(6);
+        // L'HARMONIQUE de la case 7 sonne une octave AU-DESSUS de la case.
+        expect(force(5 * q + 0.1, 5 * q + 0.6, 69), 'corde de ré, case 7 : la4').toBeGreaterThan(3 * force(5 * q + 0.1, 5 * q + 0.6, 57));
+        // L'ACCORD ÉGRENÉ : 60 ms après le début, la basse sonne déjà et l'aigu pas encore ; à l'envers, le contraire.
+        const debut = (n, midi) => force(n * q + 0.005, n * q + 0.115, midi);
+        expect(debut(8, 45), 'vers l\'aigu : la basse d\'abord').toBeGreaterThan(2 * debut(8, 64)); expect(debut(10, 67), 'vers le grave : l\'aigu d\'abord').toBeGreaterThan(2 * debut(10, 43));
+        // LAISSER SONNER : le la de la première croche s'entend encore deux temps plus tard.
+        expect(force(14 * q, 14 * q + 0.35, 45), 'la basse tient (elle s\'éteint d\'elle-même, mais elle est là)').toBeGreaterThan(0.05 * force(12 * q + 0.05, 12 * q + 0.4, 45));
     });
 });
 

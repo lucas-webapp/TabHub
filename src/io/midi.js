@@ -11,7 +11,7 @@
 // FORMAT 0 (une seule piste) : TabHub ne connaît qu'un instrument par fichier — inutile d'écrire
 // plusieurs pistes que rien, ici, ne distingue.
 
-import { aplatir, hauteurDeNote, positionDebutMesure, signatureEffective, sectionsDe, creerPartition, creerMesure, creerVoix, creerEvenement, creerNote, normaliser,
+import { aplatir, hauteurDeNote, hauteurSonnante, retardArpege, resonance, noteLiee, nbCordes, positionDebutMesure, signatureEffective, sectionsDe, creerPartition, creerMesure, creerVoix, creerEvenement, creerNote, normaliser,
          grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne, parcoursDeLecture, longueurMesure } from '../model/score.js';
 import { grilleDesTemps, deduireSubdivisions, callerSurGrille, bordSuivant, figuresSurGrille,
          detecterSwing } from '../model/rythme.js';
@@ -128,35 +128,38 @@ export function genererMidi(partition, options = {}) {
 
     // --- Évènements de note, en tics ABSOLUS (triés puis convertis en delta plus bas) ------------
     const evenements = [];   // { tic, estDebut, canal: 0, hauteur, vitesse }
-    const consommees = new Set();
+    const consommees = new Set(), auClavier = !nbCordes(partition);
     for (const entree of plat) {
         const evt = entree.ref;
         if (evt.silence || !evt.notes.length) continue;
         for (const note of evt.notes) {
-            const cle = `${entree.mesure}:${entree.voix}:${entree.evenement}:${note.corde}`;
+            const cle = `${entree.mesure}:${entree.voix}:${entree.evenement}:${note.corde}:${note.frette}`;
             if (consommees.has(cle)) continue;
-            const midi = hauteurDeNote(partition, note);
+            const midi = hauteurSonnante(partition, note);
             if (midi == null) continue;   // hors manche : rien à écrire de faux
 
             let duree = entree.duree;
-            let courante = note, suivante = suivantMemeVoix.get(entree);
+            let courante = note, suivante = suivantMemeVoix.get(entree), derniere = entree;
             while (courante.lien === 'tie' && suivante) {
-                const noteSuivante = suivante.ref.notes.find(n => n.corde === note.corde);
+                const noteSuivante = noteLiee(courante, suivante.ref.notes, auClavier);
                 if (!noteSuivante) break;
-                consommees.add(`${suivante.mesure}:${suivante.voix}:${suivante.evenement}:${note.corde}`);
+                consommees.add(`${suivante.mesure}:${suivante.voix}:${suivante.evenement}:${noteSuivante.corde}:${noteSuivante.frette}`);
                 duree += suivante.duree;
                 courante = noteSuivante;
+                derniere = suivante;
                 suivante = suivantMemeVoix.get(suivante);
             }
 
             // Palm mute/staccato écourtent la note SONNANTE sans changer sa place — comme à la
             // lecture. La vitesse (« velocity ») restitue accent/note fantôme, les deux nuances que
             // la notation distingue explicitement ; le reste part sur une valeur moyenne neutre.
-            let sonnante = duree;
+            let sonnante = duree + resonance(partition, derniere, note, suivantMemeVoix);
             if (evt.palmMute) sonnante = Math.min(sonnante, duree * 0.34);
             if (evt.staccato) sonnante = Math.min(sonnante, duree * 0.5);
             let vitesse = evt.accent ? 116 : 88;
+            if (note.harmonique || note.tapping) vitesse = Math.round(vitesse * 0.8);
             if (note.ghost) vitesse = 32;
+            const retard = retardArpege(partition, evt, note);
 
             // LECTURE TERNAIRE : le temps ÉCRIT n'est plus le temps SONNÉ (voir
             // model/duration.js#positionTernaire et model/score.js `meta.ternaire`). On transforme la
@@ -166,8 +169,8 @@ export function genererMidi(partition, options = {}) {
             //
             // ET C'EST BIEN ICI QUE ÇA SE FAIT, pas dans le modèle : le .json garde l'écriture droite,
             // c'est tout l'intérêt de la convention. Seule la sortie est ternarisée.
-            const debutSonne = sonneDepuisEcrit(grille, entree.debut);
-            const finSonnee = sonneDepuisEcrit(grille, entree.debut + sonnante);
+            const debutSonne = sonneDepuisEcrit(grille, entree.debut + retard);
+            const finSonnee = sonneDepuisEcrit(grille, entree.debut + Math.max(sonnante, retard + 0.05));
             for (const { decalage, jusqua } of passagesDe.get(entree.mesure) || []) {
                 const debutTic = Math.round((debutSonne + decalage) * PPQ);
                 const finTic = Math.max(debutTic + 1, Math.round(Math.min(finSonnee + decalage, jusqua) * PPQ));

@@ -19,7 +19,7 @@
 import * as G from './glyphs.js';
 import { departsDeGroupes, uniteTempo, tempoAffiche, dureeEnNoires, crochetsDe, uniteDeGroupement, noiresParMesure, nomDeFraction } from '../model/duration.js';
 import {
-    signatureEffective, armureEffective, modeEffectif, positionDansMesure, hauteurDeNote, nbCordes, REPERES,
+    signatureEffective, armureEffective, modeEffectif, positionDansMesure, hauteurDeNote, noteLiee, nbCordes, REPERES,
     numeroDeMesure, capaciteMesure, longueurMesure, figuresPour,
 } from '../model/score.js';
 import { ecrireHauteur, hauteurDepuisPas, alterationsDeLArmure, NOMS_LETTRES, tonaliteDe } from '../model/theory.js';
@@ -125,25 +125,59 @@ function couperTexte(s, taille, largeur) {
     return lignes;
 }
 
+/** L'ENCRE d'une primitive, en rectangle { x0, x1, y0, y1 } — ou `null` si elle n'en a pas. */
+function boiteDePrimitive(p) {
+    const autour = (xs, ys, m = 0) => ({ x0: Math.min(...xs) - m, x1: Math.max(...xs) + m, y0: Math.min(...ys) - m, y1: Math.max(...ys) + m });
+    if (p.t === 'ligne') return { ...autour([p.x1, p.x2], [p.y1, p.y2]), y0: Math.min(p.y1, p.y2) - p.ep / 2, y1: Math.max(p.y1, p.y2) + p.ep / 2 };
+    if (p.t === 'rect') return { x0: p.x, x1: p.x + p.w, y0: p.y, y1: p.y + p.h };
+    if (p.t === 'texte') {
+        const l = largeurTexte(p.s, p.taille, p.police), g = p.x - (p.ancre === 'debut' ? 0 : p.ancre === 'fin' ? l : l / 2);
+        return { x0: g, x1: g + l, y0: p.y - p.taille * 0.75, y1: p.y + p.taille * 0.05 };
+    }
+    if (p.t === 'glyphe') { const b = G.boiteDe(p.traits); return { x0: p.x + b.gauche * p.echelle, x1: p.x + b.droite * p.echelle, y0: p.y + b.haut * p.echelle, y1: p.y + b.bas * p.echelle }; }
+    if (p.t === 'poly') return autour(p.pts.map(q => q[0]), p.pts.map(q => q[1]));
+    if (p.t === 'courbe') {
+        // Bouts et milieu de chaque segment « C » : les points de contrôle, eux, sont hors du trait.
+        const n = (p.d.match(/-?\d+(\.\d+)?/g) || []).map(Number), xs = [n[0]], ys = [n[1]];
+        if (!/C/.test(p.d)) return autour(n.filter((_, i) => i % 2 === 0), n.filter((_, i) => i % 2));
+        for (let i = 2; i + 5 < n.length; i += 6) {
+            const [ax, ay] = [xs[xs.length - 1], ys[ys.length - 1]];
+            xs.push((ax + 3 * n[i] + 3 * n[i + 2] + n[i + 4]) / 8, n[i + 4]); ys.push((ay + 3 * n[i + 1] + 3 * n[i + 3] + n[i + 5]) / 8, n[i + 5]);
+        }
+        return autour(xs, ys);
+    }
+    return null;
+}
+
 /** Le haut et le bas de l'ENCRE d'une tranche de primitives (les étiquettes des bandes, marquées `bande`, ne comptent pas). */
 function etendueVerticale(primitives, debut = 0, fin = primitives.length) {
     let haut = Infinity, bas = -Infinity;
-    const voir = (...ys) => { for (const y of ys) if (Number.isFinite(y)) { if (y < haut) haut = y; if (y > bas) bas = y; } };
     for (let i = debut; i < fin; i++) {
-        const p = primitives[i];
-        if (p.bande) continue;
-        if (p.t === 'ligne') voir(Math.min(p.y1, p.y2) - p.ep / 2, Math.max(p.y1, p.y2) + p.ep / 2);
-        else if (p.t === 'rect') voir(p.y, p.y + p.h);
-        else if (p.t === 'texte') voir(p.y - p.taille * 0.75, p.y + p.taille * 0.05);
-        else if (p.t === 'glyphe') { const b = G.boiteDe(p.traits); voir(p.y + b.haut * p.echelle, p.y + b.bas * p.echelle); }
-        else if (p.t === 'poly') voir(...p.pts.map(q => q[1]));
-        else if (p.t === 'courbe') {
-            // Un seul segment « M … C … » : ses bouts et son milieu suffisent (les points de contrôle, eux, sont hors du trait).
-            const n = (p.d.match(/-?\d+(\.\d+)?/g) || []).map(Number);
-            if (n.length === 8) voir(n[1], n[7], (n[1] + 3 * n[3] + 3 * n[5] + n[7]) / 8);
-        }
+        if (primitives[i].bande) continue;
+        const b = boiteDePrimitive(primitives[i]);
+        if (!b) continue;
+        if (b.y0 < haut) haut = b.y0;
+        if (b.y1 > bas) bas = b.y1;
     }
     return { haut, bas };
+}
+
+/**
+ * LA PREMIÈRE PLACE LIBRE AU-DESSUS D'UN POINT, pour une étiquette haute de `h` entre xA et xB : on monte par quarts d'interligne tant
+ * qu'elle toucherait de l'encre déjà posée (hampe, bend, « sl. », autre étiquette). Rend l'ordonnée de son BAS. Au-delà de neuf
+ * interlignes il n'y a plus rien à éviter : on la laisse à sa place d'origine plutôt que de l'envoyer hors de la page.
+ */
+function placeLibreAuDessus(out, depuis, xA, xB, yBas, h, S) {
+    const obstacles = [];
+    for (let i = depuis; i < out.length; i++) {
+        if (out[i].bande) continue;
+        const b = boiteDePrimitive(out[i]);
+        if (b && b.x1 > xA && b.x0 < xB && b.y0 < yBas && b.y1 > yBas - h - 9 * S) obstacles.push(b);
+    }
+    for (let y = yBas; y > yBas - 9 * S; y -= 0.25 * S) {
+        if (!obstacles.some(b => b.y0 < y + 0.1 * S && b.y1 > y - h - 0.1 * S)) return y;
+    }
+    return yBas;
 }
 
 /**
@@ -186,7 +220,7 @@ function poserAvecAjustement(poserSysteme, sys, iSys, primitives, ancrages, liai
  */
 const CHIFFRES_SERRES = 0.85;
 function desserrerChiffres(colonnes, tailleChiffre, S) {
-    const demi = (n, echelle) => (n.ghost ? 1 : String(n.frette).length) * 0.278 * tailleChiffre * echelle;
+    const demi = (n, echelle) => (n.ghost ? 1 : String(n.frette).length + (n.harmonique ? 1.6 : 0)) * 0.278 * tailleChiffre * echelle;
     const manque = (echelle) => {
         let pire = 1;
         const derniere = new Map();      // corde → { x, demi } du dernier chiffre posé dessus
@@ -244,6 +278,23 @@ function libelleEcart(ecart) {
     if (reste > 1e-9 && !frac) return `${signe}${a.toFixed(2)} ♩`;
     const corps = `${entier || (frac ? '' : '0')}${frac}`;
     return `${signe}${corps} ♩`;
+}
+/** Une ondulation de `a` à `b` : verticale pour l'accord égrené, horizontale pour le vibrato. `pas` est la longueur d'une vague. */
+function onde(a, b, fixe, amplitude, pas, verticale) {
+    const n = Math.max(2, Math.round(Math.abs(b - a) / (pas / 2))), d = (b - a) / n;
+    const pt = (t, ecart) => (verticale ? [fixe + ecart, t] : [t, fixe + ecart]).map(v => v.toFixed(2)).join(' ');
+    let trace = `M ${pt(a, 0)}`;
+    // 4/3 : un segment dont les deux points de contrôle sont à 4/3 de l'amplitude culmine exactement à l'amplitude.
+    for (let i = 0; i < n; i++) { const t = a + i * d, e = (i % 2 ? 1 : -1) * amplitude * 4 / 3; trace += ` C ${pt(t + d / 3, e)} ${pt(t + d * 2 / 3, e)} ${pt(t + d, 0)}`; }
+    return trace;
+}
+
+/** L'onde d'un accord égrené entre deux ordonnées, sa flèche du côté où la main finit. */
+function poserArpege(out, x, yHaut, yBas, sens, S) {
+    const pointe = 0.55 * S, versLeHaut = sens === 'haut';
+    out.push(courbe(onde(yHaut + (versLeHaut ? pointe : 0), yBas - (versLeHaut ? 0 : pointe), x, 0.17 * S, 0.9 * S, true), 0.14 * S));
+    const yP = versLeHaut ? yHaut - 0.1 * S : yBas + 0.1 * S, dy = versLeHaut ? 0.75 * S : -0.75 * S;
+    out.push(poly([[x, yP], [x - 0.34 * S, yP + dy], [x + 0.34 * S, yP + dy]]));
 }
 const poly = (pts, couleur = 'encre') => ({ t: 'poly', pts, couleur });
 const texte = (x, y, s, o = {}) => ({
@@ -336,6 +387,7 @@ function largeurColonne(gapNoires, evenementsIci, S) {
     for (const { ref } of evenementsIci) {
         if (ref.notes.some(n => n.frette >= 10)) supplement = Math.max(supplement, 0.7 * S);
         if (ref.duree.points > 0) supplement = Math.max(supplement, 0.5 * S);
+        if (ref.arpege) supplement += 0.9 * S;      // l'onde se pose à gauche de l'accord
     }
     return proportionnelle + supplement;
 }
@@ -530,6 +582,10 @@ function ecartPorteeTabRequis(partition, clef, S, ecartDefaut) {
             }
         }
     }
+    // UN ÉTAGE PAR SIGNE posé entre la portée et la tablature (vibrato et tapping sur l'un, « laisser sonner » sur l'autre) : sans lui
+    // ils mordraient sur les hampes de la portée. Rien de tout ça dans le morceau : l'écart ne bouge pas.
+    const evs = partition.mesures.flatMap(m => m.voix.flatMap(v => v.evenements));
+    ecartDefaut += (evs.some(e => e.notes.some(n => n.vibrato || n.tapping)) ? 0.8 : 0) + (evs.some(e => e.laisserSonner) ? 1.1 : 0);
     if (!trouve) return ecartDefaut;
     // Position (en « pas ») de la 5e ligne, la plus basse de la portée — celle sous laquelle
     // commencent les lignes supplémentaires. `clef.ligne` compte les lignes depuis le HAUT (0..4).
@@ -1310,6 +1366,8 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
             ancrages.evenements.push({
                 mesure: m.index, voix: iVoix, evenement: iEvenement, ref,
                 x: xNote, xDebut: xDebutEvt, xFin: xFinEvt, yPortee: staff.yPortee, yPorteeFa,
+                // L'ordonnée de chaque tête : au clavier il n'y a pas de corde pour la retrouver, et le curseur doit montrer LA note visée.
+                tetes: pose.notes.map(n => ({ frette: n.note.frette, y: n.yPortee })),
                 // Pendant de guitare/basse (voir l'autre ancrages.evenements.push) : bas de la grille
                 // de notation — ici le bas de la portée de FA, quelle que soit la main (voix) visée,
                 // pour que le bandeau du curseur (main.js#marquesCurseur) couvre le grand-portée
@@ -1939,6 +1997,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
     // seule l'abscisse de chaque instant leur est commune.
     const nbVoix = m.ref.voix.length;
     const memoire = memoireAlterations(m.armure);   // partagée : une altération vaut pour la MESURE entière, toutes voix confondues
+    const toutesPoses = [];
     const notesParPasEtColonne = new Map();          // "iCol:pas" → notes déjà posées là, pour l'évitement de collision
 
     m.ref.voix.forEach((voixRef, iVoix) => {
@@ -1973,6 +2032,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
                 sensImpose, decalageSilence, notesParPasEtColonne, cleColonne: iCol, avecPortee,
                 releve: ctx.releve, places: ctx.places, echelleChiffres: m.echelleChiffres,
             });
+            pose.xFin = xFinEvt;
             poses.push(pose);
             ancrages.evenements.push({
                 mesure: m.index, voix: iVoix, evenement: iEvenement, ref,
@@ -2000,7 +2060,14 @@ function poserMesure(out, ancrages, partition, m, ctx) {
         // LA LIAISON QUI FRANCHIT LA BARRE — refermée ici si la mesure précédente en a laissé une,
         // reportée à la suivante si celle-ci en laisse une (voir reporterLiaison).
         reporterLiaison(out, ctx, iVoix, m.index, poses, S, ST, !!ctx.coupeApres);
+        toutesPoses.push(poses);
     });
+    // APRÈS TOUTES LES VOIX : ces signes cherchent une place libre, il faut donc que tout le reste soit déjà posé.
+    if (cordes > 0) toutesPoses.forEach((poses, iVoix) => poserSignesDeJeu(out, poses, {
+        S, yTab, depuis: debutMusique,
+        dejaCommence: !ctx.premiereDuSysteme && !!dernierEvenement(partition, m.index - 1, iVoix)?.laisserSonner,
+        continueApres: !!partition.mesures[m.index + 1]?.voix[iVoix]?.evenements[0]?.laisserSonner,
+    }));
     if (texteNumero) degagerNumero(texteNumero, out, debutMusique, ctx.releve, S);
     if (ctx.releve) ctx.releve.haut = Math.min(ctx.releve.haut, etendueVerticale(out, debutMusique).haut);
 
@@ -2054,6 +2121,43 @@ function poserMesure(out, ancrages, partition, m, ctx) {
         capacite: m.capacite, largeurNotes: m.largeurNotes,
     });
     return xBarre;
+}
+
+const dernierEvenement = (partition, iMesure, iVoix) => partition.mesures[iMesure]?.voix[iVoix]?.evenements.slice(-1)[0];
+
+/**
+ * VIBRATO, TAPPING ET « LAISSER SONNER », au-dessus de la tablature : là où les éditions imprimées et Guitar Pro les mettent, une seule
+ * fois pour la portée et la tablature à la fois. Chacun prend la première place libre au-dessus de sa note.
+ *
+ * « Laisser sonner » se dit une fois, puis un pointillé court jusqu'à la dernière note concernée : le mot répété à chaque mesure
+ * couvrirait la page. Il revient en tête de ligne, où l'œil n'a plus le début sous les yeux.
+ */
+function poserSignesDeJeu(out, poses, { S, yTab, depuis, dejaCommence, continueApres }) {
+    const yBas = yTab - 0.75 * S;
+    for (const p of poses) {
+        if (p.notes.some(n => n.note.tapping)) {
+            const y = placeLibreAuDessus(out, depuis, p.x - 0.5 * S, p.x + 0.5 * S, yBas, 0.9 * S, S);
+            out.push(texte(p.x, y, 'T', { taille: S * 1.15, police: 'serif', poids: '700' }));
+        }
+        if (p.notes.some(n => n.note.vibrato)) {
+            const xA = p.x - 0.4 * S, xB = Math.max(xA + 2 * S, Math.min(p.xFin - 0.5 * S, xA + 7 * S));
+            const y = placeLibreAuDessus(out, depuis, xA, xB, yBas, 0.6 * S, S) - 0.3 * S;
+            out.push(courbe(onde(xA, xB, y, 0.22 * S, 1.1 * S, false), 0.17 * S));
+        }
+    }
+    for (let i = 0; i < poses.length; i++) {
+        if (!poses[i].ref.laisserSonner) continue;
+        let j = i;
+        while (j + 1 < poses.length && poses[j + 1].ref.laisserSonner) j++;
+        const suite = i === 0 && dejaCommence, file = j === poses.length - 1 && continueApres;
+        const mot = suite ? 0 : largeurTexte('laisser sonner', S * 1.05) * 0.86;
+        const xA = suite ? poses[i].x - 1.4 * S : poses[i].x - 0.5 * S, xB = Math.max(xA + mot + 0.6 * S, file ? poses[j].xFin : poses[j].xFin - 0.6 * S);
+        const y = placeLibreAuDessus(out, depuis, xA, xB, yBas, 0.95 * S, S), yTrait = y - 0.3 * S, ep = G.EPAISSEURS.liaison * S;
+        if (mot) out.push(texte(xA, y, 'laisser sonner', { taille: S * 1.05, police: 'serif', italique: true, ancre: 'debut' }));
+        if (xB > xA + mot + S) out.push({ ...ligne(xA + mot + 0.4 * S, yTrait, xB, yTrait, ep), pointille: [2.2, 2.2] });
+        if (!file) out.push(ligne(xB, yTrait, xB, yTrait + 0.55 * S, ep));
+        i = j;
+    }
 }
 
 /** Ordonnée d'une position diatonique sur la portée. Une position = un demi-interligne. */
@@ -2196,7 +2300,9 @@ function poserEvenement(out, partition, evenement, ctx) {
             const libelle = note.ghost ? 'x' : String(note.frette);
             // Le masque : la ligne de corde s'arrête de part et d'autre du chiffre. C'est ce qui rend
             // une tablature lisible — un « 0 » barré d'un trait horizontal se lit comme un « ø ».
-            const demiLargeur = tailleChiffre * (0.32 + 0.19 * libelle.length);
+            // HARMONIQUE : la case entre chevrons, « <12> », tracés et non écrits — la police du PDF ne les a pas.
+            const chevron = note.harmonique && !note.ghost ? tailleChiffre * 0.36 : 0;
+            const demiLargeur = tailleChiffre * (0.32 + 0.19 * libelle.length) + chevron;
             out.push(rect(x - demiLargeur, yLigne - tailleChiffre * 0.5, demiLargeur * 2, tailleChiffre, 'papier'));
             out.push(texte(x, yLigne + tailleChiffre * 0.35, libelle, {
                 taille: tailleChiffre, police: 'sans-serif', poids: '600', ancre: 'milieu',
@@ -2205,6 +2311,10 @@ function poserEvenement(out, partition, evenement, ctx) {
                 // éditable, mais en rouge — c'est le seul signe qui dise « celle-ci est à reprendre ».
                 couleur: note.horsManche ? 'horsManche' : undefined,
             }));
+            if (chevron) for (const cote of [-1, 1]) {
+                const xC = x + cote * (demiLargeur - 0.05 * tailleChiffre), xO = xC - cote * chevron * 0.75, dy = tailleChiffre * 0.3;
+                out.push(courbe(`M ${xO.toFixed(2)} ${(yLigne - dy).toFixed(2)} L ${xC.toFixed(2)} ${yLigne.toFixed(2)} L ${xO.toFixed(2)} ${(yLigne + dy).toFixed(2)}`, 0.13 * S));
+            }
             if (note.bend) {
                 // Les trois amplitudes qu'un guitariste écrit, dans la notation qu'il lit : ½, full,
                 // 1½ (voir Editeur.bendSuivant, qui les fait circuler). Une version antérieure n'en
@@ -2233,6 +2343,11 @@ function poserEvenement(out, partition, evenement, ctx) {
         } else {
             pose.notes.push({ note });
         }
+    }
+
+    if (evenement.arpege && ctx.cordes > 0 && pose.notes.length > 1) {
+        const ys = pose.notes.map(n => n.yTab), demi = Math.max(...pose.notes.map(n => n.demiLargeurTab));
+        poserArpege(out, x - demi - 0.45 * S, Math.min(...ys) - 0.42 * ST, Math.max(...ys) + 0.42 * ST, evenement.arpege, S);
     }
 
     // --- MODE « TAB SEULE » : la hampe rejoint l'ancre commune (voir plus haut), jamais une tête de
@@ -2281,7 +2396,7 @@ function poserEvenement(out, partition, evenement, ctx) {
     const demiTete = G.demiTete(evenement.duree.valeur);
     pose.demiTete = demiTete;
 
-    let yMin = Infinity, yMax = -Infinity;
+    let yMin = Infinity, yMax = -Infinity, gaucheTetes = demiTete;
     for (const e of ecritures) {
         // Lignes supplémentaires : au-dessus et en dessous de la portée, de demi-interligne en
         // demi-interligne, seulement sur les LIGNES (positions paires depuis la référence).
@@ -2291,6 +2406,7 @@ function poserEvenement(out, partition, evenement, ctx) {
         if (alt !== null) {
             const ga = G.ALTERATIONS[String(alt)];
             out.push(glyphe(ga, x - (G.largeurDe(ga) + demiTete + 0.2) * S, e.y, S));
+            gaucheTetes = Math.max(gaucheTetes, G.largeurDe(ga) + demiTete + 0.2);
         }
 
         // ÉVITEMENT DE COLLISION ENTRE VOIX : si une autre voix a DÉJÀ posé une tête à ce même
@@ -2307,7 +2423,12 @@ function poserEvenement(out, partition, evenement, ctx) {
             else ctx.notesParPasEtColonne.set(cle, true);
         }
 
-        out.push(glyphe(e.note.ghost ? G.TETE_CROIX : teteGlyphe, xTete, e.y, S));
+        // TÊTE EN LOSANGE pour un harmonique : pleine ou creuse selon la figure, comme une tête ordinaire.
+        if (e.note.harmonique && !e.note.ghost) {
+            const dx = 0.6 * S, dy = 0.5 * S, creuse = evenement.duree.valeur <= 2, k = creuse ? 0.88 : 1;
+            const coins = [[xTete - dx * k, e.y], [xTete, e.y - dy * k], [xTete + dx * k, e.y], [xTete, e.y + dy * k]];
+            out.push(creuse ? courbe(`M ${coins.map(q => q.map(v => v.toFixed(2)).join(' ')).join(' L ')} Z`, 0.16 * S) : poly(coins));
+        } else out.push(glyphe(e.note.ghost ? G.TETE_CROIX : teteGlyphe, xTete, e.y, S));
         if (evenement.duree.points) {
             // Un point posé sur une LIGNE se décale d'un demi-interligne vers le haut : sinon il
             // disparaît dans le trait.
@@ -2319,6 +2440,8 @@ function poserEvenement(out, partition, evenement, ctx) {
         yMin = Math.min(yMin, e.y); yMax = Math.max(yMax, e.y);
         pose.notes.find(n => n.note === e.note).yPortee = e.y;
     }
+
+    if (evenement.arpege && ecritures.length > 1) poserArpege(out, x - (gaucheTetes + 0.5) * S, yMin - 0.5 * S, yMax + 0.5 * S, evenement.arpege, S);
 
     pose.yHaut = yMin; pose.yBas = yMax;
     pose.teteGlyphe = teteGlyphe;
@@ -2912,18 +3035,26 @@ function reporterLiaison(out, ctx, iVoix, iMesure, poses, S, ST, coupe) {
     // 1. Refermer.
     if (attente && attente.mesure === iMesure - 1 && poses.length) {
         const d = poses[0];
-        const nb = d.notes.find(n => n.note.corde === attente.na.note.corde);
-        if (nb) {
-            if (attente.iSys === ctx.iSys) poserUneLiaison(out, attente.pose, attente.na, d, nb, S, ST);
+        for (const na of attente.nas) {
+            const nb = arriveeParmi(na, d.notes, ST);
+            if (!nb) continue;
+            if (attente.iSys === ctx.iSys) poserUneLiaison(out, attente.pose, na, d, nb, S, ST);
             else poserDemiLiaisonArrivee(out, d, nb, S, ST, ctx.xDebutSysteme ?? -Infinity);
         }
     }
     // 2. Laisser en attente — ou, si la ligne se coupe ici, tracer tout de suite le départ.
     const derniere = poses[poses.length - 1];
-    const na = derniere?.notes?.find(n => n.note.lien);
-    if (!na) return;
-    if (coupe) poserDemiLiaisonDepart(out, derniere, na, S, ST, ctx.xFinSysteme ?? Infinity);
-    attentes.set(iVoix, { mesure: iMesure, iSys: ctx.iSys, pose: derniere, na });
+    // TOUTES les notes liées de l'accord, pas la première : un accord tenu par-dessus la barre n'avait qu'un arc.
+    const nas = (derniere?.notes || []).filter(n => n.note.lien);
+    if (!nas.length) return;
+    if (coupe) for (const na of nas) poserDemiLiaisonDepart(out, derniere, na, S, ST, ctx.xFinSysteme ?? Infinity);
+    attentes.set(iVoix, { mesure: iMesure, iSys: ctx.iSys, pose: derniere, nas });
+}
+
+/** La pose où arrive une liaison (voir model/score.js#noteLiee). `ST` absent : pas de tablature, donc un clavier — ou l'aide rythmique, à une note. */
+function arriveeParmi(na, notes, ST) {
+    const liee = noteLiee(na.note, notes.map(n => n.note), ST == null);
+    return liee ? notes.find(n => n.note === liee) : null;
 }
 
 function poserLiaisons(out, poses, S, ST, yTab) {
@@ -2931,7 +3062,7 @@ function poserLiaisons(out, poses, S, ST, yTab) {
         const a = poses[i], b = poses[i + 1];
         for (const na of a.notes) {
             if (!na.note.lien) continue;
-            const nb = b.notes.find(n => n.note.corde === na.note.corde);
+            const nb = arriveeParmi(na, b.notes, ST);
             if (!nb) continue;
             poserUneLiaison(out, a, na, b, nb, S, ST);
         }

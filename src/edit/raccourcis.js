@@ -59,6 +59,9 @@ const D = (valeur) => ({ valeur, points: 0, nolet: null });
  */
 const parLot = (faire) => (ed, actions) => ed.repeterSurSelection(faire, actions);
 
+/** Visible seulement s'il y a des cordes : la palette relit ce prédicat à chaque changement d'instrument. */
+const surUnManche = ed => ed.partition.piste.accordage.cordes.length > 0;
+
 /**
  * Les actions. `groupe` sert à la palette (un cadre par groupe), `palette: false` réserve l'action au
  * clavier — la navigation n'a pas besoin de boutons, elle en aurait vingt.
@@ -159,6 +162,18 @@ export const ACTIONS = [
       actif: ed => ed.evenementCourant().accent, faire: parLot(ed => ed.basculerEffetEvenement('accent')) },
     { id: 'staccato', touches: ['alt+s'], libelle: 'Staccato', groupe: 'effet', apercu: { type: 'glyphe', nom: 'STACCATO' },
       actif: ed => ed.evenementCourant().staccato, faire: parLot(ed => ed.basculerEffetEvenement('staccato')) },
+    // Les trois effets de MANCHE n'apparaissent pas au piano, où ils ne veulent rien dire. La touche O de l'harmonique est le petit rond
+    // qu'on écrit au-dessus d'une corde effleurée ; T était pris par la liaison, d'où K pour le tapping.
+    { id: 'vibrato', touches: ['v'], libelle: 'Vibrato', groupe: 'effet', apercu: { type: 'icone', nom: 'vibrato' }, palette: surUnManche,
+      actif: ed => !!ed.noteCourante()?.vibrato, faire: (ed, ui) => ed.basculerEffetNote('vibrato', ui?.notesSelectionnees?.()) },
+    { id: 'harmonique', touches: ['o'], libelle: 'Harmonique (corde effleurée)', groupe: 'effet', apercu: { type: 'icone', nom: 'harmonique' }, palette: surUnManche,
+      actif: ed => !!ed.noteCourante()?.harmonique, faire: (ed, ui) => ed.basculerEffetNote('harmonique', ui?.notesSelectionnees?.()) },
+    { id: 'tapping', touches: ['k'], libelle: 'Tapping (frappé main droite)', groupe: 'effet', apercu: { type: 'icone', nom: 'tapping' }, palette: surUnManche,
+      actif: ed => !!ed.noteCourante()?.tapping, faire: (ed, ui) => ed.basculerEffetNote('tapping', ui?.notesSelectionnees?.()) },
+    { id: 'laisserSonner', touches: ['l'], libelle: 'Laisser sonner', groupe: 'effet', apercu: { type: 'icone', nom: 'laisserSonner' },
+      actif: ed => !!ed.evenementCourant().laisserSonner, faire: parLot(ed => ed.basculerEffetEvenement('laisserSonner')) },
+    { id: 'arpege', touches: ['e'], libelle: 'Accord égrené (vers l\'aigu → vers le grave → aucun)', groupe: 'effet', apercu: { type: 'icone', nom: 'arpege' },
+      actif: ed => !!ed.evenementCourant().arpege, faire: parLot(ed => ed.arpegeSuivant()) },
 
     // --- Mesure (palette : groupe « Mesure ») ----------------------------------------------------
     // Icônes plutôt que du texte (« + Mesure », « − Mesure », « ⇥ Corriger » à l'origine) — retour

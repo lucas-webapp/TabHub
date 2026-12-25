@@ -3,7 +3,8 @@
 // ÉCRITURE COMPACTE, une chaîne par voix de mesure : « valeur[t][.]:notes[!effets] ».
 //   8:0/5        croche, corde 0 (la plus aiguë), case 5          4.:r         noire pointée de silence
 //   8t:1/3       croche de triolet                                4:0/0+1/1    accord
-//   après une note : ~ liaison, h hammer, p pull, s slide, b bend d'un ton, x note fantôme        !m palm mute, !a accent, !s staccato
+//   après une note : ~ liaison, h hammer, p pull, s slide, b bend d'un ton, x note fantôme, v vibrato, o harmonique, k tapping
+//   après « ! » : m palm mute, a accent, s staccato, l laisser sonner, g accord égrené vers l'aigu, G vers le grave
 //   au piano, la note est son numéro MIDI : 4:60
 //
 // CE QU'ON DOIT ENTENDRE est calculé ICI (`attendu`), à partir de cette écriture et d'accordages recopiés : volontairement SANS le code de
@@ -16,10 +17,12 @@ function lireEvenement(texte) {
     const [, valeur, t, point, corps, effets = ''] = /^(\d+)(t?)(\.?):([^!]+)(?:!(\w+))?$/.exec(texte) || (() => { throw new Error('corpus illisible : ' + texte); })();
     const noires = (4 / valeur) * (point ? 1.5 : 1) * (t ? 2 / 3 : 1);
     const notes = corps === 'r' ? [] : corps.split('+').map((n) => {
-        const [, a, b, suffixe] = /^(\d+)(?:\/(\d+))?([~hpsbx]?)$/.exec(n) || (() => { throw new Error('note illisible : ' + n); })();
-        return { corde: b === undefined ? 0 : +a, frette: b === undefined ? +a : +b, lien: LIENS[suffixe] || null, bend: suffixe === 'b' ? { demiTons: 2 } : null, ghost: suffixe === 'x' };
+        const [, a, b, suffixe] = /^(\d+)(?:\/(\d+))?([~hpsbxvok]*)$/.exec(n) || (() => { throw new Error('note illisible : ' + n); })();
+        return { corde: b === undefined ? 0 : +a, frette: b === undefined ? +a : +b, lien: LIENS[[...suffixe].find((c) => LIENS[c])] || null, bend: suffixe.includes('b') ? { demiTons: 2 } : null, ghost: suffixe.includes('x'),
+            ...(suffixe.includes('v') ? { vibrato: true } : {}), ...(suffixe.includes('o') ? { harmonique: true } : {}), ...(suffixe.includes('k') ? { tapping: true } : {}) };
     });
-    return { valeur: +valeur, triolet: !!t, point: !!point, noires, notes, palmMute: effets.includes('m'), accent: effets.includes('a'), staccato: effets.includes('s') };
+    return { valeur: +valeur, triolet: !!t, point: !!point, noires, notes, palmMute: effets.includes('m'), accent: effets.includes('a'), staccato: effets.includes('s'),
+        ...(effets.includes('l') ? { laisserSonner: true } : {}), ...(/g/i.test(effets) ? { arpege: effets.includes('g') ? 'haut' : 'bas' } : {}) };
 }
 
 const MORCEAUX = {
@@ -31,6 +34,7 @@ const MORCEAUX = {
     deux_voix: { instrument: 'guitare', tempo: 90, mesures: [['4:0/3 4:0/5 4:0/7 4:0/8', '2:4/0 2:5/3'], ['2:0/7 2:0/3', '1:5/0']] },
     ternaire: { instrument: 'guitare', tempo: 120, ternaire: true, mesures: ['8:2/2 8:2/5 8:1/3 8:1/5 8:0/3 8:0/5 4:0/3', '4:1/5 8:1/3 8:2/5 2:2/2'] },
     effets: { instrument: 'guitare', tempo: 80, mesures: ['8:2/5h 8:2/7 8:2/7p 8:2/5 4:2/5s 4:2/9', '4:1/8b 4:1/5 8:3/0x 8:3/0x 4:0/5!a', '4:5/0!m 4:5/3!m 4:4/2!s 4:4/3!s', '2:3/5 2:3/7~', '1:3/7'] },
+    manche: { instrument: 'guitare', tempo: 72, mesures: ['4:2/7v 4:1/8bv 2:0/5v', '4:0/12o 4:3/7o+2/7o 8:0/12kp 8:0/5 4:4/5o', '2:4/0+3/2+2/2+1/1+0/0!g 2:5/3+4/2+3/0+2/0+1/0+0/3!G', '8:4/0!l 8:3/2!l 8:2/2!l 8:1/1!l 8:0/0!l 8:1/1!l 4:0/3!l', '4:4/3!l 4:2/0!l 4:0/8s 4:0/10v'] },
     reprises: { instrument: 'guitare', tempo: 140, mesures: ['4:0/0 4:0/1 4:0/3 4:0/5', '1:1/1', '1:1/3', '1:2/0'], champs: { 0: { repriseDebut: true }, 1: { volta: [1], repriseFin: true }, 2: { volta: [2] } }, parcours: [0, 1, 0, 2, 3] },
     signatures: { instrument: 'guitare', tempo: 120, mesures: ['4:0/0 4:0/2 4:0/3', '8:1/0 8:1/1 8:1/3 8:0/0 8:0/1 8:0/3', '8:2/0 8:2/2 8:1/0 8:1/1 8:1/3 8:0/0 8:0/1', '4:0/5 4:0/3 4:0/1 4:0/0 4:1/3'], champs: { 0: { signature: { battements: 3, unite: 4 } }, 1: { signature: { battements: 6, unite: 8 } }, 2: { signature: { battements: 7, unite: 8 } }, 3: { signature: { battements: 5, unite: 4 } } } },
     // TOUTES LES FAMILLES DE MESURE, une par morceau : simples, composées, irrégulières (découpage d'usage ou choisi).
@@ -68,7 +72,9 @@ function mesuresDe(m) { return m.mesures.map((x) => (Array.isArray(x) ? x : [x])
 /** Ce que l'oreille doit recevoir : [{ t (en noires), midis: [...], duree }], reprises dépliées, notes liées réunies. `midis` vide = coup étouffé. */
 function attendu(nom) {
     const m = MORCEAUX[nom], cordes = CORDES[m.instrument], mesures = mesuresDe(m);
-    const hauteur = (n) => (cordes ? cordes[n.corde] + n.frette : n.frette);
+    // Un harmonique sonne au nœud de la corde, compté depuis la corde à vide.
+    const NOEUDS = { 12: 12, 7: 19, 5: 24 };
+    const hauteur = (n) => (cordes ? cordes[n.corde] + (n.harmonique ? NOEUDS[n.frette] : n.frette) : n.frette);
     const coups = [];
     let debut = 0;
     const tenues = new Map();       // « voix:corde » -> note liée en cours
@@ -115,8 +121,8 @@ async function ouvrirMorceau(page, nom) {
             ...(i === 0 ? { signature: { battements: 4, unite: 4 }, armure: m.armure || 0, mode: 'majeur' } : {}), ...((m.champs || {})[i] || {}),
             voix: voix.map((evts) => ({ ...M.creerVoix(4), evenements: evts.map((e) => M.creerEvenement(
                 { valeur: e.valeur, points: e.point ? 1 : 0, nolet: e.triolet ? { dans: 3, valent: 2 } : null },
-                e.notes.map((n) => M.creerNote(n.corde, n.frette, { lien: n.lien, bend: n.bend, ghost: n.ghost })),
-                { silence: !e.notes.length, palmMute: e.palmMute, accent: e.accent, staccato: e.staccato })) })),
+                e.notes.map((n) => M.creerNote(n.corde, n.frette, { ...n })),
+                { silence: !e.notes.length, palmMute: e.palmMute, accent: e.accent, staccato: e.staccato, ...(e.laisserSonner ? { laisserSonner: true } : {}), ...(e.arpege ? { arpege: e.arpege } : {}) })) })),
         }));
         for (const [iM, iE, accord] of m.accordsNommes || []) p.mesures[iM].voix[0].evenements[iE].accord = accord;
         window.app.editeur.remplacer(p);

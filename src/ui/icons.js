@@ -90,6 +90,12 @@ const D = {
     // Bend : la corde tirée, la hauteur qui monte — une flèche qui se cabre plutôt qu'un chevron
     // droit, pour ne pas se confondre avec « transposer » ailleurs dans l'appli.
     bend: '<path d="M8 19c0-9 3-11 7-13"/><path d="M11.5 4.3 15 6l-.7 3.8"/>',
+    // Les cinq suivants montrent, eux aussi, ce que la partition écrit : l'onde, la case entre chevrons, le T, le pointillé, l'onde et sa flèche.
+    vibrato: '<path d="M2.5 13.5c1.6 -5 3.2 -5 4.8 -1.5s3.2 3.5 4.7 0 3.2 -3.5 4.7 0 3.2 3.5 4.8 -1.5" stroke-width="2.2"/>',
+    harmonique: '<text x="12" y="16" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">12</text><path d="M4.8 7.5 1.5 12l3.3 4.5"/><path d="m19.2 7.5 3.3 4.5 -3.3 4.5"/>',
+    tapping: '<text x="12" y="11" font-family="Georgia, serif" font-size="12.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">T</text><circle cx="12" cy="17.5" r="1.9" fill="currentColor" stroke="none"/>',
+    laisserSonner: '<circle cx="5" cy="16.5" r="1.9" fill="currentColor" stroke="none"/><path d="M5 11.500c3.5 -5 9 -6 14.5 -3"/><path d="M10 16.500h2.5"/><path d="M15 16.500h2.5"/><path d="M20 13.500v3"/>',
+    arpege: '<path d="M8 21c-3 -1.7 -3 -3 0 -4.500s3 -2.8 0 -4.5 -3 -3 0 -4.5"/><path d="M5 6.5 8 3l3 3.5"/><circle cx="17" cy="18" r="1.9" fill="currentColor" stroke="none"/><circle cx="17" cy="12.5" r="1.9" fill="currentColor" stroke="none"/><circle cx="17" cy="7" r="1.9" fill="currentColor" stroke="none"/>',
     // Barres de reprise : la vraie graphie (trait épais + trait fin + deux points), pas des
     // deux-points ni des barres verticales génériques — c'est elle qui rend le bouton lisible comme
     // « reprise » plutôt que comme un simple séparateur.

@@ -24,17 +24,29 @@ test.describe('F1 — .json : l\'aller-retour', () => {
 });
 
 test.describe('F2 — MIDI et MusicXML', () => {
-    for (const nom of NOMS) test(`MIDI de « ${nom} » : hauteurs, instants et durées @unique`, async ({ appli: page }) => {
+    // « manche » a son propre test : en MIDI ses accords s'égrènent, ses harmoniques sonnent ailleurs que leur case, ses notes se prolongent.
+    for (const nom of NOMS.filter((n) => n !== 'manche')) test(`MIDI de « ${nom} » : hauteurs, instants et durées @unique`, async ({ appli: page }) => {
         await ouvrirMorceau(page, nom); const m = F.lireMidi((await F.exporter(page, 'midi-exporter')).octets), voulu = F.ecrites(nom, { sonne: true });
         expect(Math.abs(m.tempo - MORCEAUX[nom].tempo)).toBeLessThan(0.1); expect(F.resume(m.notes)).toEqual(F.resume(voulu));
         for (const n of m.notes) expect(n.duree, `durée à ${n.t}`).toBeGreaterThan(0);
         if (nom !== 'effets') { const d = (l) => l.map((x) => `${x.t.toFixed(2)}:${x.midi}:${x.duree.toFixed(2)}`).sort(); expect(d(m.notes)).toEqual(d(voulu)); }
     });
-    for (const nom of NOMS.filter((n) => n !== 'piano' && n !== 'piano_extremes')) test(`MIDI de « ${nom} » réimporté : la même musique @unique`, async ({ appli: page }) => {
+    for (const nom of NOMS.filter((n) => n !== 'piano' && n !== 'piano_extremes' && n !== 'manche')) test(`MIDI de « ${nom} » réimporté : la même musique @unique`, async ({ appli: page }) => {
         await ouvrirMorceau(page, nom); const f = await F.exporter(page, 'midi-exporter'); await instrument(page, nom); await F.donner(page, f.octets, 'essai.mid', 'midi');
         const z = page.locator('[data-choix="tout"]'); if (await z.isVisible()) await z.click(); await page.locator('#fenetre-choix-import-midi [data-choix="nouveau"]').click(); await page.waitForTimeout(400); if (await page.locator('#fenetre-dialogue').isVisible()) await F.repondre(page, /Continuer sans|Garder/);
         expect(F.resume(await F.musiqueOuverte(page))).toEqual(F.resume(F.ecrites(nom))); expect(await controler(page)).toEqual([]);
         const p = await page.evaluate(() => window.app.editeur.partition.meta); expect(Math.round(p.tempo)).toBe(MORCEAUX[nom].tempo); expect(!!p.ternaire).toBe(!!MORCEAUX[nom].ternaire);
+    });
+    test('MIDI des effets de manche : harmoniques, accord égrené, laisser sonner @unique', async ({ appli: page }) => {
+        await ouvrirMorceau(page, 'manche'); const { octets } = await F.exporter(page, 'midi-exporter'), { notes } = F.lireMidi(octets), dans = (a, b) => notes.filter((n) => n.t >= a - 1e-6 && n.t < b - 1e-6);
+        expect(dans(4, 6).map((n) => n.midi).sort((a, b) => a - b), 'case 12 puis cases 7 : la corde à vide, son octave et sa douzième').toEqual([69, 74, 76]);
+        const monte = dans(8, 10), descend = dans(10, 12); expect(monte.map((n) => n.midi)).toEqual([45, 52, 57, 60, 64]); expect(descend.map((n) => n.midi)).toEqual([67, 59, 55, 50, 47, 43]);
+        for (const l of [monte, descend]) for (let i = 1; i < l.length; i++) expect((l[i].t - l[i - 1].t) * 60 / 72, '45 ms entre deux cordes').toBeCloseTo(0.045, 2);
+        const fins = Object.fromEntries(dans(12, 13.4).map((n) => [n.midi, n.t + n.duree])); expect(fins[45], 'la basse tient jusqu\'à ce que sa corde soit rejouée').toBeCloseTo(16, 1); expect(fins[52], 'le mi jusqu\'à la dernière note marquée').toBeCloseTo(18, 1);
+        expect(dans(13.5, 13.6)[0].duree, 'le do s\'arrête quand sa corde est rejouée').toBeCloseTo(1, 1);
+        await page.evaluate(() => window.app.editeur.nouveau('guitare')); await F.donner(page, octets, 'essai.mid', 'midi');
+        const z = page.locator('[data-choix="tout"]'); if (await z.isVisible()) await z.click(); await page.locator('#fenetre-choix-import-midi [data-choix="nouveau"]').click(); await page.waitForTimeout(400); if (await page.locator('#fenetre-dialogue').isVisible()) await F.repondre(page, /Continuer sans|Garder/);
+        expect(await controler(page), 'relu, il reste un morceau sain').toEqual([]);
     });
     test('MIDI réimporté au piano : la même musique @unique', async ({ appli: page }) => {
         await ouvrirMorceau(page, 'piano'); const f = await F.exporter(page, 'midi-exporter'); await instrument(page, 'piano'); await F.donner(page, f.octets, 'essai.mid', 'midi'); await page.locator('#fenetre-choix-import-midi [data-choix="nouveau"]').click(); await page.waitForTimeout(400);

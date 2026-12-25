@@ -19,7 +19,7 @@ const graver = (page, { avecPortee = true } = {}) => page.evaluate(({ avecPortee
     const piano = p.piste.instrument === 'piano'; let notes = 0;
     for (const a of P.ancrages.evenements) for (const n of p.mesures[a.mesure].voix[a.voix].evenements[a.evenement].notes) { notes++; if (piano) continue; const yy = a.yTab + n.corde * P.geo.ST, v = n.ghost ? /^[x×✕]$/i : new RegExp(`^\\(?${n.frette}\\)?$`);
         if (!textes.some((t) => v.test(t.s.trim()) && Math.abs(t.x + t.w / 2 - a.x) < 1.6 * S && Math.abs(t.y + t.h / 2 - yy) < 0.7 * P.geo.ST) && !(n.ghost)) dire(`mesure ${a.mesure + 1}, n° ${a.evenement + 1} : la case ${n.frette} de la corde ${n.corde + 1} n'est pas dessinée à sa place`); }
-    if (avecPortee) { const tetes = P.primitives.slice(P.ancrages.systemes[0].debutPrimitives).filter((q) => q.t === 'glyphe' && /TETE|notehead/i.test(q.nom || '')).length; if (tetes !== notes) dire(`${tetes} têtes de note sur la portée pour ${notes} notes écrites`); }
+    if (avecPortee) { const tetes = P.primitives.slice(P.ancrages.systemes[0].debutPrimitives).filter((q) => q.t === 'glyphe' && /TETE|notehead/i.test(q.nom || '')).length; const losanges = p.mesures.flatMap((m) => m.voix.flatMap((v) => v.evenements.flatMap((e) => e.notes))).filter((n) => n.harmonique && !n.ghost).length; if (tetes !== notes - losanges) dire(`${tetes} têtes de note sur la portée pour ${notes} notes écrites`); }
     return d;
 }, { avecPortee });
 

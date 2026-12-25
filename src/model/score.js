@@ -59,6 +59,14 @@ export const LIENS = {
 // engine/layout.js (le « P.M. » suivi de son pointillé). Deux vérités pour un même vocabulaire
 // finissent toujours par diverger ; celle qui reste est celle que le code lit vraiment.
 
+/**
+ * LES EFFETS D'UNE NOTE écrits seulement quand ils sont là : le champ n'existe pas sur une note ordinaire. Un morceau d'avant garde
+ * ainsi exactement le même contenu (et la même place dans le nuage), et deux versions identiques restent identiques.
+ */
+export const EFFETS_DE_NOTE = ['vibrato', 'harmonique', 'tapping'];
+/** L'accord égrené : du grave vers l'aigu (flèche en haut), ou de l'aigu vers le grave. */
+export const ARPEGES = ['haut', 'bas'];
+
 export const NUANCES = ['ppp', 'pp', 'p', 'mp', 'mf', 'f', 'ff', 'fff'];
 
 let compteurId = 0;
@@ -589,6 +597,69 @@ export function hauteurDeNote(partition, note) {
     return hauteurDeCase(partition.piste.accordage, note.corde, note.frette, partition.piste.capo || 0);
 }
 
+/**
+ * LA NOTE OÙ ARRIVE UNE LIAISON, parmi celles de l'évènement suivant — `null` s'il n'y en a pas. La même question se pose à la gravure, au
+ * son et aux exports : elle n'a qu'une réponse, ici. Sur un manche, c'est la même CORDE. Au clavier il n'y a pas de corde (`corde` vaut
+ * toujours 0) et la première note de l'accord passait pour l'arrivée de toutes les autres : une tenue y va à la même HAUTEUR, un autre
+ * lien à la touche la plus proche.
+ */
+export function noteLiee(note, suivantes, auClavier) {
+    if (!auClavier) return suivantes.find(n => n.corde === note.corde) || null;
+    if (note.lien === 'tie') return suivantes.find(n => n.frette === note.frette) || null;
+    return suivantes.filter(n => n.frette !== note.frette).sort((a, b) => Math.abs(a.frette - note.frette) - Math.abs(b.frette - note.frette))[0] || null;
+}
+
+/**
+ * CE QU'UN HARMONIQUE AJOUTE À LA CASE ÉCRITE, en demi-tons. Effleurer la corde à la case 7 ne donne pas la note de la case 7 mais la
+ * douzième de la corde à vide : seuls les nœuds de la corde sonnent. Ailleurs, l'harmonique est artificiel et sonne une octave plus haut.
+ */
+const NOEUDS = { 12: 0, 19: 0, 24: 0, 7: 12, 16: 12, 5: 19, 9: 19, 4: 24, 3: 28 };
+
+/** La hauteur qu'on ENTEND : celle de la case, sauf pour un harmonique. Lue par le son et par l'export MIDI, jamais par la gravure. */
+export function hauteurSonnante(partition, note) {
+    const ecrite = hauteurDeNote(partition, note);
+    if (ecrite == null || !note.harmonique || !nbCordes(partition)) return ecrite;
+    return Math.min(127, ecrite + (NOEUDS[note.frette] ?? 12));
+}
+
+/**
+ * DE COMBIEN UNE NOTE D'ACCORD ÉGRENÉ PART APRÈS LA PREMIÈRE, en noires. 45 ms par corde, quel que soit le tempo : c'est la main qui
+ * passe, pas le rythme. Bornée à la moitié de la durée, sinon la dernière note d'un accord bref n'aurait plus le temps de sonner.
+ */
+export function retardArpege(partition, evenement, note) {
+    if (!evenement.arpege || evenement.notes.length < 2) return 0;
+    const jouees = evenement.notes.filter(n => !n.ghost).sort((a, b) => (hauteurDeNote(partition, a) ?? 0) - (hauteurDeNote(partition, b) ?? 0));
+    if (evenement.arpege === 'bas') jouees.reverse();
+    const rang = jouees.indexOf(note);
+    if (rang <= 0) return 0;
+    const pas = Math.min(0.045 * (partition.meta.tempo || 120) / 60, dureeEnNoires(evenement.duree) / 2 / (jouees.length - 1));
+    return rang * pas;
+}
+
+/**
+ * CE QUE « LAISSER SONNER » AJOUTE À LA NOTE, en noires. Elle tient tant que les évènements suivants de sa voix le demandent aussi, par-
+ * dessus les silences de sa propre mesure, et jusqu'à ce que sa corde soit rejouée. Elle s'arrête à un bord de reprise : au retour, elle
+ * sonnerait par-dessus une musique qui n'est pas la sienne.
+ * @param {object} derniere  l'entrée d'`aplatir` où la note finit (la dernière de sa chaîne de liaisons)
+ * @param {Map} suivantes    entrée → entrée suivante de la même voix
+ */
+export function resonance(partition, derniere, note, suivantes) {
+    if (!derniere.ref.laisserSonner || derniere.ref.palmMute) return 0;
+    const auClavier = !nbCordes(partition);
+    let ajout = 0, avant = derniere;
+    for (let e = suivantes.get(derniere); e; avant = e, e = suivantes.get(e)) {
+        if (e.mesure !== avant.mesure) {
+            const m = partition.mesures[e.mesure];
+            if (partition.mesures[avant.mesure].repriseFin || m.repriseDebut || m.volta?.length || m.repere) break;
+        }
+        const muet = e.ref.silence || !e.ref.notes.length;
+        if (muet ? e.mesure !== derniere.mesure : !e.ref.laisserSonner) break;
+        if (e.ref.notes.some(n => (auClavier ? n.frette === note.frette : n.corde === note.corde))) break;
+        ajout += e.duree;
+    }
+    return ajout;
+}
+
 /** Nombre de cordes de la piste — l'accordage fait foi, pas la fiche instrument (accordage personnalisé). */
 export function nbCordes(partition) {
     return partition.piste.accordage.cordes.length;
@@ -737,6 +808,7 @@ function normaliserEvenement(eb, cordes, fiche) {
             bend: nb?.bend && Number.isFinite(Number(nb.bend.demiTons))
                 ? { demiTons: Math.min(6, Math.max(0.5, Number(nb.bend.demiTons))) } : null,
             ghost: !!nb?.ghost,
+            ...Object.fromEntries(EFFETS_DE_NOTE.filter(nom => nb?.[nom]).map(nom => [nom, true])),
             // `horsManche` / `hauteurVoulue` : posés par une transposition qui n'a trouvé aucune corde
             // capable de jouer la note (voir Editeur.transposerMorceau). Ils doivent SURVIVRE à un
             // aller-retour par le .json — cette liste est blanche, tout ce qui n'y figure pas est
@@ -752,6 +824,8 @@ function normaliserEvenement(eb, cordes, fiche) {
         palmMute: !!eb?.palmMute,
         accent: !!eb?.accent,
         staccato: !!eb?.staccato,
+        ...(eb?.laisserSonner ? { laisserSonner: true } : {}),
+        ...(ARPEGES.includes(eb?.arpege) ? { arpege: eb.arpege } : {}),
         nuance: NUANCES.includes(eb?.nuance) ? eb.nuance : null,
         // Liste blanche, comme le reste de cette fonction : sans cette ligne, un nom d'accord
         // survivrait à la session en cours mais disparaîtrait silencieusement à la réouverture du

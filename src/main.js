@@ -524,8 +524,8 @@ class TabHubApp {
             // CE QUE LE LASSO A ATTRAPÉ, en repères que l'éditeur sait lire (voir
             // Editeur.repeterSurSelection). L'éditeur ne connaît ni le DOM ni le lasso : il demande.
             notesSelectionnees: () => [...this.selectionNotes].map(cle => {
-                const [mesure, voix, evenement, corde] = cle.split(':').map(Number);
-                return { mesure, voix, evenement, corde };
+                const [mesure, voix, evenement, corde, frette] = cle.split(':').map(Number);
+                return { mesure, voix, evenement, corde, frette };
             }),
             effacerSelection: () => this.effacerSelection(),
         });
@@ -840,6 +840,13 @@ class TabHubApp {
                 { t: 'rect', x: a.x - demi, y: yCorde - ST * 0.56, w: demi * 2, h: ST * 1.12, couleur: 'var(--curseur-halo)' },
                 { t: 'rect', x: a.x - demi, y: yCorde + ST * 0.5, w: demi * 2, h: Math.max(1.6, S * 0.22), couleur: 'var(--curseur)' },
             );
+        } else if (a.ref?.notes.length > 1) {
+            // DANS UN ACCORD DE PIANO, la même marque dit QUELLE note Suppr effacera (voir Editeur.noteCourante). Une note seule n'en a pas besoin.
+            const y = this.ordonneeDeNote(a, this.editeur.noteCourante());
+            if (Number.isFinite(y)) marques.push(
+                { t: 'rect', x: a.x - S, y: y - S * 0.65, w: S * 2, h: S * 1.3, couleur: 'var(--curseur-halo)' },
+                { t: 'rect', x: a.x - S, y: y + S * 0.6, w: S * 2, h: Math.max(1.6, S * 0.22), couleur: 'var(--curseur)' },
+            );
         }
         return marques;
     }
@@ -1100,7 +1107,7 @@ class TabHubApp {
         // ce que ce lot fait gagner.
         if (this.editeur.derniereSelection) {
             this.selectionNotes = new Set(this.editeur.derniereSelection
-                .map(r => `${r.mesure}:${r.voix}:${r.evenement}:${r.corde}`));
+                .map(r => `${r.mesure}:${r.voix}:${r.evenement}:${r.corde}${r.frette == null ? '' : ':' + r.frette}`));
             this.editeur.derniereSelection = null;
         }
         // LA DETTE S'ANNONCE ICI, ET NULLE PART AILLEURS.
@@ -1755,7 +1762,7 @@ class TabHubApp {
         if (figure) bouts.push(figure);
         if (note) {
             const midi = hauteurDeNote(this.editeur.partition, note);
-            if (midi != null) bouts.push(`case ${note.frette} · ${nomDeHauteur(midi)}`);
+            if (midi != null) bouts.push(this.editeur.auClavier() ? nomDeHauteur(midi) : `case ${note.frette} · ${nomDeHauteur(midi)}`);
         }
         const ecart = this.editeur.ecartMesure();
         if (Math.abs(ecart) > 1e-9) {
@@ -5066,6 +5073,11 @@ class TabHubApp {
         this.fermerMenuContextuel();
         if (!cible) return;
         this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage);
+        // AU PIANO, le menu parle de la note touchée, ou de la plus proche : viser une tête au pixel près serait un exercice.
+        if (auPiano) {
+            const l = this.editeur.evenementCourant().notes.map((n) => n.frette).sort((a, b) => Math.abs(a - cible.pitch) - Math.abs(b - cible.pitch));
+            if (l.length) { this.editeur.curseur.hauteur = l[0]; this.dessiner(); }
+        }
         this.el.zone.focus();
 
         // Chaque action ferme le menu, exécute la commande, puis se comporte comme un raccourci
@@ -5078,7 +5090,8 @@ class TabHubApp {
             else this.dessiner();
         };
         const items = [
-            { texte: 'Supprimer', faire: action(() => this.editeur.effacerNote()) },
+            { texte: auPiano && this.editeur.evenementCourant().notes.length > 1 ? `Supprimer ${nomDeHauteur(this.editeur.noteCourante().frette)}` : 'Supprimer', faire: action(() => this.editeur.effacerNote()) },
+            ...(auPiano && this.editeur.evenementCourant().notes.length > 1 ? [{ texte: 'Supprimer l\'accord entier', faire: action(() => this.editeur.effacerAccord()) }] : []),
             { texte: 'Supprimer et décaler la suite', faire: action(() => this.editeur.supprimerEvenement()) },
             null,
             { texte: 'Insérer une note à gauche', faire: action(() => this.editeur.insererAvant()) },
@@ -5206,7 +5219,7 @@ class TabHubApp {
      */
     rangeeEffets() {
         const rang = document.createElement('div'); rang.className = 'rangee-effets'; rang.setAttribute('role', 'group'); rang.setAttribute('aria-label', 'Effets de la note');
-        const boutons = ACTIONS.filter((a) => a.groupe === 'effet' && a.palette !== false).map((a) => {
+        const boutons = ACTIONS.filter((a) => a.groupe === 'effet' && (typeof a.palette === 'function' ? a.palette(this.editeur) : a.palette !== false)).map((a) => {
             const b = document.createElement('button'), t = toucheDe(a); b.type = 'button'; b.className = 'btn-effet'; b.dataset.effet = a.id; b.innerHTML = rendreApercu(a);
             b.title = a.libelle + (t ? ` (${t})` : ''); b.setAttribute('aria-label', a.libelle);
             b.addEventListener('click', () => {
@@ -5417,7 +5430,8 @@ class TabHubApp {
      * décider si un glisser peut être un étirement de durée : on n'étire pas le vide.
      */
     noteSousLePointeur(e) {
-        const cible = this.cibleDepuisClic(e);
+        // Au piano, la cible ordinaire ne connaît que la main droite : étirer une basse allongeait la note d'au-dessus.
+        const cible = this.editeur.auClavier() ? this.cibleDepuisClicPiano(e) : this.cibleDepuisClic(e);
         if (!cible) return null;
         const evenement = this.editeur.partition.mesures[cible.mesure]?.voix[cible.voix]?.evenements[cible.evenement];
         if (!evenement || evenement.silence || !evenement.notes.length) return null;
@@ -5567,13 +5581,12 @@ class TabHubApp {
         const xMin = Math.min(a.x, b.x), xMax = Math.max(a.x, b.x);
         const yMin = Math.min(a.y, b.y), yMax = Math.max(a.y, b.y);
 
-        const ST = this.page.geo.ST;
         const nouvelle = new Set();
         for (const evt of this.page.ancrages.evenements) {
             for (const note of evt.ref.notes) {
-                const y = evt.yTab + note.corde * ST;
+                const y = this.ordonneeDeNote(evt, note);
                 if (evt.x >= xMin && evt.x <= xMax && y >= yMin && y <= yMax) {
-                    nouvelle.add(`${evt.mesure}:${evt.voix}:${evt.evenement}:${note.corde}`);
+                    nouvelle.add(this.cleDeNote(evt, note));
                 }
             }
         }
@@ -5582,15 +5595,21 @@ class TabHubApp {
         this.dessiner();
     }
 
-    /** Surlignage des notes sélectionnées, une case à la fois, sur la tablature. */
+    /** Le repère d'une note choisie. Au clavier toutes les notes ont la corde 0 : sa hauteur s'ajoute, sinon un accord n'aurait qu'un repère. */
+    cleDeNote(evt, note) { return `${evt.mesure}:${evt.voix}:${evt.evenement}:${note.corde}${evt.yTab == null ? ':' + note.frette : ''}`; }
+
+    /** Où la note se voit : sur sa corde, ou sur la portée quand il n'y a pas de tablature. */
+    ordonneeDeNote(evt, note) { return evt.yTab == null ? evt.tetes?.find((t) => t.frette === note.frette)?.y : evt.yTab + note.corde * this.page.geo.ST; }
+
+    /** Surlignage des notes sélectionnées, une case à la fois. */
     marquesSelection() {
         if (!this.selectionNotes.size || !this.page) return [];
-        const ST = this.page.geo.ST;
+        const ST = this.page.geo.ST ?? this.page.geo.S * 1.3;
         const marques = [];
         for (const evt of this.page.ancrages.evenements) {
             for (const note of evt.ref.notes) {
-                if (!this.selectionNotes.has(`${evt.mesure}:${evt.voix}:${evt.evenement}:${note.corde}`)) continue;
-                const y = evt.yTab + note.corde * ST;
+                if (!this.selectionNotes.has(this.cleDeNote(evt, note))) continue;
+                const y = this.ordonneeDeNote(evt, note);
                 marques.push({ t: 'rect', x: evt.x - ST * 0.62, y: y - ST * 0.56, w: ST * 1.24, h: ST * 1.12, couleur: 'var(--selection-halo)' });
             }
         }
@@ -6614,8 +6633,8 @@ class TabHubApp {
     effacerSelection() {
         if (!this.selectionNotes.size) return;
         const refs = [...this.selectionNotes].map(cle => {
-            const [mesure, voix, evenement, corde] = cle.split(':').map(Number);
-            return { mesure, voix, evenement, corde };
+            const [mesure, voix, evenement, corde, frette] = cle.split(':').map(Number);
+            return { mesure, voix, evenement, corde, frette };
         });
         this.selectionNotes.clear();
         this.editeur.effacerNotes(refs);

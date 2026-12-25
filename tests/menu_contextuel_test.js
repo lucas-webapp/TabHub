@@ -81,8 +81,9 @@ const { check, exiger, plan, bilan } = creerHarnais('menu contextuel');
             + '|Lire à partir d\'ici|Mettre cette mesure en boucle|N-olet (quintolet, sextolet…)|Aide rythmique à partir d\'ici…|Copier cette mesure',
             `les dix-sept actions attendues, dans cet ordre, et aucun « Coller » tant que rien n'est copié `
             + `— reçu : ${textes.join(' | ')}`);
-        const boiteMenu = await menu.boundingBox();
-        check(Math.abs(boiteMenu.x - p.x) < 20 && Math.abs(boiteMenu.y - p.y) < 20, 'le menu s\'ouvre AU POINT du clic, pas ailleurs');
+        const boiteMenu = await menu.boundingBox(), hauteurFenetre = page.viewportSize().height;
+        check(Math.abs(boiteMenu.x - p.x) < 20 && Math.abs(boiteMenu.y - Math.min(p.y, hauteurFenetre - boiteMenu.height - 8)) < 20,
+            'le menu s\'ouvre AU POINT du clic, remonté seulement s\'il ne tiendrait pas dans la fenêtre');
 
         // --- Échap ferme sans rien changer ----------------------------------------------------------
         const avant = await page.evaluate(() => JSON.stringify(window.app.editeur.partition));
