@@ -5,18 +5,18 @@ const { ouvrirApp } = require('./_page.js');
 const { check, plan, bilan } = creerHarnais('place des altérations');
 
 (async () => {
-    plan(18);
+    plan(19);
     const { page, erreurs, fermer } = await ouvrirApp();
     try {
         await page.evaluate(async () => {
             const S = await import('/src/model/score.js'), L = await import('/src/engine/layout.js'), G = await import('/src/engine/glyphs.js');
-            const alts = new Set(Object.values(G.ALTERATIONS)), tetes = new Set([1, 2, 4, 8].map((v) => G.teteDe(v)));
-            const FIG = { n: { valeur: 4 }, c: { valeur: 8 }, d: { valeur: 16 }, q: { valeur: 32 }, t: { valeur: 8, nolet: { dans: 3, valent: 2 } } };
+            const crochets = new Set([1, 2, 3].map((n) => G.crochet(n, -1))), alts = new Set(Object.values(G.ALTERATIONS)), tetes = new Set([1, 2, 4, 8].map((v) => G.teteDe(v)));
+            const FIG = { u: { valeur: 4, points: 1 }, p: { valeur: 8, points: 1 }, n: { valeur: 4 }, c: { valeur: 8 }, d: { valeur: 16 }, q: { valeur: 32 }, t: { valeur: 8, nolet: { dans: 3, valent: 2 } } };
             // « t1/5 » : une croche de triolet, corde 1, case 5 (au piano : t0/61). Une voix = une chaîne, une mesure = une voix ou plusieurs.
             window.graver = (instrument, mesures, options = {}) => {
                 const p = S.creerPartition(instrument);
                 p.mesures = mesures.map((voix, i) => {
-                    const m = S.creerMesure({ voix: [].concat(voix).map((v) => ({ evenements: v.split(' ').map((x) => { const [corde, frette] = x.slice(1).split('/').map(Number); return S.creerEvenement({ points: 0, nolet: null, ...FIG[x[0]] }, [S.creerNote(corde, frette)]); }) })) });
+                    const m = S.creerMesure({ voix: [].concat(voix).map((v) => ({ evenements: v.split(' ').map((x) => { if (x[1] === '-') return S.creerEvenement({ points: 0, nolet: null, ...FIG[x[0]] }, []); const [corde, frette] = x.slice(1).split('/').map(Number); return S.creerEvenement({ points: 0, nolet: null, ...FIG[x[0]] }, [S.creerNote(corde, frette)]); }) })) });
                     if (!i) { m.signature = { battements: 4, unite: 4 }; m.armure = 0; m.mode = 'majeur'; }
                     return m;
                 });
@@ -24,7 +24,9 @@ const { check, plan, bilan } = creerHarnais('place des altérations');
                 const boite = (q) => { const b = G.boiteDe(q.traits); return { g: q.x + b.gauche * q.echelle, d: q.x + b.droite * q.echelle, h: q.y + b.haut * q.echelle, b: q.y + b.bas * q.echelle }; };
                 const glyphes = page.primitives.filter((q) => q.t === 'glyphe'), A = glyphes.filter((q) => alts.has(q.traits)).map(boite), T = glyphes.filter((q) => tetes.has(q.traits)).map(boite);
                 const masques = page.primitives.filter((q) => q.t === 'rect' && q.couleur === 'papier'), M = page.ancrages.mesures;
+                const C = glyphes.filter((q) => crochets.has(q.traits)).map(boite);
                 return {
+                    crochets: C.length, accrochees: C.filter((c) => T.some((t) => t.d > c.d && c.d - t.g > 0.01)).length,
                     alterations: A.length, tetes: T.length,
                     recouvertes: A.filter((a) => T.some((t) => Math.min(a.d, t.d) - Math.max(a.g, t.g) > 0.01 && Math.min(a.b, t.b) > Math.max(a.h, t.h))).length,
                     // L'espace entre la barre qui ouvre chaque mesure (sauf la première de la ligne) et ce qui la suit : têtes, altérations, masques des chiffres.
@@ -68,6 +70,10 @@ const { check, plan, bilan } = creerHarnais('place des altérations');
         check(calme.largeurs.slice(1).every((l) => pres(l, 21.4)), `croches naturelles, ou dièse sur une noire : la largeur de toujours (${calme.largeurs.slice(1)})`);
         check([1.05, 3.55, 6.05, 8.55, 12.1, 17.1].every((x, i) => pres(calme.x[1][i], x)), `et les notes à leur place de toujours (${calme.x[1].map((x) => x.toFixed(2))})`);
         check(temoin.largeurs[0] === triolet.largeurs[0] && temoin.x[0].every((x, i) => pres(x, triolet.x[0][i])), 'les mesures voisines ne bougent pas');
+
+        // --- Une double SEULE en fin de temps : son crochet tombait sur la note suivante, à la même hauteur ou plus haute ---
+        const seule = await graver('guitare', [NOIRES, 'd3/3 d3/3 c- p- d3/1 d3/3 d3/3 u-', 'p- d3/1 d3/3 d3/1 d4/3 p4/1 c4/1 c4/3 c3/3']);
+        check(seule.crochets === 3 && !seule.accrochees, `le crochet d'une double isolée ne touche pas la note d'après (${seule.accrochees}/${seule.crochets})`);
 
         // --- Le cas extrême est plafonné ---
         const triples = await graver('guitare', [NOIRES, Array.from({ length: 32 }, (_, i) => `q1/${1 + (i % 4)}`).join(' ')]);

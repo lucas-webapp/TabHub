@@ -79,7 +79,9 @@ const { check, exiger, plan, bilan } = creerHarnais('défauts de la marche aléa
             ed.basculerSilence();                       // la note devient silence
             const apres1 = { ...ed.partition.mesures[0].voix[0].evenements[0] };
             const pileAvant = ed.peutAnnuler();
-            const rendu = ed.basculerSilence();         // R de nouveau
+            ed.avanceAuto = true;
+            ed.basculerSilence();                       // R de nouveau : un silence de noire est déjà là, on le passe
+            const rendu = ed.curseur.evenement; ed.placerCurseur(0, 0, 0, 0);
             const e = ed.partition.mesures[0].voix[0].evenements[0];
             // Ce que le MOTEUR dessine à cet endroit : la portée de la mesure 0, hors en-tête.
             const p = mettreEnPage(ed.partition, { S: 10, largeurPage: 900 });
@@ -94,9 +96,9 @@ const { check, exiger, plan, bilan } = creerHarnais('défauts de la marche aléa
         });
         exiger(fantome.silence1 === true && fantome.notes1 === 0,
             'préalable : une frappe sur R change bien la note en silence');
-        check(fantome.silence2 === true && fantome.notes2 === 0 && fantome.rendu === false,
+        check(fantome.silence2 === true && fantome.notes2 === 0 && fantome.rendu === 1,
             `rappuyer sur R LAISSE le silence tel quel (silence=${fantome.silence2}, ${fantome.notes2} note) : `
-            + 'un silence ne redevient pas une note, sa hauteur a été effacée en le posant');
+            + 'un silence ne redevient pas une note, sa hauteur a été effacée en le posant. Le curseur passe à la suite');
         check(fantome.glyphes.includes('silenceNoire'),
             `et la portée grave toujours un silence de noire (${fantome.glyphes.join(', ')}) — c'est ce qui `
             + 'rendait l\'ancien état si traître : l\'évènement n\'était NI silence NI note, la partition '
@@ -107,11 +109,15 @@ const { check, exiger, plan, bilan } = creerHarnais('défauts de la marche aléa
         const pileVide = await page.evaluate(async () => {
             const { Editeur } = await import('/src/edit/commands.js');
             const ed = new Editeur(); ed.nouveau('guitare');
+            ed.dureeCourante = { valeur: 1, points: 0, nolet: null };
             ed.placerCurseur(0, 0, 0, 0);
-            const rendu = ed.basculerSilence();          // déjà un silence : rien à faire
-            return { rendu, pile: ed.peutAnnuler() };
+            ed.basculerSilence();                        // une pause est déjà là : on la passe, rien n'est écrit
+            const mesure = ed.curseur.mesure, pile = ed.peutAnnuler();
+            ed.dureeCourante = { valeur: 8, points: 0, nolet: null };
+            ed.basculerSilence();                        // un demi-soupir là où il y avait une pause : ça, c'est écrit
+            return { mesure, pile, ecrit: ed.peutAnnuler() && ed.partition.mesures[1].voix[0].evenements[0].duree.valeur === 8 };
         });
-        check(pileVide.rendu === false && pileVide.pile === false,
+        check(pileVide.mesure === 1 && pileVide.pile === false && pileVide.ecrit,
             'un R qui ne change rien n\'empile rien dans l\'historique : sans quoi un Ctrl+Z ne ferait '
             + 'RIEN de visible, et il faudrait deviner combien de fois le presser');
 

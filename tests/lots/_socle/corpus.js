@@ -30,6 +30,14 @@ const MORCEAUX = {
     rythmes: { instrument: 'guitare', tempo: 96, mesures: ['8t:0/0 8t:0/2 8t:0/3 8t:0/5 8t:0/3 8t:0/2 4:0/0 4:r', '4.:1/1 8:1/3 4.:1/0 8:2/2', '16:2/0 16:2/2 16:2/4 16:2/5 8:r 8:2/4 8.:1/0 16:1/1 4:1/3', '4:r 8:0/7 8:r 2:0/5'] },
     accords: { instrument: 'guitare', tempo: 100, mesures: ['2:5/3+4/2+3/0+2/0+1/0+0/3 2:4/3+3/2+2/0+1/1+0/0', '4:3/0+2/2+1/3+0/2 4:3/0+2/2+1/1+0/1 2:5/0+4/2+3/2+2/1+1/0+0/0'] },
     basse: { instrument: 'basse4', tempo: 100, mesures: ['4:3/0 4:3/3 4:2/0 4:2/2', '8:3/5 8:3/5 8:2/7 8:2/5 4:1/7 4:0/5'] },
+    // LA PARTITION QU'UN UTILISATEUR N'ARRIVAIT PAS À RECOPIER (25/12) : silences pointés, doubles isolées, étouffées, piqués. Voir 1-ecriture/recopie.spec.js.
+    recopie: { instrument: 'basse4', tempo: 100, armure: 4, mesures: [
+        '16:2/4 16:2/4 8:r 8.:r 16:2/2 16:2/4 16:2/4 4.:r',
+        '8.:r 16:2/2 16:2/4 16:2/2 16:3/4 8.:3/0 8:3/2!s 8:3/4!s 8:2/4!s',
+        '8:3/2!s 8.:r 16:3/4 16:3/5 16:r 8:1/6!s 8:r 8:1/2 16:2/4 16:1/2',
+        '8:1/4 8:3/2 8:r 16:3/0x 16:3/2 16:r 16:3/0x 8:3/4!s 8:3/5!s 8:2/2!s',
+        '16:2/4 16:2/4 8:r 8.:r 16:2/2 16:2/4 16:2/4 4.:r',
+        '8.:r 16:2/2 16:2/4 16:2/2 16:3/4 8.:3/0 8:3/2!s 8:3/4!s 8:2/4!s'] },
     piano: { instrument: 'piano', tempo: 100, mesures: [['4:60 4:64 4:67 4:72', '2:48 2:43'], ['8:76 8:74 8:72 8:71 2:72+76+79', '1:36+48']] },
     deux_voix: { instrument: 'guitare', tempo: 90, mesures: [['4:0/3 4:0/5 4:0/7 4:0/8', '2:4/0 2:5/3'], ['2:0/7 2:0/3', '1:5/0']] },
     ternaire: { instrument: 'guitare', tempo: 120, ternaire: true, mesures: ['8:2/2 8:2/5 8:1/3 8:1/5 8:0/3 8:0/5 4:0/3', '4:1/5 8:1/3 8:2/5 2:2/2'] },

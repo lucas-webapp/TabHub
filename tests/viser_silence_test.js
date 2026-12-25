@@ -153,8 +153,8 @@ const { check, exiger, plan, bilan } = creerHarnais('viser dans un silence');
         await page.waitForTimeout(200);
         const triolet = await page.evaluate(() => {
             const a = window.app.page.ancrages.evenements.find(e => e.mesure === 0 && e.evenement === 1 && e.voix === 0);
-            // Un point aux deux tiers de la largeur du silence qui suit le triolet.
-            return window.app._decalageDansSilence(a, a.xDebut + (a.xFin - a.xDebut) * 0.45);
+            // Un point passé le signe du silence (dessiné vers 42 %, et qui, lui, vise le début) : au-delà de la moitié.
+            return window.app._decalageDansSilence(a, a.xDebut + (a.xFin - a.xDebut) * 0.6);
         });
         check(Math.abs(triolet - 1 / 3) < 1e-6,
             `dans le silence qui suit une croche de triolet, le point visé se cale sur un TIERS de temps `

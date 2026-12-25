@@ -65,6 +65,9 @@ const { check, exiger, plan, bilan } = creerHarnais('note fantôme : une écritu
         exiger(avant.note === null, 'au départ, aucune note sous le curseur (case vide)');
         await b.evaluate(e => e.click());
         await page.waitForTimeout(200);
+        // L'étouffée avance comme une case (25/12) : on revient dessus pour l'inspecter.
+        const dessus = () => page.evaluate(() => window.app.editeur.placerCurseur(0, 0, 0, 0));
+        await dessus(); await page.waitForTimeout(100);
         const apres = await etatNote();
         exiger(apres.note !== null && apres.note.ghost === true,
             'un appui sur une case VIDE écrit une note fantôme (avant : rien ne se passait du tout)');
@@ -76,7 +79,7 @@ const { check, exiger, plan, bilan } = creerHarnais('note fantôme : une écritu
         await b.evaluate(e => e.click());
         await page.waitForTimeout(200);
         const retire = await etatNote();
-        check(retire.note !== null && retire.note.ghost === false, 'un second appui retire le fantôme');
+        check(retire.note !== null && retire.note.ghost === false, 'un second appui, revenu dessus, retire le fantôme');
         check(retire.actif === false, 'et le bouton s\'éteint avec lui');
 
         // --- 4. Taper une CASE sur un fantôme le change en note ordinaire ---------------------------
@@ -91,7 +94,7 @@ const { check, exiger, plan, bilan } = creerHarnais('note fantôme : une écritu
         await page.waitForTimeout(120);
         // On revient sur la case : le chiffre a fait avancer le curseur (avance automatique), et
         // c'est bien la note écrite qu'on vient inspecter juste après.
-        await page.evaluate(() => { const ed = window.app.editeur; ed.saisirChiffre(5); ed.placerCurseur(0, 0, 0, 0); });
+        await page.evaluate(() => { const ed = window.app.editeur; ed.placerCurseur(0, 0, 0, 0); ed.saisirChiffre(5); ed.placerCurseur(0, 0, 0, 0); });
         await page.waitForTimeout(200);
         const enchaine = await etatNote();
         check(enchaine.note !== null && enchaine.note.frette === 5 && !enchaine.note.ghost

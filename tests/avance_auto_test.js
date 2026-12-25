@@ -179,7 +179,7 @@ const { check, exiger, plan, bilan } = creerHarnais('avance automatique');
             'et l\'ancienne façon d\'écrire — chiffre, flèche, chiffre, flèche — donne exactement le même résultat');
 
         // =====================================================================================
-        // G. LES COMMANDES QUI S'APPUIENT SUR saisirChiffre NE DOIVENT PAS AVANCER
+        // G. L'ÉTOUFFÉE AVANCE COMME UNE CASE
         // =====================================================================================
         // TROUVÉ PAR UN BANC, au premier essai : `poserGhost` écrit sa note de support par
         // `saisirChiffre(0)`, puis relit `noteCourante()` pour la marquer fantôme. Avec l'avance,
@@ -189,12 +189,13 @@ const { check, exiger, plan, bilan } = creerHarnais('avance automatique');
         const e0 = ed11.partition.mesures[0].voix[0].evenements[0];
         check(e0.notes.length === 1 && e0.notes[0].ghost === true,
             'le bouton « ✕ » pose bien une note fantôme, malgré l\'avance');
-        check(ed11.curseur.evenement === 0,
-            `et n'avance PAS (${pos(ed11)}) : c'est une bascule, le second appui la retire, il faut `
-            + 'être resté dessus');
-        ed11.poserGhost();
+        // 25/12 : elle n'avançait pas, et « ✕ » puis « 2 » remplaçait l'étouffée par la case 2 au lieu d'écrire les deux.
+        ed11.saisirChiffre(2);
+        check(cases(ed11).startsWith('0:0 0:2') && e0.notes[0].ghost === true,
+            `puis avance : « ✕ » et « 2 » écrivent deux notes (${cases(ed11)}, ${pos(ed11)})`);
+        ed11.placerCurseur(0, 0, 0, 0); ed11.poserGhost();
         check(ed11.partition.mesures[0].voix[0].evenements[0].notes[0].ghost === false,
-            'ce second appui la retire bien');
+            'et revenir dessus pour appuyer encore la retire bien');
 
         check(true, 'toutes les vérifications se sont exécutées sans exception');
     } catch (err) {

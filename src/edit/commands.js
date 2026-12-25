@@ -24,7 +24,7 @@ import {
 } from '../model/score.js';
 import { dureeEnNoires, noiresParMesure, uniteDeGroupement, estComposee, groupesValides, uniteTempo, UNITES_TEMPO, VALEURS_FIGURES } from '../model/duration.js';
 import { INSTRUMENTS, accordageParDefaut, accordagePredefini, identifierAccordage, hauteurDeCase } from '../model/instruments.js';
-import { silencesAlignes } from '../model/rythme.js';
+import { silencesAlignes, grilleDeMesure } from '../model/rythme.js';
 
 /** Position d'un évènement DANS SA VOIX, en noires depuis la barre de mesure. Le pendant de
  *  score.js#positionDansMesure pour les endroits qui n'ont sous la main qu'une VOIX — parfois
@@ -43,6 +43,9 @@ export const DELAI_DEUXIEME_CHIFFRE = 950;
  *  case 10, au pavé comme au clavier (défaut T1-1, puis demande de l'utilisateur pour le clavier). Délai plus court : deux notes
  *  tapées posément restent deux notes. */
 export const DELAI_ENCHAINE = 500;
+/** APRÈS UN 2, IL FAUT ALLER PLUS VITE. Les cases 20 à 24 sont rares, alors qu'un 2 suivi d'un 0, 3 ou 4 sur la même corde est partout (une ligne
+ *  de basse « 2 4 2 » recopiée à bonne allure écrivait la case 24). Un vrai « 22 » se tape d'un seul élan, bien en deçà. */
+export const DELAI_ENCHAINE_VINGT = 300;
 
 export class Editeur {
     constructor(partition = null) {
@@ -145,6 +148,8 @@ export class Editeur {
      * rien n'y change, et un balayage complet à chaque déplacement de curseur se paierait pour rien.
      */
     prevenir(raison = 'edition') {
+        if (raison !== 'edition' && raison !== 'saisie') this.visee = null;
+        if (raison !== 'edition' && raison !== 'saisie') this._derniereEcrite = null;
         if (raison === 'edition' || raison === 'saisie' || raison === 'document') {
             const n = this._nettoyerLiens();
             if (n) this.derniersLiensRetires = n;
@@ -229,6 +234,7 @@ export class Editeur {
      * sans ça, défaire « case 12 » demanderait deux Ctrl+Z, dont le premier laisserait « case 1 ».
      */
     memoriser(fusion = null) {
+        this.visee = this._derniereEcrite = null;       // tout geste qui écrit les périme ; ceux qui y tiennent les reposent après coup
         // PENDANT UN LOT, ON N'EMPILE QU'UNE FOIS. `repeterSurSelection` rejoue une commande
         // ordinaire sur chaque note choisie ; chacune appelle `memoriser` comme elle le fait
         // toujours, et huit notes donneraient huit points d'annulation pour UN seul geste — il
@@ -443,6 +449,19 @@ export class Editeur {
         // disponible de cette mesure-là — dans l'immense majorité des cas la voix 0, toujours
         // présente. C'est ce petit repli qui permet à un simple « → » de continuer naturellement
         // sur la mélodie quand on sort d'une mesure à deux voix vers une mesure qui n'en a qu'une.
+        // DANS UN SILENCE OÙ L'ON A CLIQUÉ, la flèche avance d'une figure à l'intérieur : c'est ainsi qu'on atteint le quart de temps voulu, que le clic
+        // ait manqué de peu ou que le signe du silence soit dessiné dessus. PENDANT QU'ON ÉCRIT aussi : « 5 », flèche, « 7 » laisse un silence de la figure
+        // choisie, pas tout le vide qui reste. Arrivé là autrement, ou dans une mesure vide, elle passe à l'évènement d'après, comme toujours.
+        const vise = this._viseeIci(), ecrit = this._venuToutSeul() && this.voixCourante().evenements.some(e => e.notes.length);
+        if ((vise || ecrit || this.curseur.decalage > 1e-9) && this._surSilence()) {
+            const d = (this.curseur.decalage || 0) + delta * (vise ? this._pasDeVisee() : dureeEnNoires(this.dureeCourante));
+            if ((d > -1e-9 && (delta > 0 || this.curseur.decalage > 1e-9)) && d < dureeEnNoires(this.evenementCourant().duree) - 1e-9) {
+                this.curseur.decalage = d > 1e-9 ? d : 0;
+                this.prevenir('curseur');
+                if (vise) this.visee = { ...vise, brut: d };
+                return true;
+            }
+        }
         const iVoixPreferee = this.curseur.voix;
         const voixDe = (indexMesure) => {
             const m = this.partition.mesures[indexMesure];
@@ -519,12 +538,14 @@ export class Editeur {
         this.prevenir('curseur');
     }
 
-    placerCurseur(mesure, evenement, corde, voix, decalage = 0) {
+    /** `brut` : le point cliqué dans un silence, avant calage (voir _choisirFigure). */
+    placerCurseur(mesure, evenement, corde, voix, decalage = 0, brut = null) {
         this.curseur = { mesure, voix: voix ?? this.curseur.voix, evenement,
                          corde: corde ?? this.curseur.corde, decalage: decalage || 0 };
         this.corrigerCurseur();
         this._dernierChiffre = null;
         this.prevenir('curseur');
+        this.visee = brut === null ? null : { mesure: this.curseur.mesure, evenement: this.curseur.evenement, voix: this.curseur.voix, brut };
     }
 
     // -- Voix ------------------------------------------------------------------------------------
@@ -743,6 +764,7 @@ export class Editeur {
         }
         const fusion = 'saisie-' + c.mesure + '-' + c.evenement + '-' + c.corde + (scinde ? '-s' : '');
 
+        const prete = this._figurePrete();
         // L'ORDRE COMPTE : on mémorise l'état AVANT la scission, sinon un Ctrl+Z laisserait le
         // silence coupé en deux derrière lui — la trace d'un geste qu'on vient d'annuler.
         this.memoriser(fusion);
@@ -750,6 +772,7 @@ export class Editeur {
         const cible = { mesure: c.mesure, voix: c.voix, evenement: c.evenement, corde: c.corde };
         const evenement = this.partition.mesures[cible.mesure]?.voix[cible.voix]?.evenements[cible.evenement];
         if (!evenement) return null;
+        const figure = { ...(prete ? this.dureeCourante : this.dureeVisee()) };
         evenement.silence = false;
         const existante = evenement.notes.find(n => n.corde === cible.corde);
         // REDÉFINIR une case efface la marque « hors du manche » posée par une transposition (voir
@@ -796,7 +819,7 @@ export class Editeur {
         if ((rythmeImpose || enchaine) && evenement.lienSuivant) this._prolongerLiaison(evenement, cible.corde, frette);
         // La durée collante s'applique à un évènement encore VIERGE seulement : retaper une case sur
         // un accord déjà écrit ne doit pas en changer le rythme.
-        if (evenement.notes.length === 1 && !enchaine && !rythmeImpose) {
+        if ((evenement.notes.length === 1 && !existante || prete) && !enchaine && !rythmeImpose) {
             // REDIMENSIONNE à la durée courante plutôt que d'écraser le champ tel quel : un silence
             // vierge n'a AUCUNE raison de faire déjà la bonne taille (une mesure neuve, par exemple,
             // n'est qu'UN silence couvrant toute la mesure — bien plus grand qu'une croche). Écraser
@@ -816,7 +839,7 @@ export class Editeur {
             // montrait le bouton actif et ce qui apparaissait sur la partition, sans le moindre
             // message. On croyait avoir écrit une blanche. Désormais la blanche s'écrit vraiment, et
             // si la mesure n'avait pas la place, elle le DIT (voir main.js#surChangementEditeur).
-            this._essaierNouvelleDuree({ ...this.dureeCourante }, { dejaMemorise: true });
+            this._essaierNouvelleDuree(figure, { dejaMemorise: true });
             this.derniereErreur = null;
         }
         // L'AVANCE AUTOMATIQUE — après l'écriture et le redimensionnement, jamais avant.
@@ -839,6 +862,7 @@ export class Editeur {
         // ET ELLE FAIT GRANDIR LE MORCEAU quand elle arrive au bout (voir _avancerApresSaisie).
         if (!enchaine && this.avanceAuto) this._avancerApresSaisie();
         this._dernierChiffre = { temps: maintenant, cible, valeur: frette, apres: enchaine ? null : { ...this.curseur } };
+        this._derniereEcrite = { cible, apres: { ...this.curseur } };
         this.prevenir('saisie');
         return frette;
     }
@@ -848,13 +872,13 @@ export class Editeur {
      * `saisirChiffre` la complète comme il sait le faire, et le curseur reprend sa place. Rend `null` si ce n'est pas un
      * enchaînement : tapé trop tard, curseur déplacé entre-temps, ou case hors du manche (« 2 » puis « 7 » : deux notes).
      *
-     * CE QUE ÇA COÛTE : deux notes 1 ou 2 suivies d'un chiffre, tapées en moins d'une demi-seconde, deviennent une case 10 à 24. Seuls
+     * CE QUE ÇA COÛTE : deux notes 1 ou 2 suivies d'un chiffre, tapées dans ce délai, deviennent une case 10 à 24. Seuls
      * ces deux premiers chiffres sont concernés (3 et plus sortent du manche), et le chiffre écrit se voit aussitôt.
      */
     _completerApresAvance(chiffre) {
         const p = this._dernierChiffre, c = this.curseur;
         const casesMax = INSTRUMENTS[this.partition.piste.instrument]?.casesMax ?? 24;
-        if (!p?.apres || !p.valeur || Date.now() - p.temps >= DELAI_ENCHAINE || p.valeur * 10 + chiffre > casesMax) return null;
+        if (!p?.apres || !p.valeur || Date.now() - p.temps >= (p.valeur === 2 ? DELAI_ENCHAINE_VINGT : DELAI_ENCHAINE) || p.valeur * 10 + chiffre > casesMax) return null;
         const pareil = ['mesure', 'voix', 'evenement', 'corde'].every(k => c[k] === p.apres[k]) && !(c.decalage > 1e-9) && !(p.apres.decalage > 1e-9);
         const surPlace = p.cible.mesure === c.mesure && p.cible.evenement === c.evenement;
         if (!pareil || surPlace) return null;
@@ -927,6 +951,7 @@ export class Editeur {
         this._scinderAuDecalage();
         const evenement = this.evenementCourant();
         if (!evenement) return false;
+        const figure = { ...this.dureeVisee() };
         const existante = evenement.notes.find(n => n.frette === midi);
         if (existante) {
             evenement.notes = evenement.notes.filter(n => n !== existante);
@@ -943,7 +968,7 @@ export class Editeur {
             // l'invariant de capacité dès la première hauteur cliquée, sans jamais redistribuer la
             // différence.
             if (evenement.notes.length === 1) {
-                this._essaierNouvelleDuree({ ...this.dureeCourante }, { dejaMemorise: true });
+                this._essaierNouvelleDuree(figure, { dejaMemorise: true });
                 this.derniereErreur = null;
             }
         }
@@ -1447,26 +1472,126 @@ export class Editeur {
         return true;
     }
 
-    /** Change la durée de l'évènement courant, et la retient pour les suivants. */
+    /**
+     * LA FIGURE QUI S'ÉCRIRAIT ICI, et celle que la palette allume : une seule réponse pour les deux.
+     *
+     * CE QUE ÇA CORRIGE (25/12, une ligne de basse impossible à recopier). La palette lisait la valeur dans `dureeCourante` et le POINT sur
+     * l'évènement sous le curseur. Après un demi-soupir pointé, on choisissait « double » : le bouton du point était éteint, et il s'écrivait
+     * des doubles POINTÉES. Et rappuyer sur le point ne l'enlevait pas : il basculait celui du silence, jamais celui qu'on allait écrire.
+     */
+    dureeVisee() {
+        const e = this.evenementCourant(), d = this.dureeCourante;
+        if (!e) return d;
+        if (!e.silence && e.notes.length) return this._figurePrete() ? d : e.duree;
+        if (e.aRemplir) return e.duree;
+        // La case vide d'un triolet s'écrit en triolet, même si l'on est passé par une figure ordinaire entre-temps.
+        const n = e.duree.nolet;
+        return n && (d.nolet?.dans !== n.dans || d.nolet?.valent !== n.valent) ? e.duree : d;
+    }
+
+    /**
+     * LE CURSEUR EST VENU ICI TOUT SEUL, poussé par la note qu'on vient d'écrire. Tant que l'utilisateur ne l'a pas déplacé lui-même, il pense à ce
+     * qu'il ÉCRIT, pas à ce qu'il y a dessous : un effet va à la note qu'il vient d'écrire, une figure prépare la prochaine.
+     */
+    _venuToutSeul() {
+        const d = this._derniereEcrite, c = this.curseur;
+        return !!d && !(c.decalage > 1e-9) && ['mesure', 'voix', 'evenement'].every(k => c[k] === d.apres[k]) && !['mesure', 'voix', 'evenement'].every(k => c[k] === d.cible[k]);
+    }
+
+    /** Une figure choisie alors que le curseur était venu tout seul sur une note DÉJÀ ÉCRITE : elle attend la frappe, sans toucher à cette note. */
+    _figurePrete() { return !!this._derniereEcrite?.figure && this._venuToutSeul(); }
+
+    /** Le temps vide d'un seul tenant à partir du curseur, en noires. */
+    _videDevant() {
+        const evts = this.voixCourante().evenements;
+        let t = 0;
+        for (let i = this.curseur.evenement; i < evts.length && (evts[i].silence || !evts[i].notes.length); i++) t += dureeEnNoires(evts[i].duree);
+        return t - (this.curseur.decalage || 0);
+    }
+
+    /**
+     * Choisir une figure SUR UN SILENCE : on prépare ce qu'on va écrire. Le silence prend cette taille tant qu'il reste du vide pour le faire ;
+     * jamais au prix des notes qui le suivent, que choisir une figure n'a pas à pousser.
+     */
+    _choisirFigure(duree) {
+        this.derniereErreur = null;
+        this.dureeCourante = { ...duree };
+        const c = this.curseur, v = this._viseeIci(), ecrite = this._derniereEcrite;
+        // Le clic a visé un point DANS le silence : il se recale sur la nouvelle figure (viser le troisième quart d'un temps, puis choisir « double »).
+        if (v) c.decalage = this.decalageVise(v.mesure, v.evenement, v.voix, v.brut);
+        if (!(c.decalage > 1e-9) && dureeEnNoires(duree) <= this._videDevant() + 1e-9
+            && Math.abs(dureeEnNoires(duree) - dureeEnNoires(this.evenementCourant().duree)) > 1e-9) this._essaierNouvelleDuree({ ...duree });
+        this.derniereErreur = null;
+        this.visee = v;                     // le même clic, tant qu'on hésite entre deux figures
+        this._derniereEcrite = ecrite;
+        this.prevenir('edition');
+        return true;
+    }
+
+    /** Le clic qui a mené le curseur dans ce silence, ou `null` s'il y est venu autrement. */
+    _viseeIci() { const c = this.curseur, v = this.visee; return v && v.mesure === c.mesure && v.evenement === c.evenement && v.voix === c.voix ? v : null; }
+
+    /** Le pas de la visée : la figure choisie ; pointée, elle commence ou finit sur la moitié de sa figure simple (une croche pointée, sur une double). */
+    _pasDeVisee() { const d = this.dureeCourante; return d.points ? dureeEnNoires({ ...d, points: 0 }) / 2 : dureeEnNoires(d); }
+
+    /**
+     * Où tombe, sur la grille de la mesure, un point visé à `brut` noires du début d'un silence. Zéro sur une note, ou dans la première cellule.
+     *
+     * LA GRILLE DE VISÉE EST PLUS FINE QUE CELLE D'ÉCRITURE : `grilleDeMesure` choisit la subdivision la plus GROSSIÈRE possible, où un temps
+     * que rien ne coupe n'a que ses deux bords. LA FIGURE CHOISIE TRANCHE : une double permet de viser les doubles, une croche POINTÉE aussi
+     * (elle commence ou finit sur une double). Un temps en triolet reste visable par tiers.
+     */
+    decalageVise(iMesure, iEvenement, iVoix, brut) {
+        const mesure = this.partition.mesures[iMesure], voix = mesure?.voix[iVoix], e = voix?.evenements[iEvenement];
+        if (!e || !(e.silence || !e.notes.length)) return 0;
+        const total = dureeEnNoires(e.duree), debut = positionDe(voix, iEvenement);
+        const temps = grilleDeMesure(signatureEffective(this.partition, iMesure), voix.evenements, [debut, debut + total]);
+        const t = temps.find(x => debut + brut < x.debut + x.duree - 1e-9) || temps[temps.length - 1];
+        if (!t) return 0;
+        const pas = this._pasDeVisee();
+        const k = Math.round(t.duree / pas);
+        const sub = k >= 1 && Math.abs(t.duree / k - pas) < 1e-6 ? Math.max(t.sub, k) : t.sub;
+        const cellule = t.duree / sub;
+        let decalage = t.debut + Math.round((debut + brut - t.debut) / cellule) * cellule - debut;
+        // LE BORD DE FIN N'EST PAS CELUI DU DÉBUT : cliquer tout au bout d'un silence ramenait à son commencement. On vise la dernière cellule.
+        if (decalage > total - 1e-9) decalage -= cellule;
+        return decalage > 1e-9 ? decalage : 0;
+    }
+
+    /**
+     * Change la figure sous le curseur, et la retient pour les suivantes. CHOISIR UNE FIGURE LA DONNE SANS POINT, comme dans les autres éditeurs :
+     * sinon le point d'une croche passait à la double suivante. Le triolet, lui, appartient à sa case : on ne le défait pas en changeant de figure.
+     */
     appliquerDuree(valeur) {
         this._chiffreClos();
         if (!VALEURS_FIGURES.includes(valeur)) return false;
-        const nouvelleDuree = { ...this.evenementCourant().duree, valeur };
-        if (!this._essaierNouvelleDuree(nouvelleDuree)) return false;
-        this.dureeCourante = { ...this.dureeCourante, valeur };
+        const e = this.evenementCourant();
+        const duree = { valeur, points: 0, nolet: e.duree.nolet ? { ...e.duree.nolet } : null };
+        return this._donnerFigure(duree);
+    }
+
+    _donnerFigure(duree) {
+        if (this._surSilence()) return this._choisirFigure(duree);
+        if (this._venuToutSeul()) {
+            this._derniereEcrite.figure = true;
+            this.dureeCourante = { ...duree };
+            this.prevenir('edition');
+            return true;
+        }
+        if (!this._essaierNouvelleDuree(duree)) return false;
+        this.dureeCourante = { ...duree };
         this.prevenir('edition');
         return true;
     }
 
     basculerPoint() {
         this._chiffreClos();
-        const points = this.evenementCourant().duree.points ? 0 : 1;
-        const nouvelleDuree = { ...this.evenementCourant().duree, points };
-        if (!this._essaierNouvelleDuree(nouvelleDuree)) return false;
-        this.dureeCourante.points = points;
-        this.prevenir('edition');
-        return true;
+        const visee = this.dureeVisee();
+        return this._donnerFigure({ ...visee, points: visee.points ? 0 : 1 });
     }
+
+    /** Un silence ordinaire (pas une case de rythme imposé, qui garde sa durée). */
+    _surSilence() { const e = this.evenementCourant(); return !!e && (e.silence || !e.notes.length); }
 
     /** Triolet : trois notes dans le temps de deux. Rebasculer revient à la division binaire. */
     /**
@@ -1494,6 +1619,8 @@ export class Editeur {
         this.derniereErreur = null;
         // EN 6/8, LE TEMPS EST DÉJÀ EN TROIS : sur une noire pointée, la division qui manque est le DUOLET (deux pour trois).
         const e = this.voixCourante()?.evenements[this.curseur.evenement];
+        // Le triolet est RESTÉ sur la palette après le dernier : l'éteindre ne découpe pas le silence où l'on se trouve.
+        if (e && this._surSilence() && !e.duree.nolet && this.dureeCourante.nolet) return this._choisirFigure({ ...this.dureeCourante, nolet: null });
         const duolet = e && !e.duree.nolet && e.duree.points && estComposee(signatureEffective(this.partition, this.curseur.mesure));
         return duolet ? this.poserNolet(2, 3) : this.poserNolet(3, 2);
     }
@@ -1616,7 +1743,11 @@ export class Editeur {
         // « Silence » de la palette s'éteignait, puisqu'il lit `silence`. La partition disait
         // « silence », la barre d'outils disait « pas un silence », et il fallait TROIS frappes pour
         // revenir à un état nommable. Pour retrouver une note, on tape sa case — c'est le geste.
-        if (e.silence && !e.notes.length) return false;
+        //
+        // MAIS ON ÉCRIT AUSSI DES SILENCES, comme on écrit des notes : sur une place déjà vide, ce bouton pose un silence de la figure choisie et
+        // passe à la suite (25/12 : il ne faisait rien du tout, et rien ne permettait d'enchaîner « deux doubles, un demi-soupir, un demi-soupir
+        // pointé »). Sur une sélection, en revanche, on ne déplace rien.
+        if (e.silence && !e.notes.length) return this._enLot ? false : this._ecrireSilence();
         this.memoriser();
         // Un silence QUI PORTE ENCORE DES NOTES ne devrait pas exister ; s'il s'en trouve un (vieux
         // fichier, collage d'une version antérieure), on le répare plutôt que de le recopier.
@@ -1630,6 +1761,24 @@ export class Editeur {
             this._fusionnerSilences();
         }
         this.prevenir('edition');
+    }
+
+    /** Un silence de la figure visée, puis on avance. Les notes qui suivent ne bougent pas : s'il y a moins de vide que la figure, on le passe tel quel. */
+    _ecrireSilence() {
+        const c = this.curseur, vise = this.evenementCourant(), duree = { ...this.dureeVisee() }, d = dureeEnNoires(duree);
+        const tient = !vise.aRemplir && d <= this._videDevant() + 1e-9;
+        // UN SILENCE DÉJÀ LÀ, ET DE LA BONNE TAILLE : on le passe seulement. Rien n'a changé, il n'y a donc rien à annuler.
+        const change = vise.aRemplir || c.decalage > 1e-9 || (tient && Math.abs(d - dureeEnNoires(vise.duree)) > 1e-9);
+        const auBout = this.avanceAuto && c.mesure === this.partition.mesures.length - 1 && c.evenement === this.voixCourante().evenements.length - 1;
+        if (change || auBout) this.memoriser();
+        this._scinderAuDecalage();
+        if (vise.aRemplir) vise.aRemplir = false;
+        else if (change && tient) this._essaierNouvelleDuree(duree, { dejaMemorise: true });
+        this.derniereErreur = null;
+        this._dernierChiffre = null;
+        if (this.avanceAuto) this._avancerApresSaisie();
+        this.prevenir('edition');
+        return true;
     }
 
     // -- Structure ---------------------------------------------------------------------------------
@@ -2906,6 +3055,35 @@ export class Editeur {
 
     // -- Effets --------------------------------------------------------------------------------------
 
+    /**
+     * L'AVANCE A DÉJÀ QUITTÉ LA NOTE quand on veut lui donner un effet : « 4 », puis « piqué ». Tant que le curseur attend là où elle l'a posé, un
+     * effet vise donc la note qu'on vient d'écrire. Il ne se passait rien, ou l'effet se posait sur le silence, ou sur la note d'après.
+     */
+    _derniereNote() {
+        if (!this._venuToutSeul()) return null;
+        const d = this._derniereEcrite;
+        const e = this.partition.mesures[d.cible.mesure]?.voix[d.cible.voix]?.evenements[d.cible.evenement];
+        const note = e?.notes.find(n => n.corde === d.cible.corde);
+        return note ? { cible: d.cible, evenement: e, note } : null;
+    }
+
+    /** Ce que visent les effets, pour que leurs boutons s'allument sur la bonne note. */
+    evenementVise() { return this._derniereNote()?.evenement || this.evenementCourant(); }
+    noteVisee() { return this._derniereNote()?.note || this.noteCourante(); }
+
+    /** Joue `faire` sur cette note-là, sans que le curseur bouge à l'écran. */
+    surNoteVisee(faire) {
+        const n = this._derniereNote();
+        if (!n) return faire();
+        const retour = { ...this.curseur }, prevenir = this.prevenir, ecrite = this._derniereEcrite;
+        this.prevenir = () => {};
+        let r;
+        try { Object.assign(this.curseur, n.cible, { decalage: 0 }); r = faire(); } finally { this.prevenir = prevenir; Object.assign(this.curseur, retour); }
+        this._derniereEcrite = ecrite;
+        this.prevenir('edition');
+        return r;
+    }
+
     /** Effets portés par l'évènement entier (palm mute, accent, staccato). */
     basculerEffetEvenement(nom) {
         this.memoriser();
@@ -2968,7 +3146,7 @@ export class Editeur {
         // reconnaissent, et il s'écrivait jusque dans le fichier sans qu'un seul pixel le signale.
         if (!LIENS[lien]) return false;
         const note = this.noteCourante();
-        if (!note) return false;
+        if (!note) { this.derniereErreur = 'Une liaison part d\'une note : mets d\'abord le curseur dessus.'; return false; }
         if (note.lien !== lien && !this._cibleDeLiaison(note, lien)) {
             // LA PROLONGATION ÉCRIT SA NOTE D'ARRIVÉE. C'est le geste le plus courant qu'on fasse
             // avec une liaison — tenir une note par-dessus la barre de mesure —, et il était refusé
@@ -3075,15 +3253,9 @@ export class Editeur {
         // Rien ici : on l'écrit. `saisirChiffre` renvoie null quand il a refusé (piano) — il a alors
         // déjà posé `derniereErreur`, rien à ajouter.
         //
-        // ET L'AVANCE AUTOMATIQUE EST SUSPENDUE LE TEMPS DE CET APPEL. `saisirChiffre` déplace le
-        // curseur quand elle est active (voir son docblock) ; or la ligne suivante relit
-        // `noteCourante()` pour marquer la note qu'on vient d'écrire. Sans cette suspension, elle
-        // désignait déjà la case SUIVANTE et le fantôme n'était jamais posé — le bouton « ✕ » ne
-        // faisait plus rien du tout. Trouvé par le banc au premier essai, et c'est précisément ce
-        // qu'on attend d'un banc qui rejoue le geste réel.
-        //
-        // UN BOUTON À BASCULE NE DOIT PAS AVANCER DE TOUTE FAÇON : le second appui retire le
-        // fantôme, et il faut être resté dessus pour ça.
+        // ET L'AVANCE AUTOMATIQUE EST SUSPENDUE LE TEMPS DE CET APPEL : la ligne d'après relit la note qu'on vient d'écrire, et le curseur
+        // l'aurait déjà quittée. ELLE A LIEU ENSUITE, comme pour n'importe quelle case. On y restait posé, et le chiffre suivant remplaçait
+        // l'étouffée au lieu d'écrire la note d'après.
         const avance = this.avanceAuto;
         this.avanceAuto = false;
         const pose = this.saisirChiffre(0);
@@ -3092,6 +3264,9 @@ export class Editeur {
         const posee = this.noteCourante();
         if (!posee) return false;
         posee.ghost = true;
+        const cible = { mesure: this.curseur.mesure, voix: this.curseur.voix, evenement: this.curseur.evenement, corde: this.curseur.corde };
+        if (avance) this._avancerApresSaisie();
+        this._derniereEcrite = { cible, apres: { ...this.curseur } };
         // Le « 0 » qui vient de servir de support ne doit PAS pouvoir s'enchaîner avec le chiffre
         // suivant (voir DELAI_DEUXIEME_CHIFFRE) : taper « ✕ » puis « 5 » veut dire une fantôme puis
         // la case 5, jamais la case 5 obtenue par « 05 ».

@@ -37,7 +37,6 @@ import * as Rythme from './ui/rythme.js';
 // La grille d'une mesure, déduite de ce qu'elle porte — la MÊME que celle sur laquelle l'éditeur
 // écrit ses silences (voir model/rythme.js). Un clic se cale donc exactement là où une figure
 // pourrait tomber, jamais entre deux.
-import { grilleDeMesure } from './model/rythme.js';
 import { icone } from './ui/icons.js';
 import { mettreEnPage, pasDeLaPosition, CLEFS } from './engine/layout.js';
 import { rendreSvg, PALETTE } from './render/svg.js';
@@ -4887,7 +4886,7 @@ class TabHubApp {
             return { mesure: autre.mesure, evenement: autre.evenement, corde, voix: autre.voix, decalage: 0 };
         }
         return { mesure: cible.mesure, evenement: cible.evenement, corde, voix: cible.voix,
-                 decalage: this._decalageDansSilence(cible, x) };
+                 decalage: this._decalageDansSilence(cible, x), brut: this._brutDansSilence(cible, x) };
     }
 
     /**
@@ -4913,46 +4912,19 @@ class TabHubApp {
      * vise bien le second.
      */
     _decalageDansSilence(ancre, x) {
-        const ref = ancre.ref;
-        if (!ref || !(ref.silence || !ref.notes.length)) return 0;
+        const brut = this._brutDansSilence(ancre, x);
+        return brut === null ? 0 : this.editeur.decalageVise(ancre.mesure, ancre.evenement, ancre.voix, brut);
+    }
+
+    /** Le point cliqué lui-même, en noires depuis le début du silence, avant tout calage : la figure choisie APRÈS le clic le recalera (`null` sur une note). */
+    _brutDansSilence(ancre, x) {
+        const ref = ancre.ref, largeur = ancre.xFin - ancre.xDebut;
+        if (!ref || !(ref.silence || !ref.notes.length) || !(largeur > 0)) return null;
+        // SUR LE DESSIN DU SILENCE, c'est ce silence qu'on vise, donc son début. Son signe est gravé à 42 % de sa place : cliquer dessus tombait
+        // un quart de temps ou un temps trop loin, et la note s'écrivait après un bout de silence dont on ne voulait pas.
+        if (Math.abs(x - ancre.x) < Math.min(0.8 * this.page.geo.S, 0.15 * largeur)) return 0;
         const total = dureeEnNoires(ref.duree);
-        const largeur = ancre.xFin - ancre.xDebut;
-        if (!(total > 0) || !(largeur > 0)) return 0;
-        const brut = Math.max(0, Math.min(total, ((x - ancre.xDebut) / largeur) * total));
-        const partition = this.editeur.partition;
-        const mesure = partition.mesures[ancre.mesure];
-        const voix = mesure?.voix[ancre.voix];
-        if (!voix) return 0;
-        const debut = positionDansMesure(mesure, ancre.evenement, ancre.voix);
-        const temps = grilleDeMesure(signatureEffective(partition, ancre.mesure), voix.evenements,
-                                     [debut, debut + total]);
-        const t = temps.find(tp => debut + brut < tp.debut + tp.duree - 1e-9) || temps[temps.length - 1];
-        if (!t) return 0;
-        // LA GRILLE DE VISÉE EST PLUS FINE QUE CELLE D'ÉCRITURE, et il a fallu le mesurer pour le
-        // comprendre. `grilleDeMesure` choisit la subdivision la plus GROSSIÈRE qui honore les
-        // frontières présentes — c'est ce qu'il faut pour écrire un silence en aussi peu de figures
-        // que possible. Mais un temps que rien ne coupe y vaut « sub 1 » : ses seules positions sont
-        // ses deux bords, et l'on ne pouvait plus rien viser à l'intérieur. Mesuré : un clic aux
-        // trois quarts d'un silence d'un temps rendait un décalage de zéro.
-        //
-        // LA DURÉE DE LA PALETTE TRANCHE : on s'apprête à écrire cette figure-là, donc on peut viser
-        // partout où elle tombe. Une croche choisie permet de viser les croches, une double les
-        // doubles. Le temps garde sa subdivision déduite si elle est PLUS fine (un temps en triolet
-        // reste visable par tiers même si la palette est sur la croche), et la figure de la palette
-        // n'est retenue que si elle divise le temps exactement — une croche pointée ne quadrille pas
-        // une noire.
-        const dureePalette = dureeEnNoires(this.editeur.dureeCourante);
-        let sub = t.sub;
-        if (dureePalette > 1e-9) {
-            const k = Math.round(t.duree / dureePalette);
-            if (k >= 1 && Math.abs(t.duree / k - dureePalette) < 1e-6) sub = Math.max(sub, k);
-        }
-        const cellule = t.duree / sub;
-        const cale = t.debut + Math.round((debut + brut - t.debut) / cellule) * cellule;
-        const decalage = cale - debut;
-        // Le tout premier et le tout dernier bord ne sont pas des décalages : l'un est l'évènement
-        // lui-même, l'autre appartient à celui qui suit.
-        return (decalage > 1e-9 && decalage < total - 1e-9) ? decalage : 0;
+        return Math.max(0, Math.min(total, ((x - ancre.xDebut) / largeur) * total));
     }
 
     /**
@@ -5020,7 +4992,7 @@ class TabHubApp {
             this.selectionMesures = { ancre, fin: cible.mesure };
             // Le curseur suit quand même : c'est lui qui dira où un collage tombe, et le laisser
             // derrière ferait d'un Ctrl+V un geste dont on ne saurait plus deviner la destination.
-            this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage);
+            this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage, cible.brut);
             this.dessiner();
             this.el.zone.focus();
             return;
@@ -5035,7 +5007,7 @@ class TabHubApp {
             this.editeur.placerCurseur(cible.mesure, 0, 0, 0);
             this.editeur.ajouterVoix();
         }
-        this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage);
+        this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage, cible.brut);
         if (auPiano) {
             this.editeur.saisirHauteur(cible.pitch);
             if (this.editeur.derniereErreur) { this.message(this.editeur.derniereErreur); this.editeur.derniereErreur = null; }
@@ -5113,7 +5085,7 @@ class TabHubApp {
         const cible = auPiano ? this.cibleDepuisClicPiano(evenement) : this.cibleDepuisClic(evenement);
         this.fermerMenuContextuel();
         if (!cible) return;
-        this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage);
+        this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage, cible.brut);
         // AU PIANO, le menu parle de la note touchée, ou de la plus proche : viser une tête au pixel près serait un exercice.
         if (auPiano) {
             const l = this.editeur.evenementCourant().notes.map((n) => n.frette).sort((a, b) => Math.abs(a - cible.pitch) - Math.abs(b - cible.pitch));
@@ -5490,7 +5462,7 @@ class TabHubApp {
      * on ne touche au document qu'une fois, à la fin — un seul Ctrl+Z pour tout défaire.
      */
     demarrerEtirement(cible) {
-        this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage);
+        this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage, cible.brut);
         const valeur = this.editeur.evenementCourant().duree.valeur;
         this._etirement = { indexDepart: VALEURS_FIGURES.indexOf(valeur), valeurVisee: valeur };
     }

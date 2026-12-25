@@ -59,6 +59,9 @@ const D = (valeur) => ({ valeur, points: 0, nolet: null });
  */
 const parLot = (faire) => (ed, actions) => ed.repeterSurSelection(faire, actions);
 
+/** Un effet : sur la sélection s'il y en a une, sinon sur la note visée, qui peut être celle qu'on vient d'écrire (voir Editeur.surNoteVisee). */
+const effet = (faire) => (ed, actions) => actions?.notesSelectionnees?.()?.length ? faire(ed, actions) : ed.surNoteVisee(() => faire(ed, actions));
+
 /** Visible seulement s'il y a des cordes : la palette relit ce prédicat à chaque changement d'instrument. */
 const surUnManche = ed => ed.partition.piste.accordage.cordes.length > 0;
 
@@ -103,7 +106,7 @@ export const ACTIONS = [
         touches: i === 0 ? [] : [],
         libelle: FIGURES[i].nom,
         groupe: 'duree', figure: valeur,
-        actif: ed => ed.dureeCourante.valeur === valeur,
+        actif: ed => ed.dureeVisee().valeur === valeur,
         faire: parLot(ed => ed.appliquerDuree(valeur)),
     })),
     { id: 'plusLong', touches: ['+', '='], libelle: 'Durée plus longue', palette: false, faire: parLot(ed => changerFigure(ed, -1)) },
@@ -115,10 +118,10 @@ export const ACTIONS = [
     // ne connaît lui-même ni glyphs.js ni icons.js : il ne fait que NOMMER la présentation, le rendu
     // reste entièrement du ressort de la couche ui/.
     { id: 'point', touches: ['.'], libelle: 'Note pointée', groupe: 'duree', apercu: { type: 'glyphe', nom: 'POINT' },
-      actif: ed => !!ed.evenementCourant().duree.points, faire: parLot(ed => ed.basculerPoint()) },
+      actif: ed => !!ed.dureeVisee().points, faire: parLot(ed => ed.basculerPoint()) },
     { id: 'triolet', touches: ['alt+3'], libelle: 'Triolet — ou duolet sur une figure pointée, en 6/8', groupe: 'duree', apercu: { type: 'glypheNolet', chiffre: 3 },
-      actif: ed => !!ed.evenementCourant().duree.nolet, faire: parLot(ed => ed.basculerTriolet()) },
-    { id: 'silence', touches: ['r'], libelle: 'Silence', groupe: 'duree', apercu: { type: 'silence', valeur: 4 },
+      actif: ed => !!ed.dureeVisee().nolet, faire: parLot(ed => ed.basculerTriolet()) },
+    { id: 'silence', touches: ['r'], libelle: 'Silence (de la figure choisie)', groupe: 'duree', apercu: { type: 'silence', valeur: 4 },
       actif: ed => ed.evenementCourant().silence, faire: parLot(ed => ed.basculerSilence()) },
     // L'AIDE RYTHMIQUE, DANS LE CADRE « DURÉE » et pas ailleurs (retour utilisateur : « je ne vois pas
     // le bouton de séquenceur pour indiquer le rythme, peux-tu me dire où il est ? » — il n'existait
@@ -153,27 +156,27 @@ export const ACTIONS = [
     // demi — l'amplitude était donc « difficile à définir » (retour utilisateur), pour ne pas dire
     // impossible. Quatre appuis successifs parcourent tout : ½ → full → 1½ → plus de bend.
     { id: 'bend', touches: ['b'], libelle: 'Bend (½ → full → 1½ → aucun)', groupe: 'effet', apercu: { type: 'icone', nom: 'bend' },
-      actif: ed => !!ed.noteCourante()?.bend, faire: ed => ed.bendSuivant() },
+      actif: ed => !!ed.noteVisee()?.bend, faire: effet(ed => ed.bendSuivant()) },
     { id: 'palmMute', touches: ['m'], libelle: 'Palm mute', groupe: 'effet', apercu: { type: 'texteLeger', texte: 'P.M.' },
-      actif: ed => ed.evenementCourant().palmMute, faire: parLot(ed => ed.basculerEffetEvenement('palmMute')) },
+      actif: ed => ed.evenementVise().palmMute, faire: effet(parLot(ed => ed.basculerEffetEvenement('palmMute'))) },
     { id: 'ghost', touches: ['x'], libelle: 'Note fantôme', groupe: 'effet', apercu: { type: 'glyphe', nom: 'TETE_CROIX' },
       actif: ed => !!ed.noteCourante()?.ghost, faire: ed => ed.poserGhost() },
     { id: 'accent', touches: ['a'], libelle: 'Accent', groupe: 'effet', apercu: { type: 'glyphe', nom: 'ACCENT_DESSUS' },
-      actif: ed => ed.evenementCourant().accent, faire: parLot(ed => ed.basculerEffetEvenement('accent')) },
+      actif: ed => ed.evenementVise().accent, faire: effet(parLot(ed => ed.basculerEffetEvenement('accent'))) },
     { id: 'staccato', touches: ['alt+s'], libelle: 'Staccato', groupe: 'effet', apercu: { type: 'glyphe', nom: 'STACCATO' },
-      actif: ed => ed.evenementCourant().staccato, faire: parLot(ed => ed.basculerEffetEvenement('staccato')) },
+      actif: ed => ed.evenementVise().staccato, faire: effet(parLot(ed => ed.basculerEffetEvenement('staccato'))) },
     // Les trois effets de MANCHE n'apparaissent pas au piano, où ils ne veulent rien dire. La touche O de l'harmonique est le petit rond
     // qu'on écrit au-dessus d'une corde effleurée ; T était pris par la liaison, d'où K pour le tapping.
     { id: 'vibrato', touches: ['v'], libelle: 'Vibrato', groupe: 'effet', apercu: { type: 'icone', nom: 'vibrato' }, palette: surUnManche,
-      actif: ed => !!ed.noteCourante()?.vibrato, faire: (ed, ui) => ed.basculerEffetNote('vibrato', ui?.notesSelectionnees?.()) },
+      actif: ed => !!ed.noteVisee()?.vibrato, faire: effet((ed, ui) => ed.basculerEffetNote('vibrato', ui?.notesSelectionnees?.())) },
     { id: 'harmonique', touches: ['o'], libelle: 'Harmonique (corde effleurée)', groupe: 'effet', apercu: { type: 'icone', nom: 'harmonique' }, palette: surUnManche,
-      actif: ed => !!ed.noteCourante()?.harmonique, faire: (ed, ui) => ed.basculerEffetNote('harmonique', ui?.notesSelectionnees?.()) },
+      actif: ed => !!ed.noteVisee()?.harmonique, faire: effet((ed, ui) => ed.basculerEffetNote('harmonique', ui?.notesSelectionnees?.())) },
     { id: 'tapping', touches: ['k'], libelle: 'Tapping (frappé main droite)', groupe: 'effet', apercu: { type: 'icone', nom: 'tapping' }, palette: surUnManche,
-      actif: ed => !!ed.noteCourante()?.tapping, faire: (ed, ui) => ed.basculerEffetNote('tapping', ui?.notesSelectionnees?.()) },
+      actif: ed => !!ed.noteVisee()?.tapping, faire: effet((ed, ui) => ed.basculerEffetNote('tapping', ui?.notesSelectionnees?.())) },
     { id: 'laisserSonner', touches: ['l'], libelle: 'Laisser sonner', groupe: 'effet', apercu: { type: 'icone', nom: 'laisserSonner' },
-      actif: ed => !!ed.evenementCourant().laisserSonner, faire: parLot(ed => ed.basculerEffetEvenement('laisserSonner')) },
+      actif: ed => !!ed.evenementVise().laisserSonner, faire: effet(parLot(ed => ed.basculerEffetEvenement('laisserSonner'))) },
     { id: 'arpege', touches: ['e'], libelle: 'Accord égrené (vers l\'aigu → vers le grave → aucun)', groupe: 'effet', apercu: { type: 'icone', nom: 'arpege' },
-      actif: ed => !!ed.evenementCourant().arpege, faire: parLot(ed => ed.arpegeSuivant()) },
+      actif: ed => !!ed.evenementVise().arpege, faire: effet(parLot(ed => ed.arpegeSuivant())) },
 
     // --- Mesure (palette : groupe « Mesure ») ----------------------------------------------------
     // Icônes plutôt que du texte (« + Mesure », « − Mesure », « ⇥ Corriger » à l'origine) — retour

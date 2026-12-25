@@ -15,6 +15,9 @@ import { aplatir, hauteurDeNote, hauteurSonnante, retardArpege, resonance, noteL
          grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne } from '../model/score.js';
 import { departsDeGroupes, dureeEnNoires, uniteDeBattement, noiresParMesure } from '../model/duration.js';
 
+/** Sous ce mi (corde de ré, case 2), le son de secours prend sa voix grave, riche en harmoniques (voir _mettreEnPlace). */
+const GRAVE = 52;
+
 /** Réduction du volume par rapport au 0 dB de Tone.js : une polyphonie à six voix sature vite. */
 const TRIM_DB = -9;
 
@@ -335,6 +338,16 @@ export class Lecteur {
         // en occupent donc plus de quarante à la fois, et au-delà du plafond Tone ABANDONNE la note — deux sur trois manquaient.
         doublure.maxPolyphony = 64;
         doublure.chain(filtreDoublure, volumeDoublure, Tone.Destination);
+        // LE GRAVE A SA PROPRE VOIX. Le triangle n'a presque pas d'harmoniques : un mi grave de basse (41 Hz) n'est QUE du 41 Hz, qu'un téléphone ou un
+        // ordinateur portable ne sait pas rendre. MESURÉ au-dessus de 200 Hz : 20 dB sous une note du milieu, une ligne de basse était muette. Avec ses
+        // harmoniques, l'oreille reconstitue la note sans l'entendre.
+        const grave = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'custom', partials: [1, 0.8, 0.55, 0.4, 0.28, 0.2, 0.14, 0.1] },
+            envelope: { attack: 0.006, decay: 0.42, sustain: 0.14, release: 1.1 },
+        });
+        grave.maxPolyphony = 64;
+        grave.connect(filtreDoublure);
+        const secours = (note) => (Tone.Frequency(note).toMidi() < GRAVE ? grave : doublure);
 
         // Puis le vrai PIANO échantillonné — la même bibliothèque publique (Salamander) que HarmoHub,
         // hébergée par le projet Tone.js lui-même. Un échec de téléchargement (hors ligne, réseau trop
@@ -377,14 +390,14 @@ export class Lecteur {
         this.synthe = {
             get charge() { return !!sampler?.loaded; },
             triggerAttackRelease(...args) {
-                (sampler?.loaded ? sampler : doublure).triggerAttackRelease(...args);
+                (sampler?.loaded ? sampler : secours(args[0])).triggerAttackRelease(...args);
                 return this;
             },
             releaseAll() {
                 // `releaseAll` de Sampler peut lever tant qu'aucun échantillon n'a encore joué —
                 // jamais un prétexte pour laisser la doublure, elle, sonner indéfiniment.
                 try { sampler?.releaseAll(); } catch (e) { /* rien à relâcher pour l'instant */ }
-                doublure.releaseAll();
+                doublure.releaseAll(); grave.releaseAll();
                 return this;
             },
         };

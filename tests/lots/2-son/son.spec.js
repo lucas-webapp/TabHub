@@ -1,6 +1,7 @@
 // LOT 2 — SON : ce qui sort des haut-parleurs est-il ce qui est écrit ? Le signal est enregistré puis analysé (_socle/son.js).
 const { test, expect, ouvrir, taper, controler, choisirSignature } = require('../_socle/appli');
 const { NOMS, PAR_SIGNATURE, MORCEAUX, attendu, ouvrirMorceau } = require('../_socle/corpus');
+const { recopier } = require('../_socle/recopie');
 const S = require('../_socle/son');
 
 // « manche » s'écoute en S3 : des notes qui résonnent ensemble battent, et le détecteur d'attaques prendrait ces battements pour des coups.
@@ -16,12 +17,31 @@ const reglerVolume = async (page, id, v) => { await page.locator('#btn-reglages'
 /** Le niveau entre deux instants du signal, en décibels. */
 const dB = (s, a, b) => 20 * Math.log10(S.energie(s.x, a * s.sr, b * s.sr) + 1e-9);
 
+// Des doubles à 46 Hz ne durent que sept vibrations : trop peu pour en lire la hauteur au quart de ton. Les attaques, elles, se comptent à la bonne fenêtre.
+const GRAVE_ET_BREF = { N: 4096, hauteurs: false, tolerance: 0.045 };
 test.describe('S1 — tout le corpus, note à note', () => {
     // Dans le grave, une fenêtre d'analyse courte prend les vibrations de la corde pour des attaques : la basse au piano en demande une longue.
     // Au piano, les morceaux « par signature » n'apprendraient rien de plus : c'est le même calcul des instants, déjà écouté au son de secours.
     for (const piano of [false, true]) for (const nom of SANS_LONG.filter((n) => !piano || !PAR_SIGNATURE.includes(n))) test(`« ${nom} », ${piano ? 'piano' : 'son de secours'} @unique`, async ({ page }) => {
         await pret(page, nom, { piano }); const a = attendu(nom);
-        S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a, { piano, N: piano && nom === 'basse' ? 4096 : 1024 });
+        S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a, { piano, N: piano && nom === 'basse' ? 4096 : 1024, ...(nom === 'recopie' ? GRAVE_ET_BREF : {}) });
+    });
+});
+
+test.describe('S1 — la partition recopiée au clavier s\'entend', () => {
+    for (const piano of [false, true]) test(`tapée note à note puis jouée, ${piano ? 'piano' : 'son de secours'} @unique`, async ({ page }) => {
+        test.setTimeout(120_000); await pret(page, null, { piano });
+        await page.evaluate(() => { const e = window.app.editeur; e.nouveau('basse4'); e.definirTempo(100); });
+        await recopier(page);
+        const a = attendu('recopie'); S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a, { piano, ...GRAVE_ET_BREF });
+    });
+    test('une basse s\'entend sur un petit haut-parleur, même sans le piano @unique', async ({ page }) => {
+        // Ce qu'un téléphone rend d'une note : ce qui dépasse 200 Hz. Le mi grave d'une basse contre une note du milieu de la guitare.
+        const niveau = async (note) => { const s = await (async () => { await S.debuterEcoute(page); await page.waitForTimeout(150); await page.evaluate((x) => window.app.lecteur.synthe.triggerAttackRelease(x, 0.5), note); await page.waitForTimeout(700); return S.finirEcoute(page); })();
+            const rc = 1 / (2 * Math.PI * 200), al = rc / (rc + 1 / s.sr); let u = s.x, v;
+            for (let tour = 0; tour < 2; tour++) { v = new Float32Array(u.length); for (let i = 1; i < u.length; i++) v[i] = al * (v[i - 1] + u[i] - u[i - 1]); u = v; } return 20 * Math.log10(S.energie(u, 0, u.length) + 1e-9); };
+        await pret(page, null); const milieu = await niveau('E3'), basse = await niveau('E1');
+        expect(milieu, 'la note du milieu s\'entend').toBeGreaterThan(-60); expect(milieu - basse, 'écart en décibels').toBeLessThan(13);
     });
 });
 

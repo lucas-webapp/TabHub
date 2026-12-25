@@ -136,6 +136,6 @@ test.describe('E14 — la feuille reste lisible, et les mesures neuves ont la bo
     });
     test('une mesure qui déborde se règle en raccourcissant la note @unique', async ({ appli: page }) => {
         await outil(page, 'duree2').click(); await taper(page, '.', '5', '3'); await page.evaluate(() => window.app.editeur.placerCurseur(0, 0, 1, 0)); expect(await page.evaluate(() => window.app.editeur.ecartMesure()), 'elle déborde').toBeGreaterThan(0);
-        await outil(page, 'duree4').click(); await taper(page, '.'); expect(await page.evaluate(() => window.app.editeur.ecartMesure())).toBe(0); await sain(page, 'réglée');
+        await outil(page, 'duree4').click(); /* une figure choisie vient sans point */ expect(await page.evaluate(() => window.app.editeur.ecartMesure())).toBe(0); await sain(page, 'réglée');
     });
 });
