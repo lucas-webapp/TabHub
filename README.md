@@ -2193,7 +2193,8 @@ tablette gardent la palette, comparés au pixel près avec la version d'avant (4
 1. **Tout a un nom.** Cinq boutons (Durée, Effets, Mesure, Repères, Morceau) ouvrent chacun un popover ; chaque case porte son dessin et son mot. Le popover prend sa place dans la page
    et la partition se resserre : il ne cache jamais la note dont il parle. Durée et Effets laissent les chiffres ; les trois autres prennent leur place.
 2. **Rien ne se perd par erreur.** Toucher la partition ne fait que placer le curseur, au piano aussi : on écrit sur l'octave du bas. Ce qui efface est en rouge, à part, et propose
-   « Annuler », offre qui disparaît au geste suivant pour ne jamais défaire autre chose. **Lire / Écrire**, dans la barre du bas : en « Lire », aucun outil d'écriture ne reste.
+   « Annuler », offre qui disparaît au geste suivant pour ne jamais défaire autre chose. **Lire / Écrire**, dans la barre du bas : en « Lire », aucun outil d'écriture ne reste, ni les
+   flèches d'annulation ; un clavier branché y est retenu aussi, et le dit (`SANS_ECRIRE`, `edit/keyboard.js`).
 3. **Aucune commande réécrite** : une case rejoue la table `edit/raccourcis.js` ou la méthode que le clic droit appelle. Un nouvel effet y apparaît tout seul.
 
 À savoir :

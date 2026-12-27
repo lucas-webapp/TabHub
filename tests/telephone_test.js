@@ -112,6 +112,7 @@ const ESSAIS = {
         const avantLire = await contenu(page); check(!(await page.locator('#btn-annuler').isVisible()), 'la flèche « Annuler », qui modifie aussi, n\'y est plus');
         await page.evaluate(() => document.getElementById('zone-partition').focus()); for (const k of ['7', 'Delete', 'Control+z', 'ArrowRight', 'b', 'Control+v', 'Control+d']) await page.keyboard.press(k);
         check(await contenu(page) === avantLire && !(await page.locator('.voile:not([hidden])').count()), 'un clavier branché n\'y écrit rien non plus');
+        await page.keyboard.press('7'); check(/touche « Écrire »/.test(await message(page)), '… et l\'application dit pourquoi, au lieu de paraître en panne');
         await page.evaluate(() => { document.getElementById('zone-partition').scrollTop = 0; }); await page.waitForTimeout(150);
         const t = await page.locator('.en-tete-champ').first().boundingBox(); await page.touchscreen.tap(t.x + t.width / 2, t.y + t.height / 2); await page.waitForTimeout(100); check(await page.locator('#panneau-en-tete').isHidden(), 'le titre ne s\'y modifie pas');
         const p = await lieu(page, 0, 3, 2); await page.evaluate(({ x, y }) => document.getElementById('feuille').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: x, clientY: y })), p);
@@ -182,7 +183,7 @@ const ESSAIS = {
     },
 };
 (async () => {
-    const seuls = process.argv.slice(2), noms = Object.keys(ESSAIS).filter((n) => !seuls.length || seuls.includes(n)); if (!seuls.length) plan(91);
+    const seuls = process.argv.slice(2), noms = Object.keys(ESSAIS).filter((n) => !seuls.length || seuls.includes(n)); if (!seuls.length) plan(92);
     // Deux navigateurs à la fois : la campagne en lance déjà trois en parallèle.
     const file = [...noms], suite = async () => { while (file.length) { const n = file.shift(); try { await ESSAIS[n](); } catch (e) { check(false, `« ${n} » s'est arrêté : ${e.message.split('\n').slice(0, 3).join(' ')}`); } } };
     await Promise.all([suite(), suite()]); bilan();

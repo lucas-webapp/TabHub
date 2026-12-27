@@ -554,6 +554,7 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         check(/^12 5 /.test(suite.ecrit), 'le troisième chiffre commence une nouvelle note — ' + suite.ecrit);
         check(/^0 5 /.test(zero.ecrit), 'corde à vide puis 5 : deux notes, jamais « 05 » — ' + zero.ecrit);
         // AU CLAVIER, LA MÊME RÈGLE (demande de l'utilisateur), sauf touche maintenue : une répétition n'est pas un second chiffre.
+        await page.evaluate(() => window.app.appliquerPave(true));   // le pavé éteint plus haut, c'est « Lire » : rien ne s'y écrit, au clavier non plus
         const auClavier = (frappes) => page.evaluate(async (frappes) => {
             const ed = window.app.editeur; ed.nouveau('guitare'); ed.placerCurseur(0, 0, 0); window.app.el.zone.focus();
             for (const [key, attente, repeat] of frappes) {

@@ -10,6 +10,8 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 - **FAIT (27/12, à sa demande) : l'interface du téléphone refaite** — cinq boutons nommés à popover, pavé avec la croix à côté des chiffres, clavier d'une octave au piano, « Lire / Écrire »,
   « Annuler » sur place. Ordinateur et tablette inchangés (il les trouve bien : ne pas y toucher). Règles : `README.md`, dernière section ; `src/ui/telephone.js`, `telephone.css`.
+  Campagne : 102 bancs, lots 1 à 7 verts, 18 sabotages attrapés, 42 captures d'ordinateur et de tablette identiques à la version d'avant. Mis en ligne et sur `main` le 27/12.
+  Un test qui touche une commande de la palette passe par `commande(page, nom)` (`_socle/appli.js`), qui sait où elle est rangée sur chaque écran.
   Les bancs qui décrivaient la palette « au téléphone » l'éprouvent maintenant dans une fenêtre étroite à la souris, où elle existe toujours.
   **À lui faire vérifier** sur son iPhone (Chromium seulement ici) : les popovers, le téléphone couché avec l'encoche, l'appui long, et si les noms lui parlent.
 - **FAIT (27/12, à sa demande) : les Réglages refaits** — six pages en cartes comme TrainHub, réglages neufs (espacements, taille des chiffres, numéros de mesure, note entendue, suivi,

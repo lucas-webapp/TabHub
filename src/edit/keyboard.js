@@ -61,7 +61,11 @@ export function brancherClavier(editeur, actions = {}) {
             return;
         }
         // EN « LIRE » (téléphone), un clavier branché joue et ouvre, il n'écrit pas : « rien ne peut être modifié » doit être vrai aussi pour lui.
-        if (actions.lectureSeule?.() && !SANS_ECRIRE.has(sig)) return;
+        // Et il le DIT : une touche refusée en silence passe pour une panne.
+        if (actions.lectureSeule?.() && !SANS_ECRIRE.has(sig)) {
+            if (/^[0-9]$/.test(e.key) || PAR_TOUCHE.has(sig)) { e.preventDefault(); actions.signalerErreur?.('Tu es en lecture : touche « Écrire », en bas, pour modifier.'); }
+            return;
+        }
         if (sig === 'ctrl+z') { e.preventDefault(); editeur.annuler(); return; }
         if (sig === 'ctrl+y' || sig === 'ctrl+shift+z') { e.preventDefault(); editeur.retablir(); return; }
         if (sig === 'ctrl+s') { e.preventDefault(); actions.enregistrer?.(); return; }
