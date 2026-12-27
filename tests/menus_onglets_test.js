@@ -67,12 +67,12 @@ const poser = (p, l) => p.evaluate(async (l) => { const a = window.app; await a.
 
         // ===== 4. LES RÉGLAGES EN ONGLETS ===========================================================================================
         await p.click('#btn-reglages'); await p.waitForTimeout(200);
-        const vus = () => p.evaluate(() => [...document.querySelectorAll('.reglages-pages > .rubrique')].filter((x) => x.offsetParent).map((x) => x.dataset.onglet).join());
-        const noms = await p.evaluate(() => [...document.querySelectorAll('.reglages-onglet:not([hidden])')].map((b) => b.dataset.page)); check(noms.join() === 'Instrument,Son,Affichage,Nouveau,Fichiers,Apparence,Avancé', noms.join(', '));
+        const vus = () => p.evaluate(() => [...document.querySelectorAll('.reglages-pages > .reglages-page')].filter((x) => x.offsetParent).map((x) => x.dataset.onglet).join());
+        const noms = await p.evaluate(() => [...document.querySelectorAll('.reglages-onglet:not([hidden])')].map((b) => b.dataset.page)); check(noms.join() === 'Morceau,Écriture,Affichage,Son,Fichiers,Avancé', noms.join(', '));
         const taille = () => p.evaluate(() => Math.round(document.querySelector('.fenetre-reglages').getBoundingClientRect().height)), h = await taille(); let fixe = true, seule = true;
         for (const x of noms) { await p.click(`.reglages-onglet[data-page="${x}"]`); seule &&= await vus() === x; fixe &&= await taille() === h; }
         check(seule && fixe, 'une page à la fois, et la fenêtre ne change pas de taille');
-        await p.click('.reglages-onglet[data-page="Son"]'); await p.keyboard.press('ArrowDown'); check(await vus() === 'Affichage' && await p.evaluate(() => document.activeElement.dataset.page) === 'Affichage', 'les flèches passent d\'un onglet à l\'autre');
+        await p.click('.reglages-onglet[data-page="Son"]'); await p.keyboard.press('ArrowUp'); check(await vus() === 'Affichage' && await p.evaluate(() => document.activeElement.dataset.page) === 'Affichage', 'les flèches passent d\'un onglet à l\'autre');
         await p.reload(); await p.waitForFunction(() => window.app?.page); await p.click('#btn-reglages'); check(await vus() === 'Affichage', 'le dernier onglet regardé est retenu');
         check(A.erreurs.length === 0, 'aucune erreur JavaScript' + (A.erreurs.length ? ' — ' + A.erreurs.join(' | ') : ''));
         if (process.argv[2]) { await p.screenshot({ path: process.argv[2] + '1.png' }); await p.click('.reglages-onglet[data-page="Fichiers"]'); await p.screenshot({ path: process.argv[2] + '3.png' }); await p.keyboard.press('Escape'); await p.locator('.onglet').first().click({ button: 'right' }); await p.waitForTimeout(150); await p.screenshot({ path: process.argv[2] + '4.png' }); }

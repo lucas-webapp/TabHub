@@ -26,7 +26,9 @@ import { ACTIONS, toucheDe } from './edit/raccourcis.js';
 import { FAMILLES_SIGNATURES, construireBarreOutils, rendreApercu, flecheOutilsSvg, ajusterFleches } from './ui/toolbar.js';
 import { rendreOnglets, titreOnglet } from './ui/onglets.js';
 import { creerMenu } from './ui/menu.js';
-import { brancherOngletsReglages } from './ui/reglages.js';
+import { brancherOngletsReglages, brancherPreferences } from './ui/reglages.js';
+import { creerPreferences, PREFERENCES } from './ui/preferences.js';
+import { creerVeille, saitGarderAllume } from './ui/veille.js';
 import { construirePave, construireDpadFlottant } from './ui/pave.js';
 import { demander, fermerDialogue } from './ui/dialogue.js';
 import { saisirSurPlace, fermerPanneau } from './ui/panneau.js';
@@ -45,7 +47,7 @@ import { mesurerLecture } from './audio/precision.js';
 import { enregistrerPartition, estUnMorceau, lireFichierPartition, telecharger } from './io/json.js';
 import { estFichierEtranger, lireMorceauEtranger, nombreDeNotes, partitionDepuis } from './io/importation.js';
 import { lireVersions, archiver, reprendreSecours, supprimerVersion, viderVersions, daterVersion, MAX_VERSIONS } from './io/versions.js';
-import { exporterPdf, preparerPdf, FORMATS, JEUX_MARGES, BORNES_PDF, PALETTE_PDF } from './io/pdf.js';
+import { exporterPdf, preparerPdf, FORMATS, JEUX_MARGES, BORNES_PDF, PALETTE_PDF, CONTENU_PDF, TAILLES_CHIFFRES } from './io/pdf.js';
 import { exporterMidi, exporterMidiParPartie, analyserFichierMidi, analyserZonesManche, construirePartitionDepuisMidi, detecterRythme } from './io/midi.js';
 import { exporterMusicXML } from './io/musicxml.js';
 import { preparerRangement, choisirDossier, oublierRacine, nomRacineAffiche, rangementDisponible,
@@ -261,7 +263,7 @@ function ecranEtroit() {
     return window.matchMedia?.('(max-width: 720px)').matches ?? false;
 }
 
-/** Les valeurs d'un morceau neuf (Réglages > Nouveau). Absentes ou illisibles : celles d'origine. */
+/** Les valeurs d'un morceau neuf (Réglages > Morceau). Absentes ou illisibles : celles d'origine. */
 const CLE_NEUF = 'tabhub.nouveau';
 function valeursDuNeuf() {
     let v = null; try { v = JSON.parse(localStorage.getItem(CLE_NEUF)); } catch (e) { /* celles d'origine */ }
@@ -299,6 +301,9 @@ class TabHubApp {
         // DEUX BOUTONS ET NON UN CURSEUR, cette fois : un curseur demande de viser, deux loupes se
         // martèlent sans regarder — et c'est ce qu'on fait d'un zoom.
         this.interligne = this._zoomRelu();
+        // Espacements, chiffres, numéros, aperçu, suivi, écran allumé : la table est dans ui/preferences.js.
+        this.prefs = creerPreferences((nom) => this.surPreference(nom));
+        this.veille = creerVeille();
         // 0 = « Auto » (glouton). Une préférence d'AFFICHAGE, pas de contenu musical : elle
         // reste locale au navigateur et ne voyage jamais dans le .json — rouvrir le même
         // morceau sur un autre poste doit retomber sur l'agencement automatique.
@@ -375,7 +380,6 @@ class TabHubApp {
             tempo: document.getElementById('champ-tempo'),
             metronome: document.getElementById('btn-metronome'),
             decompte: document.getElementById('btn-decompte'),
-            metronomeSubdivision: document.getElementById('champ-metronome-subdivision'),   // dans Réglages > Son, voir index.html
             blocLecture: document.getElementById('bloc-lecture'),
             groupeMesuresLigne: document.getElementById('groupe-mesures-ligne'),
             // L'HÔTE DES CHIFFRES, distinct du groupe ci-dessus : celui-là est le contenant que le
@@ -486,7 +490,9 @@ class TabHubApp {
         this.brancherApparence();
         this.brancherNouveauMorceau();
         this.brancherDepot();
-        this.ongletsReglages = brancherOngletsReglages(document.getElementById('fenetre-reglages'));      // après l'Apparence, qui peut masquer sa page
+        this.ongletsReglages = brancherOngletsReglages(document.getElementById('fenetre-reglages'));
+        this.commandesPrefs = brancherPreferences(document.getElementById('fenetre-reglages'), this.prefs);
+        document.getElementById('ligne-ecran-allume').hidden = !saitGarderAllume();
         // La barre d'onglets une première fois : `surChangementEditeur` la redessine ensuite à chaque
         // changement de document, mais rien n'en a encore déclenché à ce stade du démarrage.
         this.rafraichirOnglets();
@@ -579,6 +585,8 @@ class TabHubApp {
                 // Sans effet au piano (mettreEnPagePiano ne lit jamais cette option, voir son propre
                 // aiguillage en tête de mettreEnPage) : rien à conditionner ici sur l'instrument.
                 avecPortee: !this.tabSeule, diagrammes: this.diagrammes,
+                ecartSystemes: this.prefs.lire('ecartLignes'), ecartPorteeTab: this.prefs.lire('ecartTab'),
+                tailleChiffreTab: TAILLES_CHIFFRES[this.prefs.lire('chiffres')], numeros: this.prefs.lire('numeros'),
                 // CENTRER LE BLOC DE MUSIQUE dans la page (retour utilisateur : « la portée doit être
                 // centrée horizontalement (attention, sur téléphone elle doit rester à gauche) »).
                 // Voir engine/layout.js#decalageDeCentrage. Sur écran étroit, la musique est de toute
@@ -1084,6 +1092,7 @@ class TabHubApp {
 
     /** Garde la zone en cours de lecture visible, sans la recentrer à chaque image (ça donnerait le mal de mer). */
     faireDefilerVers(ancrage, haut, bas) {
+        if (!this.prefs.lire('suivreLecture')) return;
         const zone = this.el.zone;
         const hautEcran = zone.scrollTop;
         const basEcran = hautEcran + zone.clientHeight;
@@ -1208,7 +1217,7 @@ class TabHubApp {
         // faire sonner — mesuré : zéro aperçu, avance automatique allumée OU éteinte.
         const ecrite = raison === 'saisie' ? this.editeur.derniereNoteSaisie : null;
         if (ecrite) this.editeur.derniereNoteSaisie = null;
-        if (ecrite && this.lecteur.etat !== 'lecture') {
+        if (ecrite && this.lecteur.etat !== 'lecture' && this.prefs.lire('apercuSaisie')) {
             const midi = hauteurDeNote(this.editeur.partition, ecrite);
             if (midi != null) {
                 this.lecteur.regarderInstrument(this.editeur.partition);
@@ -1247,16 +1256,9 @@ class TabHubApp {
      */
     rafraichirMetronome() {
         const actif = this.lecteur.metronomeActif;
-        const sub = this.lecteur.metronomeSubdivision;
         this.el.metronome.classList.toggle('actif', actif);
         this.el.metronome.setAttribute('aria-pressed', String(actif));
-        // La subdivision est devenue un INTERRUPTEUR dans Réglages > Son (voir index.html) : plus de
-        // classe `actif` ni de dessin à échanger — `aria-checked` suffit, et .interrupteur[aria-checked]
-        // porte déjà tout l'aspect (voir style.css). Les deux jeux de glyphes qui disaient « une
-        // noire » ou « deux croches » n'avaient de raison d'être que tant qu'une icône devait
-        // annoncer elle-même son propre état.
-        this.el.metronomeSubdivision.setAttribute('aria-checked', String(sub));
-        // Le décompte, dans la même fonction : les trois commandes partagent le son du métronome, et
+        // Le décompte, dans la même fonction : les deux commandes partagent le son du métronome, et
         // un seul rafraîchissement évite qu'un état s'affiche alors que l'autre ne l'est pas encore.
         const dec = this.lecteur.decompteActif;
         this.el.decompte?.classList.toggle('actif', dec);
@@ -1876,6 +1878,7 @@ class TabHubApp {
         btn.title = enLecture ? 'Pause (Espace)' : 'Lecture (Espace)';
         btn.setAttribute('aria-label', btn.title);
         this.rafraichirFlechesTransport?.();
+        this.rafraichirVeille();
     }
 
     /**
@@ -3131,17 +3134,19 @@ class TabHubApp {
 
     /** Les réglages de mise en page en vigueur, complétés par les valeurs d'origine. */
     _optionsPdf() {
-        return {
+        const o = {
             format: 'a4', marges: 'normales', mesuresParLigne: 0,
             interligne: BORNES_PDF.interligne.defaut,
             ecartSystemes: BORNES_PDF.ecartSystemes.defaut,
             echelleEnTete: BORNES_PDF.echelleEnTete.defaut,
-            ...(this._pdf || {}),
-            // TAB seule (voir appliquerTabSeule) : le PDF suit le même réglage que l'écran — sans
-            // effet au piano, comme sur l'écran (mettreEnPagePiano ne lit jamais cette option). Ce
-            // n'est PAS un réglage de cette fenêtre : c'en serait un second accès, et l'aperçu le
-            // montre déjà tel qu'il est.
-            avecPortee: !this.tabSeule, diagrammes: this.diagrammes,
+            ...CONTENU_PDF, ...(this._pdf || {}),
+        };
+        // « COMME À L'ÉCRAN » EST LE CHOIX D'ORIGINE : le PDF suit la TAB seule et les diagrammes de l'écran, comme il l'a toujours fait. Mais on
+        // écrit souvent en tablature seule pour donner ensuite la portée à un autre musicien : la feuille peut donc décider pour elle.
+        return {
+            ...o, contenuChoisi: o.contenu, diagrammesChoisis: o.diagrammes,
+            avecPortee: o.contenu === 'ecran' ? !this.tabSeule : o.contenu !== 'tab', avecTab: o.contenu !== 'portee',
+            diagrammes: o.diagrammes === 'ecran' ? this.diagrammes : o.diagrammes,
         };
     }
 
@@ -3175,8 +3180,22 @@ class TabHubApp {
             r.min = b.min; r.max = b.max; r.step = b.pas; r.value = o[cle];
         }
 
+        // CE QUI FIGURE. Une valeur inconnue (d'une autre version) retombe sur celle d'origine au lieu de laisser un menu vide.
+        const listes = { 'pdf-chiffres': 'chiffres', 'pdf-contenu': 'contenu', 'pdf-diagrammes': 'diagrammes', 'pdf-numeros': 'numeros', 'pdf-orientation': 'orientation' };
+        const bascules = { 'pdf-avec-titres': 'titres', 'pdf-avec-tempo': 'tempo', 'pdf-numeros-pages': 'numerosPages', 'pdf-partie-page': 'partieParPage' };
+        const choisis = { ...o, contenu: o.contenuChoisi, diagrammes: o.diagrammesChoisis };
+        for (const [id, cle] of Object.entries(listes)) { sel(id).value = choisis[cle]; if (!sel(id).value) sel(id).value = CONTENU_PDF[cle]; }
+        for (const [id, cle] of Object.entries(bascules)) sel(id).setAttribute('aria-checked', String(!!choisis[cle]));
+        const piste = this.editeur.partition.piste, clavier = piste.instrument === 'piano', parties = sectionsDe(this.editeur.partition).length;
+        for (const id of ['ligne-pdf-contenu', 'ligne-pdf-chiffres']) sel(id).hidden = clavier;
+        sel('ligne-pdf-diagrammes').hidden = piste.accordage.cordes.length !== 6;
+        sel('pdf-partie-page').disabled = parties < 2;
+        sel('pdf-aide-parties').textContent = parties < 2 ? 'Nomme d\'abord les parties : bouton « Annotation de section » (T) de la barre d\'outils.' : `${parties} parties dans ce morceau.`;
+
         const lire = () => {
             this._pdf = {
+                ...Object.fromEntries(Object.entries(listes).map(([id, cle]) => [cle, sel(id).value])),
+                ...Object.fromEntries(Object.entries(bascules).map(([id, cle]) => [cle, sel(id).getAttribute('aria-checked') === 'true'])),
                 format: sel('pdf-format').value,
                 marges: sel('pdf-marges').value,
                 mesuresParLigne: parseInt(sel('pdf-mesures-ligne').value, 10) || 0,
@@ -3187,7 +3206,8 @@ class TabHubApp {
             localStorage.setItem(CLE_PDF, JSON.stringify(this._pdf));
             this.dessinerApercuPdf();
         };
-        for (const id of ['pdf-format', 'pdf-marges', 'pdf-mesures-ligne']) sel(id).onchange = lire;
+        for (const id of ['pdf-format', 'pdf-marges', 'pdf-mesures-ligne', ...Object.keys(listes)]) sel(id).onchange = lire;
+        for (const id of Object.keys(bascules)) sel(id).onclick = () => { sel(id).setAttribute('aria-checked', String(sel(id).getAttribute('aria-checked') !== 'true')); lire(); };
         // `input` et non `change` sur les curseurs : l'aperçu suit le doigt, c'est tout l'intérêt
         // d'un curseur ici — on cherche la valeur qui fait tomber une page, on ne la connaît pas
         // d'avance. Le redessin est un rendu SVG d'UNE page, pas du morceau entier.
@@ -3233,6 +3253,7 @@ class TabHubApp {
         const feuille = feuilles[this._pdfPage];
 
         if (feuille) {
+            cible.style.aspectRatio = `${format.largeur} / ${format.hauteur}`;     // une feuille couchée ne se dessine pas dans un cadre debout
             cible.innerHTML = rendreSvg({ ...page, largeur: format.largeur, hauteur: format.hauteur }, {
                 systemesVisibles: feuille.systemes,
                 decalage: { dx: marges.gauche, dy: marges.haut + (this._pdfPage === 0 ? hauteurEnTete : 0) - feuille.y0 },
@@ -3240,6 +3261,9 @@ class TabHubApp {
                 // aperçu d'IMPRESSION — le papier crème de l'écran y mentirait sur le résultat.
                 palette: PALETTE_PDF,
             });
+            // LE NUMÉRO DE PAGE AUSSI (mêmes place et taille que io/pdf.js#construirePdf) : son interrupteur ne changeait rien sous les yeux.
+            if (n > 1 && o.numerosPages !== false) cible.querySelector('svg').insertAdjacentHTML('beforeend',
+                `<text class="pdf-folio" x="${format.largeur / 2}" y="${format.hauteur - 8}" text-anchor="middle" font-family="Times New Roman, serif" font-size="3" fill="#827c72">${this._pdfPage + 1} / ${n}</text>`);
         } else {
             cible.innerHTML = '';
         }
@@ -3833,7 +3857,7 @@ class TabHubApp {
     }
     choisirNolet() { panneauNolet(this, this.ancreDeLaNote()); }
 
-    /** Réglages > Nouveau : lu à l'ouverture, écrit à chaque changement. */
+    /** Réglages > Morceau, « Prochains morceaux » : lu à l'ouverture, écrit à chaque changement. */
     brancherNouveauMorceau() {
         const q = (n) => document.getElementById('neuf-' + n), champs = ['instrument', 'signature', 'tempo', 'mesures', 'artiste'];
         for (const [id, i] of Object.entries(INSTRUMENTS)) q('instrument').add(new Option(i.nom, id));
@@ -4653,6 +4677,11 @@ class TabHubApp {
             const brut = localStorage.getItem(CLE_BROUILLON_ABIME);
             if (brut) telecharger(brut, `tabhub-travail-illisible-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
         });
+        surClic('btn-reglages-pdf', () => { this.fermerFenetres(); this.ouvrirApercuPdf(); });
+        surClic('btn-espacement-origine', () => {
+            for (const nom of ['ecartLignes', 'ecartTab', 'chiffres']) this.prefs.ecrire(nom, PREFERENCES[nom].defaut);
+            this.commandesPrefs.montrer();
+        });
         surClic('btn-reglages', () => { this.remplirReglages(); this.ouvrirFenetre('fenetre-reglages'); });
         surClic('btn-aide', () => { this.remplirAide(); this.ouvrirFenetre('fenetre-aide'); });
         surClic('btn-jouer', () => this.lectureAlternee());
@@ -4737,18 +4766,10 @@ class TabHubApp {
         });
         // Le décompte : PAS d'effet sur une lecture en cours, comme le métronome juste au-dessus — il
         // ne se joue qu'au départ, et rien ne se passerait à le basculer en plein morceau.
-        const mesuresDecompte = document.getElementById('champ-mesures-decompte');
         this.lecteur.mesuresDecompte = localStorage.getItem('tabhub.mesuresDecompte') === '2' ? 2 : 1;
-        mesuresDecompte.value = String(this.lecteur.mesuresDecompte);
-        mesuresDecompte.addEventListener('change', () => { this.lecteur.mesuresDecompte = Number(mesuresDecompte.value); localStorage.setItem('tabhub.mesuresDecompte', mesuresDecompte.value); });
         surClic('btn-decompte', () => {
             this.lecteur.decompteActif = !this.lecteur.decompteActif;
             localStorage.setItem(CLE_DECOMPTE, this.lecteur.decompteActif ? '1' : '0');
-            this.rafraichirMetronome();
-        });
-        surClic('champ-metronome-subdivision', () => {
-            this.lecteur.metronomeSubdivision = !this.lecteur.metronomeSubdivision;
-            localStorage.setItem(CLE_METRONOME_SUBDIVISION, this.lecteur.metronomeSubdivision ? '1' : '0');
             this.rafraichirMetronome();
         });
         this.rafraichirMetronome();
@@ -6711,6 +6732,23 @@ class TabHubApp {
         localStorage.setItem(CLE_VOLUME_METRONOME, String(p));
     }
 
+    /** Clic sur les croches et longueur du décompte : réglés dans le panneau du métronome (ui/panneaux-musique.js), et nulle part ailleurs. */
+    basculerSubdivision() {
+        this.lecteur.metronomeSubdivision = !this.lecteur.metronomeSubdivision;
+        localStorage.setItem(CLE_METRONOME_SUBDIVISION, this.lecteur.metronomeSubdivision ? '1' : '0');
+    }
+    reglerMesuresDecompte(n) {
+        this.lecteur.mesuresDecompte = n === 2 ? 2 : 1;
+        localStorage.setItem('tabhub.mesuresDecompte', String(this.lecteur.mesuresDecompte));
+    }
+
+    /** Ce qu'un réglage de ui/preferences.js oblige à refaire. L'aperçu sonore et le suivi se relisent au moment de servir. */
+    surPreference(nom) {
+        if (['ecartLignes', 'ecartTab', 'chiffres', 'numeros'].includes(nom)) this.dessiner();
+        if (nom === 'ecranAllume') this.rafraichirVeille();
+    }
+    rafraichirVeille() { this.veille.garder(this.lecteur.etat === 'lecture' && this.prefs.lire('ecranAllume')); }
+
     fermerFenetres() {
         // LA BOUCLE DU SÉQUENCEUR S'ARRÊTE AVEC SA FENÊTRE. Sans ça, fermer l'aide rythmique laissait
         // tourner un rythme jetable en boucle, avec sa tête de lecture abonnée au transport pour
@@ -6884,6 +6922,10 @@ class TabHubApp {
         const repliAvance = document.getElementById('repli-instrument-avance');
         if (ligneAccordage) ligneAccordage.hidden = clavier;
         if (repliAvance) repliAvance.hidden = clavier;
+        document.getElementById('ligne-chiffres').hidden = clavier;
+        // Sans portée, il n'y a pas d'écart à régler entre elle et la tablature.
+        const montrerEcartTab = () => { document.getElementById('ligne-ecart-tab').hidden = clavier || this.tabSeule; };
+        montrerEcartTab();
 
         const btnAvance = document.getElementById('champ-avance-auto');
         if (btnAvance) {
@@ -6902,6 +6944,7 @@ class TabHubApp {
             btnTabSeule.onclick = () => {
                 this.appliquerTabSeule(!this.tabSeule);
                 btnTabSeule.setAttribute('aria-checked', String(this.tabSeule));
+                montrerEcartTab();
             };
         }
 
@@ -6932,11 +6975,7 @@ class TabHubApp {
             valeurVolMetronome.textContent = p;
         };
 
-        // Le clic sur les croches, VENU DE LA BARRE DU BAS (voir index.html, Réglages > Son) : un
-        // réglage de comportement du métronome, pas une commande de lecture. L'écouteur du clic vit
-        // avec les autres dans brancherInterface (il y était déjà, sous son ancien id) ; ici on ne
-        // fait que refléter l'état à l'ouverture du panneau, comme pour le pavé et TAB seule.
-        this.rafraichirMetronome();
+        this.commandesPrefs?.montrer();
 
         // BROUILLON LOCAL : une INDICATION, jamais un interrupteur. La rubrique « Brouillon local »
         // qu'il a eue autrefois — statut + « Vider le brouillon local » — a bien été retirée, et pour

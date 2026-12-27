@@ -49,7 +49,7 @@ test('A12 — métronome : le panneau, la barre et les Réglages disent la même
     await p.locator('[aria-label="Pendant la lecture"]').click(); await p.locator('[aria-label="Clic aussi sur les croches"]').click(); await p.locator('[data-valeur="2"]').click(); await p.locator('input').fill('35');
     const etat = () => page.evaluate(() => { const l = window.app.lecteur; return [l.metronomeActif, l.metronomeSubdivision, l.decompteActif, l.mesuresDecompte, l.volumeMetronome]; }); expect(await etat()).toEqual([true, true, true, 2, 35]);
     await page.locator('.panneau-ok').click(); await expect(page.locator('#btn-metronome')).toHaveClass(/actif/); await expect(page.locator('#btn-metronome-options')).toHaveClass(/actif/);
-    expect(await page.evaluate(() => [document.getElementById('champ-mesures-decompte').value, document.getElementById('champ-metronome-subdivision').getAttribute('aria-checked')])).toEqual(['2', 'true']); await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Son"]').click(); await expect(page.locator('#champ-volume-metronome')).toHaveValue('35');
+    await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Son"]').click(); await expect(page.locator('#champ-volume-metronome')).toHaveValue('35');
     await page.reload(); await page.waitForFunction(() => window.app?.editeur); expect(await etat(), 'retenu au rechargement').toEqual([true, true, true, 2, 35]);
     await page.locator('#btn-metronome-options').click(); await expect(p.locator('[data-valeur="2"]')).toHaveClass(/actif/); await p.locator('[data-valeur="0"]').click(); expect((await etat())[2]).toBe(false);
 });

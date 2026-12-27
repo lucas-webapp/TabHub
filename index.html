@@ -30,7 +30,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="TabHub">
     <link rel="stylesheet" href="style.css?v=202612271900">
-    <!-- L'EFFET VERRE (option, Réglages > Apparence) : verre.js pose data-glass / data-glass-bg sur <html> d'après les réglages de
+    <!-- L'EFFET VERRE (option, Réglages > Affichage) : verre.js pose data-glass / data-glass-bg sur <html> d'après les réglages de
          l'appareil, et il DOIT se charger ici, sans defer, pour le faire avant le premier affichage (sinon l'appli paraîtrait un
          instant sans verre, puis serait repeinte). verre.css n'a d'effet que sous html[data-glass="1"] : éteint, le rendu est celui
          d'avant — hors le réglage lui-même, qui se voit toujours. -->
@@ -267,8 +267,8 @@
         <button type="button" id="btn-vitesse" class="btn-transport-texte btn-vitesse"
             aria-haspopup="dialog" aria-expanded="false"></button>
 
-        <!-- LE CLIC SUR LA SUBDIVISION N'EST PLUS ICI : il a rejoint Réglages > Son (voir
-             #champ-metronome-subdivision plus bas). Ce n'est pas une commande de lecture mais une
+        <!-- LE CLIC SUR LA SUBDIVISION N'EST PLUS ICI : il se règle dans le
+             panneau ouvert par la flèche (ui/panneaux-musique.js#panneauMetronome). Ce n'est pas une commande de lecture mais une
              MANIÈRE dont le métronome se comporte — on la choisit une fois, pas à chaque essai — et
              elle était déjà retenue d'une session à l'autre (localStorage), comme un réglage.
              Ce départ était aussi nécessaire : mesuré, la barre du bas tenait à toutes les largeurs
@@ -375,297 +375,245 @@
             <span class="pousse"></span>
             <button type="button" class="btn-icone" data-fermer aria-label="Fermer"></button>
         </div>
-        <!-- LES RÉGLAGES, TRIÉS EN QUATRE GROUPES, dans cet ordre : Instrument, Son, Affichage,
-             Fichiers (retour utilisateur : « comme pour HarmoHub, les paramètres vont petit à petit
-             être renforcés. Il faut bien trier les paramètres liés au son, à la gestion des fichiers,
-             et à l'affichage de la façon la plus cohérente possible »).
-
-             L'ORDRE VA DU MORCEAU VERS L'APPLI : avec quoi on joue (Instrument), comment ça sonne
-             (Son), comment ça s'affiche (Affichage), comment ça se garde (Fichiers).
-
-             IL Y AVAIT UN CINQUIÈME GROUPE, « Morceau » (titre, sous-titre, artiste), placé en tête
-             parce que « de quel morceau parle-t-on ? » est la première question qu'on se pose en
-             ouvrant un panneau de réglages. Il est parti à l'audit : ces trois champs faisaient
-             DOUBLON avec l'éditeur d'en-tête de la partition, où l'utilisateur avait demandé à les
-             trouver. La première question garde donc sa réponse — mais sur la partition, là où le
-             titre se lit, et non dans un panneau où il fallait aller le chercher.
-
-             EN ONGLETS, comme TrainHub (demande de l'utilisateur, 23/12 : « range les paramètres par onglets comme pour trainhub »). C'était
-             une seule colonne tant que tout tenait en une page ; avec l'Apparence et la mesure de précision, elle ne tenait plus. Une page
-             est une `.rubrique` avec `data-onglet` ; la barre se construit toute seule (ui/reglages.js).
-
-             ET CE PANNEAU NE CONTIENT QUE DES PRÉFÉRENCES. Les ACTIONS sur les fichiers (Nouveau,
-             Ouvrir, Exporter, PDF, MIDI) restent derrière le bouton « Fichiers » de la barre du haut
-             et n'ont pas de second accès ici : c'est le même écueil que HarmoHub a dû défaire (« un
-             gestionnaire de fichiers n'est pas un réglage », après deux signalements de « plusieurs
-             options se recroisent »). Le groupe Fichiers ci-dessous ne dit donc que ce qui PERSISTE
-             entre deux exports. -->
+        <!-- EN ONGLETS puis EN CARTES, comme TrainHub (demandes de l'utilisateur, 23/12 et 27/12). Une page est une `.reglages-page` avec
+             `data-onglet` ; la barre se construit toute seule (ui/reglages.js).
+             CE PANNEAU NE CONTIENT QUE DES PRÉFÉRENCES. Les ACTIONS sur les fichiers (Nouveau, Ouvrir, Exporter) restent derrière le bouton
+             « Fichiers » : « un gestionnaire de fichiers n'est pas un réglage », après deux signalements de « plusieurs options se recroisent ». -->
         <div class="fenetre-corps reglages-corps">
 <div class="reglages-onglets" role="tablist" aria-label="Rubriques des réglages"></div>
 <div class="reglages-pages">
-<!-- PLUS DE RUBRIQUE « MORCEAU » ICI (retour utilisateur, après audit : titre, sous-titre et artiste
-     y faisaient DOUBLON avec l'éditeur d'en-tête de la partition). Ces trois champs se modifient là
-     où ils se LISENT : on touche le titre gravé au-dessus de la portée et le panneau s'ouvre (voir
-     main.js#ouvrirEditeurEnTete) — ce que l'utilisateur avait lui-même demandé (« permets-moi de
-     modifier titre / sous-titre / artiste au niveau du titre au-dessus de la portée directement »).
-     Un commentaire d'époque justifiait le doublon par le téléphone : le champ titre de la BARRE DU
-     HAUT y étant masqué faute de place, celui des Réglages restait « le seul moyen de nommer son
-     morceau ». Cette raison a disparu deux fois — le champ de la barre du haut a été retiré depuis
-     (voir plus haut), et l'éditeur d'en-tête a été VÉRIFIÉ au doigt : à 390px comme à 320px, une
-     frappe sur le titre ouvre le panneau et ses trois champs, entièrement dans l'écran. -->
-<div class="rubrique" data-onglet="Instrument">
-                <h3>Instrument</h3>
-                <div class="ligne-champ">
-                    <label for="champ-instrument">Instrument</label>
-                    <select id="champ-instrument" class="champ"></select>
-                </div>
-                <!-- MASQUÉE AU PIANO (voir main.js#remplirReglages) : un clavier n'a pas de cordes,
-                     donc pas d'accordage. La règle existait déjà pour « TAB seule » et le pavé
-                     tactile ; ces deux lignes-ci y avaient échappé — trouvé à l'audit, en mesurant
-                     ce que les Réglages montrent vraiment quand l'instrument est un piano. -->
-                <div class="ligne-champ" id="ligne-accordage">
-                    <label for="champ-accordage">Accordage</label>
-                    <select id="champ-accordage" class="champ"></select>
-                </div>
-                <!-- REPLIÉES PAR DÉFAUT : capodastre et réglage corde par corde ne servent que dans
-                     des cas précis (retour utilisateur) — les sortir de la vue courante évite d'y
-                     réfléchir à chaque ouverture, sans les rendre plus difficiles à atteindre qu'un
-                     clic. Un <details> natif : aucun état à mémoriser, toujours refermé à l'ouverture
-                     suivante des Réglages. -->
-                <details class="repli-avance" id="repli-instrument-avance">
-                    <summary>Options avancées</summary>
-                    <div class="repli-avance-corps">
-                        <div class="ligne-champ">
-                            <label for="champ-capo">Capodastre</label>
-                            <select id="champ-capo" class="champ"></select>
-                        </div>
-                        <!-- Les cordes s'affichent du GRAVE à l'AIGU, l'ordre dans lequel un
-                             instrumentiste énonce son accordage — l'inverse de l'ordre interne (voir
-                             model/instruments.js). -->
-                        <div class="grille-cordes" id="grille-cordes"></div>
-                    </div>
-                </details>
-            </div>
-<div class="rubrique" data-onglet="Son">
-                <h3>Son</h3>
-                <div class="ligne-curseur">
-                    <div class="ligne-curseur-tete">
-                        <label for="champ-volume-general">Volume général</label>
-                        <span class="valeur" id="valeur-volume-general">100</span>
-                    </div>
-                    <input type="range" id="champ-volume-general" min="0" max="100" value="100">
-                </div>
-                <div class="ligne-curseur">
-                    <div class="ligne-curseur-tete">
-                        <label for="champ-volume-metronome">Volume du métronome</label>
-                        <span class="valeur" id="valeur-volume-metronome">80</span>
-                    </div>
-                    <input type="range" id="champ-volume-metronome" min="0" max="100" value="80">
-                </div>
-                <!-- VENU DE LA BARRE DU BAS, où il était un bouton-icône à côté du métronome (voir
-                     #bloc-lecture). Un réglage de COMPORTEMENT, pas une commande : « le métronome
-                     clique-t-il aussi les croches ? » se décide une fois pour toutes, et se retenait
-                     déjà d'une session à l'autre. Un interrupteur plutôt qu'une icône à deux états :
-                     une icône devait dire par son seul dessin lequel des deux états était en cours,
-                     ce qu'un interrupteur montre sans rien à interpréter. -->
-                <div class="ligne-champ">
-                    <label for="champ-metronome-subdivision">Clic sur les croches</label>
-                    <button type="button" id="champ-metronome-subdivision" class="interrupteur" role="switch" aria-checked="false">
-                        <span class="interrupteur-curseur"></span>
-                    </button>
-                </div>
-                <div class="ligne-champ">
-                    <label for="champ-mesures-decompte">Longueur du décompte</label>
-                    <select id="champ-mesures-decompte" class="champ">
-                        <option value="1">1 mesure</option>
-                        <option value="2">2 mesures</option>
-                    </select>
-                </div>
-            </div>
-<div class="rubrique" data-onglet="Affichage">
-                <h3>Affichage</h3>
-                <!-- « AFFICHAGE » ET NON PLUS « INTERFACE » (retour utilisateur : « il faut bien trier
-                     les paramètres liés au son, à la gestion des fichiers, et à l'affichage de la façon
-                     la plus cohérente possible »). C'est son mot, et c'est le bon périmètre : où se
-                     place la barre d'outils, si le pavé tactile est là, si la portée est là — les trois
-                     répondent à « qu'est-ce qui est à l'écran », pas à « comment l'appli est faite ».
-                     Nommé pour ce que le groupe COUVRIRA, comme dans HarmoHub (« Affichage » et non
-                     « Affichage de la grille », pour ne pas avoir à le renommer au premier ajout). -->
-                <div class="ligne-champ">
-                    <label for="champ-position-outils">Barre d'outils</label>
-                    <select id="champ-position-outils" class="champ">
-                        <option value="haut">En haut</option>
-                        <option value="gauche">À gauche</option>
-                    </select>
-                </div>
-                <!-- PAVÉ TACTILE : masqué d'emblée (`hidden`) — sur ordinateur, ce réglage ne veut
-                     rien dire, mieux vaut ne pas le montrer que de laisser deviner à quoi il sert
-                     (retour utilisateur : « je ne comprends pas ces paramètres »). remplirReglages()
-                     ne le démasque QUE sur un appareil tactile, seul contexte où la question se pose
-                     — et alors un simple interrupteur, plus jamais un choix à trois branches. -->
-                <!-- AVANCE AUTOMATIQUE : un réglage de SAISIE posé dans « Affichage », auprès du pavé
-                     tactile qui en est un aussi. Une rubrique « Écriture » pour deux interrupteurs
-                     coûterait plus qu'elle ne rapporte, et les séparer — l'un ici, l'autre ailleurs —
-                     serait pire que le nom de groupe imparfait : on cherche « pourquoi mon curseur
-                     saute » à côté de « pourquoi ce pavé ». -->
-                <div class="ligne-champ">
-                    <label for="champ-avance-auto">Avancer après chaque case</label>
-                    <button type="button" id="champ-avance-auto" class="interrupteur" role="switch" aria-checked="true">
-                        <span class="interrupteur-curseur"></span>
-                    </button>
-                </div>
-                <div class="ligne-champ" id="ligne-pave" hidden>
-                    <label for="champ-pave">Pavé de saisie tactile</label>
-                    <button type="button" id="champ-pave" class="interrupteur" role="switch" aria-checked="true">
-                        <span class="interrupteur-curseur"></span>
-                    </button>
-                </div>
-                <!-- TAB SEULE : masqué au piano (`hidden`), qui n'a pas de tablature — remplirReglages()
-                     ne le démasque QUE pour guitare/basse, même logique que le pavé tactile juste
-                     au-dessus. Retour utilisateur : « visualiser uniquement la portée de tablature, sans
-                     la partition [...] le rythme doit être visible sur la portée de la tablature
-                     directement » — voir engine/layout.js#mettreEnPage, option `avecPortee`, qui déplace
-                     alors hampes/crochets/silences/n-olets directement sur la TAB (même convention que
-                     Guitar Pro en vue TAB seule), plutôt que de simplement masquer une portée qui
-                     resterait la SEULE à porter le rythme. -->
-                <div class="ligne-champ" id="ligne-tab-seule" hidden>
-                    <label for="champ-tab-seule">TAB seule (sans portée)</label>
-                    <button type="button" id="champ-tab-seule" class="interrupteur" role="switch" aria-checked="false">
-                        <span class="interrupteur-curseur"></span>
-                    </button>
-                </div>
-                <div class="ligne-champ" id="ligne-diagrammes" hidden>
-                    <label for="champ-diagrammes">Diagrammes d'accords</label>
-                    <select id="champ-diagrammes" class="champ">
-                        <option value="premiere">La première fois</option>
-                        <option value="chaque">À chaque nom</option>
-                        <option value="non">Jamais</option>
-                    </select>
-                </div>
-            </div>
-            <!-- CE QU'ON REFAISAIT À CHAQUE MORCEAU : qui écrit de la basse en 6/8 n'a pas à le redire. Ne touche jamais un morceau existant. -->
-            <div class="rubrique" data-onglet="Nouveau">
-                <h3>Nouveau morceau</h3>
-                <p class="note-reglage">Avec quoi commence une nouvelle tablature. Les morceaux déjà écrits ne changent pas.</p>
-                <div class="ligne-champ">
-                    <label for="neuf-instrument">Instrument</label>
-                    <select id="neuf-instrument" class="champ"><option value="">Celui du morceau ouvert</option></select>
-                </div>
-                <div class="ligne-champ">
-                    <label for="neuf-signature">Signature</label>
-                    <select id="neuf-signature" class="champ"></select>
-                </div>
-                <div class="ligne-champ">
-                    <label for="neuf-tempo">Tempo</label>
-                    <input type="number" id="neuf-tempo" class="champ" min="20" max="400" step="1">
-                </div>
-                <div class="ligne-champ">
-                    <label for="neuf-mesures">Nombre de mesures</label>
-                    <input type="number" id="neuf-mesures" class="champ" min="1" max="128" step="1">
-                </div>
-                <div class="ligne-champ">
-                    <label for="neuf-artiste">Artiste</label>
-                    <input type="text" id="neuf-artiste" class="champ" maxlength="200" placeholder="Vide">
-                </div>
-            </div>
-            <div class="rubrique" data-onglet="Fichiers">
-                <h3>Fichiers</h3>
-                <!-- UNE INDICATION, PAS UN INTERRUPTEUR. Il n'y a jamais eu de rubrique « Brouillon
-                     local » ici, et c'était juste : un réglage qui ne sert qu'à empêcher l'appli de
-                     sauvegarder pour vous coûte plus d'attention qu'il n'en fait gagner (voir
-                     main.js#planifierBrouillon). Mais l'absence de réglage laissait aussi la question
-                     sans réponse : « mon travail est-il gardé quelque part ? ». Une ligne d'état y
-                     répond sans rien demander — c'est de la réassurance, pas une commande.
-                     L'heure est posée par main.js#rafraichirEtatBrouillon, à chaque sauvegarde. -->
-                <div class="ligne-champ">
-                    <label id="etiquette-brouillon">Enregistrement automatique</label>
-                    <span class="valeur-etat" id="etat-brouillon" aria-live="polite">—</span>
-                </div>
-                <div class="ligne-champ" id="ligne-hors-connexion" hidden>
-                    <label>Ouverture sans connexion</label>
-                    <span class="valeur-etat" id="etat-hors-connexion" aria-live="polite">—</span>
-                </div>
-                <div class="ligne-champ" id="ligne-brouillon-abime" hidden>
-                    <label>Travail illisible mis de côté</label>
-                    <button type="button" id="btn-brouillon-abime" class="btn-neutre">Télécharger</button>
-                </div>
-                <!-- L'HISTORIQUE, EN UN SEUL INTERRUPTEUR (retour utilisateur : « je propose de
-                     pouvoir les afficher ou non »). Le reproche fait à HarmoHub est l'accumulation :
-                     ses imports forcés y laissent des copies nommées « Titre (import du 14/09/2025) »
-                     au milieu de la bibliothèque. Ici les versions vivent à part, en nombre borné, et
-                     cet interrupteur décide si elles existent du tout.
-                     ÉTEINDRE VIDE VRAIMENT : voir io/versions.js#viderVersions. Un interrupteur qui
-                     n'aurait masqué que la liste aurait continué à consommer le quota du navigateur,
-                     partagé avec le brouillon — et aurait fait croire à un effacement qui n'a pas eu
-                     lieu. C'est aussi pourquoi l'éteindre passe par une confirmation : c'est le seul
-                     réglage de ce panneau qui DÉTRUIT quelque chose. -->
-                <div class="ligne-champ">
-                    <label id="etiquette-versions">Historique des versions</label>
-                    <span class="valeur-etat" id="etat-versions" aria-live="polite">—</span>
-                    <button type="button" id="champ-versions" class="interrupteur" role="switch" aria-checked="true"
-                        title="Garder les dix derniers états enregistrés, pour pouvoir y revenir" aria-labelledby="etiquette-versions">
-                        <span class="interrupteur-curseur"></span>
-                    </button>
-                </div>
-                <!-- LE DOSSIER DE RANGEMENT — l'étage du haut (voir io/fichiers.js).
-                     ICI ET PAS AILLEURS : c'est un réglage qu'on pose UNE FOIS, comme un accordage
-                     ou un volume, pas un geste qu'on refait en travaillant. Le menu Fichiers, lui,
-                     porte les actions.
-                     LA LIGNE EXISTE TOUJOURS, même sur un navigateur qui n'a pas l'API : elle dit
-                     alors pourquoi, au lieu de disparaître. Une fonctionnalité absente sans
-                     explication se cherche longtemps — et celle-ci manque sur Safari, Firefox,
-                     iPhone et Android, c'est-à-dire chez beaucoup de monde.
-                     LE NOM DU DOSSIER est posé par main.js#rafraichirDossierRangement, qui le lit
-                     dans localStorage : la poignée, elle, vit dans IndexedDB et demanderait un
-                     `await` que la construction d'un panneau n'a pas. -->
-                <div class="ligne-champ">
-                    <label id="etiquette-dossier">Dossier de rangement</label>
-                    <span class="valeur-etat" id="etat-dossier" aria-live="polite">—</span>
-                    <button type="button" id="btn-dossier-choisir" class="btn-neutre" aria-labelledby="etiquette-dossier">Choisir…</button>
-                    <button type="button" id="btn-dossier-oublier" class="btn-neutre" hidden>Oublier</button>
-                </div>
-                <p class="note-reglage" id="note-dossier"></p>
-                <!-- LES RÉGLAGES DE MISE EN PAGE DU PDF NE SONT PAS ICI, et c'est délibéré : ils
-                     vivent dans la fenêtre d'aperçu (voir #fenetre-pdf), là où l'on VOIT ce qu'ils
-                     changent. Un « nombre de mesures par ligne » réglé à l'aveugle dans un panneau,
-                     puis constaté à l'ouverture du fichier, est exactement le va-et-vient que
-                     l'aperçu supprime. Ils y sont retenus d'une fois sur l'autre, donc rien à
-                     dupliquer ici. -->
-            </div>
-            <!-- APPARENCE : l'effet verre (voir verre.js et verre.css), un réglage PAR APPAREIL, comme sur TrainHub — il n'est pas envoyé
-                 au nuage. La rubrique se masque d'elle-même si verre.js n'a pas chargé (main.js#brancherApparence) : pas de commande qui ne
-                 ferait rien. -->
-            <div class="rubrique" id="rubrique-apparence" data-onglet="Apparence">
-                <h3>Apparence</h3>
-                <div class="ligne-champ">
-                    <label for="champ-verre">Verre dépoli<span class="verre-indice">Fond coloré, flou et reflets. Réglage propre à cet appareil.</span></label>
-                    <button type="button" id="champ-verre" class="interrupteur" role="switch" aria-checked="false">
-                        <span class="interrupteur-curseur"></span>
-                    </button>
-                </div>
-                <div class="verre-ligne-fonds" id="ligne-fonds" data-verre="off">
-                    <label id="etiquette-fonds">Couleur du fond<span class="verre-indice">S'applique quand le verre est allumé.</span></label>
-                    <div id="champ-fonds"></div>
-                </div>
-            </div>
-            <!-- PRÉCISION DE LA LECTURE — un INSTRUMENT, pas un réglage (voir audio/precision.js). Retour utilisateur :
-                 « le son n'est pas du tout synchronisé avec ce qui est écrit », entendu sur Safari, alors que la tête de
-                 lecture suit la grille. Le bouton joue le morceau tel qu'il est et mesure, sur CETTE machine, si les notes
-                 partent à l'heure et quand le son devient réellement audible. Le rapport se copie pour être transmis. -->
-            <div class="rubrique" id="rubrique-precision" data-onglet="Avancé">
-                <h3>Précision de la lecture</h3>
-                <p class="note-reglage" id="note-precision">Joue le morceau en entier (24 secondes au plus), sans décompte ni métronome, et mesure si le son est en place. Monte le volume, puis ne touche à rien pendant le test.</p>
-                <div class="ligne-champ">
-                    <label id="etiquette-precision">Mesurer cette lecture</label>
-                    <span class="valeur-etat" id="etat-precision" aria-live="polite">—</span>
-                    <button type="button" id="btn-precision" class="btn-neutre" aria-labelledby="etiquette-precision">Lancer le test</button>
-                </div>
-                <textarea id="rapport-precision" class="rapport-precision" readonly hidden spellcheck="false" aria-label="Rapport du test de précision"></textarea>
-                <div class="ligne-champ" id="ligne-copie-precision" hidden>
-                    <button type="button" id="btn-precision-copier" class="btn-neutre">Copier le rapport</button>
-                </div>
-            </div>
+<!-- UNE PAGE = UN ONGLET, DES CARTES = CE QUI VA ENSEMBLE, comme sur TrainHub (retour utilisateur, 27/12 : « range mieux les paramètres, au plus
+     logique »). L'ordre va du morceau vers l'appareil : avec quoi on joue, comment on écrit, ce qu'on voit, ce qu'on entend, où ça se garde.
+     Chaque ligne dit son NOM, puis dessous ce qu'elle change quand le nom ne suffit pas. Les commandes `data-pref` se câblent toutes seules
+     (ui/reglages.js, d'après la table de ui/preferences.js) ; les autres le sont dans main.js#remplirReglages. -->
+<div class="reglages-page" data-onglet="Morceau">
+    <div class="rubrique">
+        <h3>Morceau ouvert</h3>
+        <!-- NI TITRE NI ARTISTE ICI : ils se modifient sur la partition, là où ils se lisent (main.js#ouvrirEditeurEnTete). Un seul chemin. -->
+        <div class="ligne-champ">
+            <label for="champ-instrument">Instrument</label>
+            <select id="champ-instrument" class="champ"></select>
         </div>
+        <!-- Masqués au piano (main.js#remplirReglages) : un clavier n'a ni corde à accorder, ni capodastre. -->
+        <div class="ligne-champ" id="ligne-accordage">
+            <label for="champ-accordage">Accordage</label>
+            <select id="champ-accordage" class="champ"></select>
+        </div>
+        <!-- REPLIÉES PAR DÉFAUT (retour utilisateur) : capodastre et corde par corde ne servent que dans des cas précis. -->
+        <details class="repli-avance" id="repli-instrument-avance">
+            <summary>Options avancées</summary>
+            <div class="repli-avance-corps">
+                <div class="ligne-champ">
+                    <label for="champ-capo">Capodastre</label>
+                    <select id="champ-capo" class="champ"></select>
+                </div>
+                <!-- Du GRAVE à l'AIGU, comme on énonce un accordage : l'inverse de l'ordre interne (model/instruments.js). -->
+                <div class="grille-cordes" id="grille-cordes"></div>
+            </div>
+        </details>
+    </div>
+    <!-- CE QU'ON REFAISAIT À CHAQUE MORCEAU : qui écrit de la basse en 6/8 n'a pas à le redire. Ne touche jamais un morceau existant. -->
+    <div class="rubrique">
+        <h3>Prochains morceaux</h3>
+        <p class="note-reglage">Avec quoi commence une nouvelle tablature. Les morceaux déjà écrits ne changent pas.</p>
+        <div class="ligne-champ">
+            <label for="neuf-instrument">Instrument</label>
+            <select id="neuf-instrument" class="champ"><option value="">Celui du morceau ouvert</option></select>
+        </div>
+        <div class="ligne-champ">
+            <label for="neuf-signature">Signature</label>
+            <select id="neuf-signature" class="champ"></select>
+        </div>
+        <div class="ligne-champ">
+            <label for="neuf-tempo">Tempo</label>
+            <input type="number" id="neuf-tempo" class="champ" min="20" max="400" step="1">
+        </div>
+        <div class="ligne-champ">
+            <label for="neuf-mesures">Nombre de mesures</label>
+            <input type="number" id="neuf-mesures" class="champ" min="1" max="128" step="1">
+        </div>
+        <div class="ligne-champ">
+            <label for="neuf-artiste">Artiste</label>
+            <input type="text" id="neuf-artiste" class="champ" maxlength="200" placeholder="Vide">
+        </div>
+    </div>
+</div>
+<div class="reglages-page" data-onglet="Écriture">
+    <div class="rubrique">
+        <h3>Écrire les notes</h3>
+        <div class="ligne-champ">
+            <label for="champ-avance-auto">Avancer après chaque case<span class="aide-champ">Le curseur passe tout seul à la note suivante.</span></label>
+            <button type="button" id="champ-avance-auto" class="interrupteur" role="switch" aria-checked="true"><span class="interrupteur-curseur"></span></button>
+        </div>
+        <div class="ligne-champ">
+            <label for="champ-apercu-saisie">Entendre la note écrite<span class="aide-champ">Une erreur de corde s'entend avant de se voir.</span></label>
+            <button type="button" id="champ-apercu-saisie" class="interrupteur" role="switch" data-pref="apercuSaisie"><span class="interrupteur-curseur"></span></button>
+        </div>
+        <!-- PAVÉ TACTILE : masqué d'emblée. Sur ordinateur il ne veut rien dire (« je ne comprends pas ces paramètres ») ; remplirReglages() ne le
+             montre que sur un appareil tactile. -->
+        <div class="ligne-champ" id="ligne-pave" hidden>
+            <label for="champ-pave">Pavé de saisie tactile<span class="aide-champ">Les chiffres et la croix de déplacement, sous la partition.</span></label>
+            <button type="button" id="champ-pave" class="interrupteur" role="switch" aria-checked="true"><span class="interrupteur-curseur"></span></button>
+        </div>
+    </div>
+</div>
+<div class="reglages-page" data-onglet="Affichage">
+    <div class="rubrique">
+        <h3>Ce qui est affiché</h3>
+        <!-- TAB SEULE : masquée au piano, qui n'a pas de tablature. Le rythme passe alors sur la tablature (engine/layout.js, `avecPortee`). -->
+        <div class="ligne-champ" id="ligne-tab-seule" hidden>
+            <label for="champ-tab-seule">Tablature seule<span class="aide-champ">Sans la portée : le rythme s'écrit sur la tablature.</span></label>
+            <button type="button" id="champ-tab-seule" class="interrupteur" role="switch" aria-checked="false"><span class="interrupteur-curseur"></span></button>
+        </div>
+        <div class="ligne-champ" id="ligne-diagrammes" hidden>
+            <label for="champ-diagrammes">Diagrammes d'accords</label>
+            <select id="champ-diagrammes" class="champ">
+                <option value="premiere">La première fois</option>
+                <option value="chaque">À chaque nom</option>
+                <option value="non">Jamais</option>
+            </select>
+        </div>
+        <div class="ligne-champ">
+            <span class="nom-champ" id="nom-numeros">Numéros de mesure</span>
+            <div data-pref="numeros" aria-labelledby="nom-numeros"></div>
+        </div>
+    </div>
+    <div class="rubrique">
+        <h3>Espacement de la partition</h3>
+        <p class="note-reglage">À l'écran seulement : le PDF a ses propres réglages. La taille et les mesures par ligne se règlent en bas de l'écran.</p>
+        <div class="ligne-curseur">
+            <div class="ligne-curseur-tete"><label for="champ-ecart-lignes">Entre deux lignes de musique</label><span class="valeur"></span></div>
+            <input type="range" id="champ-ecart-lignes" data-pref="ecartLignes">
+        </div>
+        <div class="ligne-curseur" id="ligne-ecart-tab">
+            <div class="ligne-curseur-tete"><label for="champ-ecart-tab">Entre la portée et la tablature</label><span class="valeur"></span></div>
+            <input type="range" id="champ-ecart-tab" data-pref="ecartTab">
+        </div>
+        <div class="ligne-champ" id="ligne-chiffres">
+            <span class="nom-champ" id="nom-chiffres">Chiffres de la tablature</span>
+            <div data-pref="chiffres" aria-labelledby="nom-chiffres"></div>
+        </div>
+        <button type="button" class="btn-neutre" id="btn-espacement-origine">Valeurs d'origine</button>
+    </div>
+    <!-- Masquée sur un écran étroit (style.css) : la barre y reste en haut quoi qu'on choisisse. -->
+    <div class="rubrique" id="rubrique-fenetre">
+        <h3>Fenêtre</h3>
+        <div class="ligne-champ">
+            <label for="champ-position-outils">Barre d'outils</label>
+            <select id="champ-position-outils" class="champ">
+                <option value="haut">En haut</option>
+                <option value="gauche">À gauche</option>
+            </select>
+        </div>
+    </div>
+    <!-- APPARENCE : l'effet verre (verre.js, verre.css), un réglage PAR APPAREIL, comme sur TrainHub. La carte se masque d'elle-même si verre.js
+         n'a pas chargé (main.js#brancherApparence) : pas de commande qui ne ferait rien. -->
+    <div class="rubrique" id="rubrique-apparence">
+        <h3>Apparence</h3>
+        <div class="ligne-champ">
+            <label for="champ-verre">Verre dépoli<span class="verre-indice">Fond coloré, flou et reflets. Réglage propre à cet appareil.</span></label>
+            <button type="button" id="champ-verre" class="interrupteur" role="switch" aria-checked="false"><span class="interrupteur-curseur"></span></button>
+        </div>
+        <div class="verre-ligne-fonds" id="ligne-fonds" data-verre="off">
+            <label id="etiquette-fonds">Couleur du fond<span class="verre-indice">S'applique quand le verre est allumé.</span></label>
+            <div id="champ-fonds"></div>
+        </div>
+    </div>
+</div>
+<div class="reglages-page" data-onglet="Son">
+    <div class="rubrique">
+        <h3>Volumes</h3>
+        <!-- « Clic sur les croches » et « Longueur du décompte » ONT QUITTÉ CETTE PAGE (27/12, « enlève les paramètres inutiles ») : ils y faisaient
+             doublon avec le panneau du métronome, ouvert par la flèche à côté de son bouton, là où l'on s'en sert. -->
+        <div class="ligne-curseur">
+            <div class="ligne-curseur-tete">
+                <label for="champ-volume-general">Volume général</label>
+                <span class="valeur" id="valeur-volume-general">100</span>
+            </div>
+            <input type="range" id="champ-volume-general" min="0" max="100" value="100">
+        </div>
+        <div class="ligne-curseur">
+            <div class="ligne-curseur-tete">
+                <label for="champ-volume-metronome">Volume du métronome</label>
+                <span class="valeur" id="valeur-volume-metronome">80</span>
+            </div>
+            <input type="range" id="champ-volume-metronome" min="0" max="100" value="80">
+        </div>
+        <p class="note-reglage">Clic sur les croches et décompte : la petite flèche à côté du bouton du métronome.</p>
+    </div>
+    <div class="rubrique">
+        <h3>Pendant la lecture</h3>
+        <div class="ligne-champ">
+            <label for="champ-suivre-lecture">Suivre la musique<span class="aide-champ">La partition défile avec la tête de lecture.</span></label>
+            <button type="button" id="champ-suivre-lecture" class="interrupteur" role="switch" data-pref="suivreLecture"><span class="interrupteur-curseur"></span></button>
+        </div>
+        <!-- Masquée là où le navigateur ne sait pas le faire (ui/veille.js). -->
+        <div class="ligne-champ" id="ligne-ecran-allume">
+            <label for="champ-ecran-allume">Garder l'écran allumé<span class="aide-champ">Il ne s'éteint pas tant que le morceau joue.</span></label>
+            <button type="button" id="champ-ecran-allume" class="interrupteur" role="switch" data-pref="ecranAllume"><span class="interrupteur-curseur"></span></button>
+        </div>
+    </div>
+</div>
+<div class="reglages-page" data-onglet="Fichiers">
+    <div class="rubrique">
+        <h3>Sauvegarde</h3>
+        <!-- UNE INDICATION, PAS UN INTERRUPTEUR : « mon travail est-il gardé quelque part ? » a sa réponse ici, sans rien à régler. L'heure est posée
+             par main.js#rafraichirEtatBrouillon. -->
+        <div class="ligne-champ">
+            <label id="etiquette-brouillon">Enregistrement automatique</label>
+            <span class="valeur-etat" id="etat-brouillon" aria-live="polite">—</span>
+        </div>
+        <div class="ligne-champ" id="ligne-hors-connexion" hidden>
+            <label>Ouverture sans connexion</label>
+            <span class="valeur-etat" id="etat-hors-connexion" aria-live="polite">—</span>
+        </div>
+        <div class="ligne-champ" id="ligne-brouillon-abime" hidden>
+            <label>Travail illisible mis de côté</label>
+            <button type="button" id="btn-brouillon-abime" class="btn-neutre">Télécharger</button>
+        </div>
+        <!-- ÉTEINDRE VIDE VRAIMENT (io/versions.js#viderVersions), d'où la confirmation : c'est le seul réglage d'ici qui DÉTRUIT quelque chose. -->
+        <div class="ligne-champ">
+            <label id="etiquette-versions">Historique des versions<span class="aide-champ">Les dix derniers états enregistrés, pour y revenir.</span></label>
+            <span class="valeur-etat" id="etat-versions" aria-live="polite">—</span>
+            <button type="button" id="champ-versions" class="interrupteur" role="switch" aria-checked="true" aria-labelledby="etiquette-versions"><span class="interrupteur-curseur"></span></button>
+        </div>
+    </div>
+    <div class="rubrique">
+        <h3>Exports</h3>
+        <!-- LE DOSSIER DE RANGEMENT (io/fichiers.js) se pose UNE FOIS. La ligne existe même sans l'API (Safari, Firefox, iPhone) : elle dit alors
+             pourquoi, au lieu de disparaître. Son nom est posé par main.js#rafraichirDossierRangement. -->
+        <div class="ligne-champ">
+            <label id="etiquette-dossier">Dossier de rangement</label>
+            <span class="valeur-etat" id="etat-dossier" aria-live="polite">—</span>
+            <button type="button" id="btn-dossier-choisir" class="btn-neutre" aria-labelledby="etiquette-dossier">Choisir…</button>
+            <button type="button" id="btn-dossier-oublier" class="btn-neutre" hidden>Oublier</button>
+        </div>
+        <p class="note-reglage" id="note-dossier"></p>
+        <!-- LES RÉGLAGES DU PDF RESTENT DANS SON APERÇU, là où l'on VOIT ce qu'ils changent. Ici, seulement le chemin pour y aller. -->
+        <div class="ligne-champ">
+            <label id="etiquette-pdf">Mise en page du PDF<span class="aide-champ">Format, marges, tailles, ce qui figure : réglé dans l'aperçu.</span></label>
+            <button type="button" id="btn-reglages-pdf" class="btn-neutre" aria-describedby="etiquette-pdf">Ouvrir l'aperçu</button>
+        </div>
+    </div>
+</div>
+<div class="reglages-page" data-onglet="Avancé">
+    <!-- PRÉCISION DE LA LECTURE : un INSTRUMENT, pas un réglage (audio/precision.js). Il joue le morceau tel qu'il est et mesure, sur CETTE machine,
+         si les notes partent à l'heure et quand le son devient audible. Le rapport se copie pour être transmis. -->
+    <div class="rubrique" id="rubrique-precision">
+        <h3>Précision de la lecture</h3>
+        <p class="note-reglage" id="note-precision">Joue le morceau en entier (24 secondes au plus), sans décompte ni métronome, et mesure si le son est en place. Monte le volume, puis ne touche à rien pendant le test.</p>
+        <div class="ligne-champ">
+            <label id="etiquette-precision">Mesurer cette lecture</label>
+            <span class="valeur-etat" id="etat-precision" aria-live="polite">—</span>
+            <button type="button" id="btn-precision" class="btn-neutre" aria-labelledby="etiquette-precision">Lancer le test</button>
+        </div>
+        <textarea id="rapport-precision" class="rapport-precision" readonly hidden spellcheck="false" aria-label="Rapport du test de précision"></textarea>
+        <div class="ligne-champ" id="ligne-copie-precision" hidden>
+            <button type="button" id="btn-precision-copier" class="btn-neutre">Copier le rapport</button>
+        </div>
+    </div>
+</div>
+</div>
         </div>
         <div class="fenetre-pied">
             <button type="button" class="btn-plein" data-fermer>Terminé</button>
@@ -960,8 +908,8 @@
                 </div>
             </div>
             <div class="pdf-reglages">
-                <!-- LE LEVIER LE PLUS FORT EN PREMIER : c'est lui qu'on cherche quand on veut gagner
-                     une page, et le mettre en tête évite d'essayer les cinq autres d'abord. -->
+                <!-- TROIS GROUPES (27/12, « paramètres exports PDF comme sur harmohub »). LES TAILLES D'ABORD : c'est là qu'on gagne une page. -->
+                <h3>Tailles</h3>
                 <div class="ligne-curseur">
                     <div class="ligne-curseur-tete">
                         <label for="pdf-interligne">Taille de la portée</label>
@@ -980,13 +928,9 @@
                     </div>
                     <input type="range" id="pdf-ecart">
                 </div>
-                <div class="ligne-champ">
-                    <label for="pdf-marges">Marges</label>
-                    <select id="pdf-marges" class="champ"></select>
-                </div>
-                <div class="ligne-champ">
-                    <label for="pdf-format">Format de page</label>
-                    <select id="pdf-format" class="champ"></select>
+                <div class="ligne-champ" id="ligne-pdf-chiffres">
+                    <label for="pdf-chiffres">Chiffres de tablature</label>
+                    <select id="pdf-chiffres" class="champ"><option value="petite">Petits</option><option value="normale">Normaux</option><option value="grande">Grands</option></select>
                 </div>
                 <div class="ligne-curseur">
                     <div class="ligne-curseur-tete">
@@ -995,10 +939,50 @@
                     </div>
                     <input type="range" id="pdf-titres">
                 </div>
-                <!-- RETOUR AUX VALEURS D'ORIGINE : six réglages, c'est six façons de se perdre, et
-                     « je ne sais plus ce que j'avais changé » n'a pas d'autre sortie qu'un bouton.
-                     Les valeurs d'origine sont celles qu'exportaient les versions antérieures : ce
-                     bouton ramène donc littéralement au PDF d'avant cette fenêtre. -->
+                <h3>Ce qui figure</h3>
+                <div class="ligne-champ" id="ligne-pdf-contenu">
+                    <label for="pdf-contenu">Portées</label>
+                    <select id="pdf-contenu" class="champ"><option value="ecran">Comme à l'écran</option><option value="tout">Portée et tablature</option><option value="tab">Tablature seule</option><option value="portee">Portée seule</option></select>
+                </div>
+                <div class="ligne-champ" id="ligne-pdf-diagrammes">
+                    <label for="pdf-diagrammes">Diagrammes</label>
+                    <select id="pdf-diagrammes" class="champ"><option value="ecran">Comme à l'écran</option><option value="premiere">La première fois</option><option value="chaque">À chaque nom</option><option value="non">Aucun</option></select>
+                </div>
+                <div class="ligne-champ">
+                    <label for="pdf-numeros">Numéros de mesure</label>
+                    <select id="pdf-numeros" class="champ"><option value="toutes">Tous</option><option value="lignes">Un par ligne</option><option value="non">Aucun</option></select>
+                </div>
+                <div class="ligne-champ">
+                    <label for="pdf-avec-titres">Titre et artiste</label>
+                    <button type="button" id="pdf-avec-titres" class="interrupteur" role="switch"><span class="interrupteur-curseur"></span></button>
+                </div>
+                <div class="ligne-champ">
+                    <label for="pdf-avec-tempo">Tempo et tonalité</label>
+                    <button type="button" id="pdf-avec-tempo" class="interrupteur" role="switch"><span class="interrupteur-curseur"></span></button>
+                </div>
+                <div class="ligne-champ">
+                    <label for="pdf-numeros-pages">Numéros de page</label>
+                    <button type="button" id="pdf-numeros-pages" class="interrupteur" role="switch"><span class="interrupteur-curseur"></span></button>
+                </div>
+                <h3>Page</h3>
+                <div class="ligne-champ">
+                    <label for="pdf-format">Format</label>
+                    <select id="pdf-format" class="champ"></select>
+                </div>
+                <div class="ligne-champ">
+                    <label for="pdf-orientation">Orientation</label>
+                    <select id="pdf-orientation" class="champ"><option value="portrait">Portrait</option><option value="paysage">Paysage</option></select>
+                </div>
+                <div class="ligne-champ">
+                    <label for="pdf-marges">Marges</label>
+                    <select id="pdf-marges" class="champ"></select>
+                </div>
+                <!-- Une « partie » est une annotation posée sur une mesure (« Couplet ») : sans elle, il n'y a rien à séparer, et la ligne le dit. -->
+                <div class="ligne-champ">
+                    <label for="pdf-partie-page">Une page par partie<span class="aide-champ" id="pdf-aide-parties"></span></label>
+                    <button type="button" id="pdf-partie-page" class="interrupteur" role="switch"><span class="interrupteur-curseur"></span></button>
+                </div>
+                <!-- « Je ne sais plus ce que j'avais changé » n'a pas d'autre sortie qu'un bouton. -->
                 <button type="button" class="btn-neutre pdf-reinit" id="pdf-reinit">Valeurs d'origine</button>
             </div>
         </div>

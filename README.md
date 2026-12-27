@@ -895,7 +895,7 @@ c'est le « ajouter à la sélection » universel — MuseScore s'en sert exacte
 pavé n'a pas de bouton pour ce geste. On repasse donc par ←, ↑, chiffre. Limite reconnue.
 
 **Ce que ça coûte, honnêtement.** Une case à deux chiffres tapée lentement paie une frappe de retour (`←`), là où
-chaque note isolée en gagne une. L'avance s'éteint dans *Réglages → Affichage → Avancer après chaque
+chaque note isolée en gagne une. L'avance s'éteint dans *Réglages → Écriture → Avancer après chaque
 case* pour qui préfère l'ancienne façon.
 
 **La règle des cases 10 à 24 a dû changer, et c'est le piège qu'il a fallu mesurer pour le voir.**
@@ -1925,7 +1925,7 @@ de sortie quand le navigateur la donne. Le rapport se copie pour être transmis.
 
 Option **par appareil**, éteinte par défaut, reprise de TrainHub et partagée avec HarmoHub : fond « aurore » (ou une seule
 teinte parmi sept), barres, fenêtres et menus translucides qui floutent ce qu'ils recouvrent, reflet clair sur le bord haut
-des boutons. Elle se règle dans **Réglages > Apparence** : un interrupteur et sept pastilles de couleur. Rien n'est envoyé au
+des boutons. Elle se règle dans **Réglages > Affichage** : un interrupteur et sept pastilles de couleur. Rien n'est envoyé au
 cloud — chaque appareil choisit pour lui (`tabhub.glass.v1`, `tabhub.glassBg.v1`).
 
 - `verre.js` (réglages, attributs sur `<html>` avant le premier affichage) et `verre.css` (palette, fonds, flou, replis,
@@ -2159,3 +2159,23 @@ Une ligne de basse de six mesures (doubles, silences pointés, notes étouffées
 - *MusicXML* : la note étouffée part en croix (`x`), et non plus entre parenthèses, que les autres logiciels jouaient à sa hauteur.
 
 Pas fait : le MIDI n'écrit ni bend, ni vibrato, ni glissé (les notes y sont, pas le mouvement).
+
+## Les Réglages en cartes, et ce qui figure sur le PDF (27/12)
+
+Demande : « ajouter des paramètres très utiles », « travaille le design », « enlève les paramètres inutiles », « range mieux ». Banc : `preferences`.
+
+**Le rangement** : six pages, du morceau vers l'appareil (Morceau, Écriture, Affichage, Son, Fichiers, Avancé), chacune en **cartes** comme sur TrainHub.
+Une page est une `.reglages-page[data-onglet]`, une carte une `.rubrique`. Un onglet d'avant, retenu sur l'appareil, mène à sa nouvelle page (`ANCIENNES`).
+
+**Ajouter un réglage** : une ligne dans `src/ui/preferences.js` (clé, origine, bornes ou choix) et une commande `data-pref="nom"` dans `index.html`. Interrupteur, curseur
+ou choix côte à côte se câblent seuls ; toute valeur relue est ramenée dans ses bornes. Aujourd'hui : écart entre les lignes et entre portée et tablature, taille des
+chiffres, numéros de mesure, note entendue à la frappe, partition qui suit la musique, écran tenu allumé pendant la lecture (`src/ui/veille.js`).
+
+- L'écart entre portée et tablature ne descend **jamais sous l'origine** : les hampes, « P.M. » et vibratos occupent déjà cette place.
+- Les valeurs d'origine redonnent la partition d'avant, trait pour trait. Seule nouveauté active d'office : l'écran qui reste allumé.
+- **Retirés** : « Clic sur les croches » et « Longueur du décompte », en double avec le panneau du métronome ; ce qui était choisi reste retenu.
+  « Barre d'outils » se cache sur un écran étroit, où elle n'avait aucun effet.
+
+**Le PDF** (`CONTENU_PDF`, `src/io/pdf.js`) choisit ce qui figure, comme dans HarmoHub : portée et tablature ou l'une des deux, diagrammes, numéros de mesure et de page, titre,
+tempo ; et la page : paysage, une page par partie (une partie = une annotation ; le saut est posé sur une **copie**, le morceau n'en sait rien). Tout reste dans l'aperçu, là où on le voit ;
+les Réglages n'ont qu'un bouton qui y mène. « Comme à l'écran » est l'origine pour les portées et les diagrammes ; les espacements de l'écran, eux, ne passent pas au PDF.

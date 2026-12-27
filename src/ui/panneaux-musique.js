@@ -1,5 +1,5 @@
 // LES QUATRE PANNEAUX DE LA MUSIQUE : tempo, métronome, signature, n-olet. Ils ne décident de rien eux-mêmes : chaque geste passe par l'éditeur
-// ou par la commande qui existait déjà (Réglages > Son, bouton du décompte), pour qu'il n'y ait jamais deux états à accorder.
+// ou par la commande qui existait déjà (volume, bouton du décompte), pour qu'il n'y ait jamais deux états à accorder.
 import { el, ouvrirPanneau, ligne, interrupteur, choixMultiples } from './panneau.js';
 import { FAMILLES_SIGNATURES } from './toolbar.js';
 import { signatureEffective, numeroDeMesure, armureEffective, modeEffectif } from '../model/score.js';
@@ -55,7 +55,7 @@ export function panneauTempo(app, ancre) {
     });
 }
 
-/** MÉTRONOME : tout ce qui clique. Les commandes de Réglages > Son restent la source ; on les actionne d'ici. */
+/** MÉTRONOME : tout ce qui clique. Le clic sur les croches et la longueur du décompte ne se règlent qu'ici. */
 export function panneauMetronome(app, ancre) {
     const q = (id) => document.getElementById(id), L = app.lecteur;
     return ouvrirPanneau(ancre, {
@@ -66,11 +66,11 @@ export function panneauMetronome(app, ancre) {
             volume.addEventListener('input', () => { valeur.textContent = volume.value; app.reglerVolumeMetronome(Number(volume.value)); });
             const tete = el('div', 'panneau-bascule'); tete.append(el('span', '', 'Volume'), valeur);
             const decompte = choixMultiples('Décompte avant la lecture', [[0, 'Aucun'], [1, '1 mesure'], [2, '2 mesures']], () => (L.decompteActif ? L.mesuresDecompte : 0), (n) => {
-                if (n) { const s = q('champ-mesures-decompte'); s.value = String(n); s.dispatchEvent(new Event('change')); }
+                if (n) app.reglerMesuresDecompte(n);
                 if (!!n !== L.decompteActif) q('btn-decompte').click();
             });
             corps.append(interrupteur('Pendant la lecture', () => L.metronomeActif, () => q('btn-metronome').click()),
-                interrupteur('Clic aussi sur les croches', () => L.metronomeSubdivision, () => q('champ-metronome-subdivision').click()),
+                interrupteur('Clic aussi sur les croches', () => L.metronomeSubdivision, () => app.basculerSubdivision()),
                 ligne('', tete, volume), ligne('Décompte avant la lecture', decompte));
         },
     });

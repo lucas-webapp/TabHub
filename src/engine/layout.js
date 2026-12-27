@@ -56,7 +56,19 @@ export const GEO_DEFAUT = {
     // titre reste presque deux fois le nom de l'artiste), et les interlignes du bloc suivent la
     // même échelle — sans quoi agrandir le titre l'aurait fait mordre sur le sous-titre.
     echelleEnTete: 1,
+    // CE QUI FIGURE AUTOUR DE LA MUSIQUE (27/12, « paramètres exports PDF comme sur harmohub ») : le PDF coche ce qu'il imprime. À l'écran,
+    // titre et tempo restent toujours : c'est là qu'on les modifie.
+    avecTitres: true,
+    avecTempo: true,
+    numeros: 'toutes',          // numéros de mesure : 'toutes', 'lignes' (la première de chaque ligne) ou 'non'
 };
+
+/** Le numéro à écrire au-dessus d'une mesure, ou `null` : une levée n'en porte pas, et le réglage peut n'en garder qu'un par ligne, ou aucun. */
+function numeroAEcrire(partition, m, ctx) {
+    const voulu = ctx.geo.numeros;
+    if (voulu === 'non' || (voulu === 'lignes' && !ctx.premiereDuSysteme)) return null;
+    return numeroDeMesure(partition, m.index);
+}
 
 /**
  * Descripteurs de clé. `pasRef` est la position diatonique absolue de la note portée par la ligne de
@@ -1464,7 +1476,7 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
     poserEnTeteStaff(xApresReprise, yPorteeFa, CLEFS.fa);
 
     // Numéro de mesure, au-dessus de la portée de sol — la même place que guitare/basse.
-    const numeroPiano = numeroDeMesure(partition, m.index);
+    const numeroPiano = numeroAEcrire(partition, m, ctx);
     const texteNumero = numeroPiano == null ? null : texte(xDebutMesure + m.enTete - m.elargie + 0.2 * S, yPortee - 1.6 * S, String(numeroPiano), {
         taille: S * 1.05, police: 'sans-serif', poids: '600', ancre: 'debut', couleur: 'discret',
     });
@@ -1756,7 +1768,9 @@ function poserEnTete(out, partition, geo, y) {
     // ET les avances verticales du bloc, jamais la musique qui suit — le tempo, la tonalité et les
     // portées gardent leurs proportions de gravure quoi qu'on fasse du titre.
     const E = geo.echelleEnTete ?? 1;
-    let yy = y + S * 2.6 * E;
+    // Sans titre ni artiste à imprimer, la marge du haut de ce bloc n'a plus de raison d'être.
+    const titres = geo.avecTitres !== false;
+    let yy = y + (titres ? S * 2.6 * E : 0);
     // UN TITRE LONG PASSE À LA LIGNE : centré sur la page et jamais coupé, il sortait des deux côtés, à l'écran comme au PDF.
     const largeurTitres = geo.largeurPage - 2 * Math.min(geo.margeDroite, geo.margeGauche) * 0.8;
     const poserLignes = (contenu, taille, descente, avance, options) => {
@@ -1772,9 +1786,9 @@ function poserEnTete(out, partition, geo, y) {
     // sous-titre / artiste au niveau du titre au-dessus de la portée directement »). La `classe` est
     // tout ce que le moteur fournit : elle donne à l'interface une prise sur le texte rendu (voir
     // main.js#ouvrirEditeurEnTete), et le moteur n'en sait pas plus — il ne connaît ni clic ni DOM.
-    if (meta.titre) {
+    if (titres && meta.titre) {
         poserLignes(meta.titre, S * 3.1 * E, S * 2.1 * E, S * 3.6 * E, { police: 'serif', poids: '700', classe: 'en-tete-champ en-tete-titre' });
-    } else if (geo.enTeteEditable) {
+    } else if (titres && geo.enTeteEditable) {
         // TITRE VIDE : un fantôme cliquable, à l'écran SEULEMENT. Sans lui, effacer son titre
         // supprimerait du même coup le seul endroit où le retaper — un cul-de-sac dont on ne sort
         // plus que par les Réglages, ce qui est exactement le détour que ce clic vient supprimer.
@@ -1783,16 +1797,16 @@ function poserEnTete(out, partition, geo, y) {
         out.push(texte(centre, yy + S * 2.1 * E, 'Titre', { taille: S * 3.1 * E, police: 'serif', poids: '700', couleur: 'discret', classe: 'en-tete-champ en-tete-titre en-tete-vide' }));
         yy += S * 3.6 * E;
     }
-    if (meta.sousTitre) {
+    if (titres && meta.sousTitre) {
         poserLignes(meta.sousTitre, S * 1.6 * E, S * 1.1 * E, S * 2.1 * E, { police: 'serif', poids: '500', classe: 'en-tete-champ en-tete-sous-titre' });
     }
-    if (meta.artiste) {
+    if (titres && meta.artiste) {
         poserLignes(meta.artiste, S * 1.75 * E, S * 1.15 * E, S * 2.3 * E, { police: 'serif', poids: '700', classe: 'en-tete-champ en-tete-artiste' });
     }
 
     // Indication de tempo : la FIGURE de note plutôt que le mot « noire ». C'est la notation
     // universelle, lisible sans traduction, et elle dit du même coup quelle figure vaut le battement.
-    if (meta.tempo) {
+    if (meta.tempo && geo.avecTempo !== false) {
         // La figure du tempo est un glyphe à part entière de Bravura (tête ET hampe d'un seul tenant),
         // et non une tête à laquelle on ajouterait un trait : ses proportions sont celles d'une note
         // d'indication métronomique, plus ramassée qu'une note de portée.
@@ -2080,7 +2094,7 @@ function poserMesure(out, ancrages, partition, m, ctx) {
     // Numéro de mesure, au-dessus de la portée, à l'aplomb du début de la mesure. `null` pour une
     // LEVÉE, qui n'en porte pas (voir numeroDeMesure) : c'est la convention de la gravure, et elle
     // fait que « mesure 12 » désigne la même mesure ici que dans n'importe quelle édition imprimée.
-    const numero = numeroDeMesure(partition, m.index);
+    const numero = numeroAEcrire(partition, m, ctx);
     let texteNumero = null;
     if (numero != null) {
         texteNumero = texte(x + 0.2 * S, yPortee - 1.6 * S, String(numero), {

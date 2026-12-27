@@ -6,13 +6,13 @@ const fermer = (page) => page.locator('#fenetre-reglages .btn-plein[data-fermer]
 const debord = (page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth, ...[...document.querySelectorAll('.transport, header')].map((e) => (getComputedStyle(e).overflowX === 'visible' ? e.scrollWidth : 0))) - innerWidth);
 const neuf = async (page) => { await page.locator('#btn-fichiers').click(); await page.locator('#popover-fichiers [data-action="nouveau"]').click(); const q = page.locator('#fenetre-dialogue .dialogue-actions button'); await page.waitForTimeout(150); if (await q.first().isVisible()) await q.last().click(); await page.waitForTimeout(150); };
 
-test('A10 — Réglages > Nouveau : le morceau suivant en hérite, celui d\'avant ne change pas, et c\'est retenu', async ({ appli: page }) => {
-    const avant = await contenu(page); await page_(page, 'Nouveau');
+test('A10 — Réglages > Morceau : le morceau suivant en hérite, celui d\'avant ne change pas, et c\'est retenu', async ({ appli: page }) => {
+    const avant = await contenu(page); await page_(page, 'Morceau');
     await page.locator('#neuf-instrument').selectOption('basse4'); await page.locator('#neuf-signature').selectOption('6/8'); await page.locator('#neuf-tempo').fill('90'); await page.locator('#neuf-mesures').fill('12'); await page.locator('#neuf-artiste').fill('Moi'); await page.locator('#neuf-artiste').press('Tab');
     await fermer(page); expect(await contenu(page)).toEqual(avant); await neuf(page);
     const p = await contenu(page); expect(p.piste.instrument).toBe('basse4'); expect(p.mesures).toHaveLength(12); expect(p.mesures[0].signature).toMatchObject({ battements: 6, unite: 8 }); expect(p.meta).toMatchObject({ tempo: 90, artiste: 'Moi' });
     expect(p.mesures.every((m) => m.voix[0].evenements.length === 1), 'une pause par mesure').toBe(true);
-    await page.reload(); await page.waitForFunction(() => window.app?.editeur); await page_(page, 'Nouveau'); expect(await page.locator('#neuf-signature').inputValue()).toBe('6/8');
+    await page.reload(); await page.waitForFunction(() => window.app?.editeur); await page_(page, 'Morceau'); expect(await page.locator('#neuf-signature').inputValue()).toBe('6/8');
     await page.locator('#neuf-tempo').fill('9999'); await page.locator('#neuf-tempo').press('Tab'); expect(+(await page.locator('#neuf-tempo').inputValue()), 'hors bornes : ramené').toBeLessThanOrEqual(400);
 });
 test('A10 — des réglages illisibles ne bloquent pas l\'ouverture @unique', async ({ appli: page }) => {

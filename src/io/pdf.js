@@ -6,7 +6,8 @@
 // les nôtres. Ici jsPDF écrit le fichier et le navigateur l'enregistre : le résultat est identique
 // d'une machine à l'autre, et le geste est un « Enregistrer sous », rien d'autre.
 
-import { mettreEnPage } from '../engine/layout.js';
+import { mettreEnPage, GEO_DEFAUT } from '../engine/layout.js';
+import { sectionsDe } from '../model/score.js';
 import { dessinerPrimitives, PALETTE_PDF } from '../render/pdf.js';
 import { nomPour, nomDuMorceau, enregistrerFichier, TYPES, morceauDe } from './fichiers.js';
 
@@ -60,6 +61,21 @@ export const BORNES_PDF = {
     echelleEnTete: { min: 0.6, max: 1.5, pas: 0.05, defaut: 1 },
 };
 
+/** La taille des chiffres de la tablature : au-delà de « grande », ils toucheraient la corde voisine (ratioTab, engine/layout.js). */
+export const TAILLES_CHIFFRES = { petite: 1.2, normale: GEO_DEFAUT.tailleChiffreTab, grande: 1.72 };
+
+/**
+ * CE QUI FIGURE SUR LA FEUILLE, comme la fenêtre d'export de HarmoHub (demande de l'utilisateur, 27/12). Les valeurs d'origine redonnent
+ * exactement le PDF d'avant : `contenu` et `diagrammes` à « ecran » suivent ce que la partition montre à l'écran.
+ */
+export const CONTENU_PDF = {
+    orientation: 'portrait', contenu: 'ecran', diagrammes: 'ecran', chiffres: 'normale', numeros: 'toutes',
+    titres: true, tempo: true, numerosPages: true, partieParPage: false,
+};
+
+/** Les mesures où commence une partie (une annotation : « Couplet », « Refrain »), la première comprise. */
+const debutsDeParties = (partition) => new Set(sectionsDe(partition).map((s) => s.debut));
+
 /**
  * Répartit les systèmes en pages.
  *
@@ -67,7 +83,7 @@ export const BORNES_PDF = {
  * la tablature correspondante se retrouverait sur la page suivante, séparée de son solfège. On
  * préfère donc une page qui finit tôt.
  */
-function paginer(page, hauteurUtile, hauteurEnTete) {
+function paginer(page, hauteurUtile, hauteurEnTete, coupures = new Set()) {
     const pages = [];
     let courante = null;
     for (const sys of page.ancrages.systemes) {
@@ -75,7 +91,7 @@ function paginer(page, hauteurUtile, hauteurEnTete) {
         const basDuBloc = sys.y + sys.hauteur;
         if (!courante) {
             courante = { systemes: [], y0: hautDuBloc, decalageEnTete: hauteurEnTete };
-        } else if (basDuBloc - courante.y0 > hauteurUtile - courante.decalageEnTete) {
+        } else if (coupures.has(sys.premiereMesure) || basDuBloc - courante.y0 > hauteurUtile - courante.decalageEnTete) {
             pages.push(courante);
             courante = { systemes: [], y0: hautDuBloc, decalageEnTete: 0 };
         }
@@ -99,12 +115,17 @@ function paginer(page, hauteurUtile, hauteurEnTete) {
  * @returns {{page, feuilles, format, marges, hauteurEnTete, largeurUtile, hauteurUtile}}
  */
 export function preparerPdf(partition, options = {}) {
-    const format = FORMATS[options.format || 'a4'] || FORMATS.a4;
+    const papier = FORMATS[options.format || 'a4'] || FORMATS.a4;
+    const format = options.orientation === 'paysage' ? { ...papier, largeur: papier.hauteur, hauteur: papier.largeur } : papier;
     const marges = JEUX_MARGES[options.marges] || JEUX_MARGES.normales;
     const largeurUtile = format.largeur - marges.gauche - marges.droite;
     const hauteurUtile = format.hauteur - marges.haut - marges.bas;
 
-    const graver = (reduction) => mettreEnPage(partition, {
+    // UNE PARTIE PAR PAGE : chaque partie doit d'abord commencer une LIGNE, d'où un saut posé sur une copie — le morceau n'en sait rien.
+    const coupures = options.partieParPage ? debutsDeParties(partition) : new Set();
+    const aGraver = coupures.size < 2 ? partition : { ...partition, mesures: partition.mesures.map((m, i) => (i && coupures.has(i) ? { ...m, sautAvant: true } : m)) };
+
+    const graver = (reduction) => mettreEnPage(aGraver, {
         S: (options.interligne || INTERLIGNE_MM) * reduction,
         largeurPage: largeurUtile,
         margeGauche: 9,     // place de l'accolade et du « TAB » vertical, à l'intérieur de la page
@@ -114,7 +135,9 @@ export function preparerPdf(partition, options = {}) {
         avertirErreurs: false,   // fond translucide : couleur écran, non portable vers jsPDF
         // TAB seule (voir main.js#appliquerTabSeule) : le PDF suit le même réglage que l'écran, la
         // même liste d'affichage partagée s'en charge sans code de plus ici.
-        avecPortee: options.avecPortee, diagrammes: options.diagrammes,
+        avecPortee: options.avecPortee, avecTab: options.avecTab, diagrammes: options.diagrammes,
+        avecTitres: options.titres !== false, avecTempo: options.tempo !== false, numeros: options.numeros || 'toutes',
+        tailleChiffreTab: TAILLES_CHIFFRES[options.chiffres] || TAILLES_CHIFFRES.normale,
         // LES TROIS RÉGLAGES DE L'APERÇU. `mesuresParLigne` n'était pas transmis du tout jusqu'ici :
         // le PDF découpait toujours au plus serré (mode glouton), quel que soit l'affichage à
         // l'écran. Ce n'était pas un oubli sans conséquence — c'est exactement ce qui empêchait de
@@ -133,7 +156,7 @@ export function preparerPdf(partition, options = {}) {
     }
 
     const hauteurEnTete = page.ancrages.systemes.length ? page.ancrages.systemes[0].y : 0;
-    const feuilles = paginer(page, hauteurUtile, hauteurEnTete);
+    const feuilles = paginer(page, hauteurUtile, hauteurEnTete, coupures);
     return { page, feuilles, format, marges, hauteurEnTete, largeurUtile, hauteurUtile };
 }
 
@@ -148,7 +171,7 @@ export function construirePdf(partition, options = {}) {
 
     const { page, feuilles, format, marges, hauteurEnTete } = preparerPdf(partition, options);
 
-    const pdf = new jsPDFcls({ unit: 'mm', format: format.format, orientation: 'portrait', compress: true });
+    const pdf = new jsPDFcls({ unit: 'mm', format: format.format, orientation: options.orientation === 'paysage' ? 'landscape' : 'portrait', compress: true });
     pdf.setProperties({
         title: partition.meta.titre || 'Tablature',
         author: partition.meta.artiste || '',
@@ -175,7 +198,7 @@ export function construirePdf(partition, options = {}) {
 
         // Pied de page discret : numéro seulement s'il y a plusieurs pages — sur une partition d'une
         // seule page, « 1 / 1 » n'apprend rien à personne.
-        if (feuilles.length > 1) {
+        if (feuilles.length > 1 && options.numerosPages !== false) {
             pdf.setFont('times', 'normal');
             pdf.setFontSize(8.5);
             pdf.setTextColor(130, 124, 114);

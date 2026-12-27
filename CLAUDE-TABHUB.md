@@ -8,21 +8,11 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 ## Suite à faire (lue par `/reprise` — à réécrire à la fin de CHAQUE demande)
 
-- **À FAIRE EN PREMIER (demandé le 27/12, « Après /clear et /reprise ») : les Réglages.** Rien n'est commencé, sauf la lecture ci-dessous. Ses mots :
-  « 1. Ajouter des paramètres très utiles pour tabhub (par exemple distance interligne, paramètres exports PDF comme sur harmohub, etc...). Je pense qu'on peut en
-  mettre d'autres, je te laisse choisir. 2. Travaille le design des paramètres, ça n'est pas parfait (regarde sur trainhub c'est un peu mieux rangé). 3. Enlève les
-  paramètres inutiles. 4. range mieux les paramètres, au plus logique. »
-  - **Aujourd'hui** : `index.html` `#fenetre-reglages` (vers l. 371), `src/ui/reglages.js`, `style.css` vers l. 1023, `main.js#remplirReglages`. Sept onglets : Instrument, Son, Affichage,
-    Nouveau, Fichiers, Apparence, Avancé (précision). Mal rangés : « Avancer après chaque case » et le pavé tactile dans Affichage ; Apparence, une page pour deux lignes.
-  - **TrainHub** (`/home/user/trainhub`, lecture seule ; `style.css` l. 3257 à 3300, `script.js` l. 18600 à 18995) : dans une page, plusieurs CARTES avec petit titre en capitales et note ;
-    chaque ligne a un nom ET une explication dessous ; choix courts en boutons côte à côte (`settings-seg`), pastilles de couleur. C'est ce rangement en cartes qui manque ici.
-  - **HarmoHub** (`git show origin/claude/harmohub-travail-Claude:index.html`, l. 363 à 620, lecture seule) : la fenêtre d'export choisit CE QUI FIGURE sur le PDF, puis les tailles, puis la
-    page (orientation, saut par partie). L'export d'ici (`#fenetre-pdf`, `src/io/pdf.js` : `BORNES_PDF`, `JEUX_MARGES`, `FORMATS` ; `tabhub.pdf`) n'a que six réglages de taille, en portrait seulement.
-  - **Pistes, à trancher en travaillant** : à l'écran, espacement entre les lignes (`ecartSystemes`, 3,2) et entre portée et tablature, taille des chiffres, numéros de mesure ;
-    au PDF, paysage, portée + tablature ou l'une des deux, diagrammes, titre, tempo, numéros de mesure et de page ; écran qui reste allumé pendant la lecture ; aperçu sonore à la frappe.
-  - **Garder** : les réglages de taille du PDF vivent dans l'aperçu, là où on les VOIT (un renvoi depuis les Réglages suffit) ; la mise en page par défaut ne bouge pas ; un réglage retiré
-    ne perd pas la valeur déjà retenue sur l'appareil. Lui dire ce qui a été retiré, et pourquoi. Bancs à suivre : `grep -l "reglages" tests/*.js tests/lots/*/*.js`.
-  - Commiter en local, puis DEMANDER avant de pousser : pousser sur la branche de travail met en ligne.
+- **FAIT (27/12, à sa demande) : les Réglages refaits** — six pages en cartes comme TrainHub, réglages neufs (espacements, taille des chiffres, numéros de mesure, note entendue, suivi,
+  écran allumé), doublons du métronome retirés, contenu et page du PDF comme HarmoHub. Règles : `README.md`, dernière section ; table : `src/ui/preferences.js` ; banc `preferences`.
+  Campagne : 101 bancs verts, 21 sabotages attrapés ; lots 1 à 7 en cours. **Commité en local, PAS poussé** : attendre son accord (pousser met en ligne).
+  **À lui faire vérifier** : l'écran qui reste allumé sur iPhone (faux verrou dans le banc), et la page Affichage au doigt. À proposer si la conversation s'y prête : numéro de mesure et
+  espacements propres à chaque morceau, réglages suivis d'un appareil à l'autre par le nuage.
 - **FAIT (25/12, à sa demande « Je veux 2, 4 et 5 »)** : effets de guitare, diagrammes d'accords, hors connexion, accords de piano note par note, et **import Guitar Pro et MusicXML**
   (`README.md`, deux dernières sections ; bancs `effets`, `diagrammes`, `hors_connexion`, `import_fichiers`). **À lui faire vérifier** : un vrai fichier de Guitar Pro (rien de tel ici),
   et l'ouverture sans réseau sur iPhone. Non demandés, donc non faits : (1) boucle qui accélère, écran qui ne s'éteint pas ; (3) vrai son de guitare et de basse.
@@ -35,7 +25,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   2. **FAIT : menu Fichiers en cinq entrées**, `importer()` (un seul sélecteur, plusieurs fichiers), `#fenetre-exporter`. La liste et la corbeille de la fenêtre du
      nuage ont disparu : il n'y a plus qu'une liste, « Mes morceaux ». Fichiers du disque : au pied de « Mes morceaux », là où le navigateur sait lire un dossier.
   3. **FAIT : titre modifiable sur l'onglet** (double-clic ou F2, `ui/onglets.js#saisirTitre`).
-  4. **FAIT (24/12, à sa demande) : Réglages par onglets** comme TrainHub (`ui/reglages.js` ; une page = une `.rubrique[data-onglet]`). Un test qui touche un réglage
+  4. **FAIT (24/12, à sa demande) : Réglages par onglets** comme TrainHub (`ui/reglages.js` ; depuis le 27/12, une page = une `.reglages-page[data-onglet]`, faite de cartes `.rubrique`). Un test qui touche un réglage
      doit d'abord cliquer `.reglages-onglet[data-page="…"]`.
   5. **FAIT (24/12) : « Annuler » dans le message d'une suppression** (`message(texte, durée, {libelle, faire})`) et **clic droit** sur onglets, dossiers, vide de la
      liste, partition (« Lire à partir d'ici », boucle). Menus communs : `ui/menu.js`. Tenus par `tests/menus_onglets_test.js`.
@@ -45,7 +35,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   Défauts trouvés en écrivant de vrais morceaux au clavier : « 2 », flèche, « 4 » faisait une case 24 (`_chiffreClos`) ; toute mesure ajoutée naissait en 4/4
   (`_ajouterVides`, seul chemin désormais) ; raccourcir une note laissait la mesure déborder ; numéro de mesure caché derrière une note aiguë (`degagerNumero`).
   Un MIDI en 6/8 était pris pour du swing et ses doubles perdaient leur place : temps pointés divisés en 3, 6 ou 12 (`subdivisionPour`), jamais swingués.
-- **FAIT (24/12) : boutons, réglages, fichiers.** Réglages > Nouveau (`tabhub.nouveau`), décompte de 1 ou 2 mesures, « −½ / +½ » au lieu de ♭/♯, « Ternaire » masqué là où il ne
+- **FAIT (24/12) : boutons, réglages, fichiers.** Réglages > Morceau, « Prochains morceaux » (`tabhub.nouveau`), décompte de 1 ou 2 mesures, « −½ / +½ » au lieu de ♭/♯, « Ternaire » masqué là où il ne
   fait rien, Ctrl+D répète la mesure ; au téléphone « Mes morceaux » remplace « Enregistrer » (passé dans Fichiers) ; fichiers lâchés sur la fenêtre ; export d'une
   sélection ou d'un dossier ; la sauvegarde complète garde les dossiers.
   Idée non faite : un seul bouton pour « mesures par ligne ».
@@ -99,7 +89,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 `main` et la branche de travail ont été **réunies** (demande de l'utilisateur : « Tu peux pousser sur main »). On travaille sur
 **`claude/tabhub-travail-Claude`** ; `main` la suit en avance rapide, sur demande. Ce qui a été tranché :
-- **gardé de l'ancienne `main`** : l'effet verre (`verre.js`, `verre.css`, `verre-surfaces.css`, Réglages > Apparence, éteint par défaut) ;
+- **gardé de l'ancienne `main`** : l'effet verre (`verre.js`, `verre.css`, `verre-surfaces.css`, Réglages > Affichage, éteint par défaut) ;
 - **remplacé** : son brouillon unique au nuage et sa pilule de compte (`synchro-cloud.js`, `src/io/synchro.js`, `compte-cloud.js`), au profit du nuage par
   morceau et de son bouton. L'ancien code reste lisible au commit `a121907` ;
 - **repris tout seuls** : l'ancien brouillon du nuage devient un morceau (`ancienBrouillon` dans `nuage.js`), les « sauvegardes de secours » de l'appareil rejoignent

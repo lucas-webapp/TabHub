@@ -933,7 +933,7 @@ input.champ[type="number"] { width: 54px; text-align: center; }
    sans le 0, la colonne refuse de descendre sous la largeur intrinsèque du SVG et fait déborder la
    fenêtre. `align-items: start` : les réglages se collent en haut plutôt que de s'étirer sur toute
    la hauteur d'une feuille A4. */
-.corps-pdf { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 18px; align-items: start; }
+.corps-pdf { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; align-items: start; }
 .pdf-apercu { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 /* La feuille : une ombre portée et un fond blanc, pour qu'on la lise comme une PAGE posée sur un
    plan de travail et non comme une zone de l'interface. Le SVG rendu porte ses dimensions en
@@ -952,6 +952,12 @@ input.champ[type="number"] { width: 54px; text-align: center; }
 .pdf-compteur { font-size: var(--fs-sm); font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .pdf-reglages { display: flex; flex-direction: column; gap: 14px; }
 .pdf-reglages .ligne-champ { margin-bottom: 0; }
+.pdf-reglages .ligne-champ > label { flex: 1 1 100px; }
+.pdf-reglages .ligne-champ > .champ { flex: 0 1 150px; }
+.pdf-reglages .ligne-curseur { margin-bottom: 0; }
+.pdf-reglages h3 { margin: 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: var(--fs-2xs); font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+.pdf-reglages h3:first-child { padding-top: 0; border-top: none; }
+.interrupteur:disabled { opacity: .4; cursor: default; }
 .pdf-reinit { margin-top: 2px; }
 /* Le bilan (« 2 pages · 24 mesures · 8 portées ») à GAUCHE du pied, face aux boutons : c'est le
    dernier regard avant le clic, il doit être sur le chemin de l'œil vers « Enregistrer ». */
@@ -1020,7 +1026,7 @@ input.champ[type="number"] { width: 54px; text-align: center; }
 
 /* RÉGLAGES EN ONGLETS, comme TrainHub : la colonne à gauche, les réglages en carte à droite. La HAUTEUR est fixe : sans elle, la fenêtre
    changeait de taille sous le doigt à chaque onglet, et le suivant n'était plus où on le visait. */
-.fenetre-reglages { width: min(760px, 100%); height: min(560px, 86vh); height: min(560px, 86dvh); display: flex; flex-direction: column; overflow: hidden; }
+.fenetre-reglages { width: min(800px, 100%); height: min(640px, 88vh); height: min(640px, 88dvh); display: flex; flex-direction: column; overflow: hidden; }
 .fenetre-reglages > .fenetre-tete, .fenetre-reglages > .fenetre-pied { flex: none; }
 .reglages-corps { flex: 1 1 auto; min-height: 0; flex-direction: row; gap: 18px; }
 .reglages-onglets { flex: 0 0 160px; display: flex; flex-direction: column; gap: 4px; }
@@ -1035,22 +1041,40 @@ input.champ[type="number"] { width: 54px; text-align: center; }
 .reglages-onglet:hover { color: var(--text-main); background: var(--fond-bouton-sombre-survol); }
 .reglages-onglet.actif { color: var(--accent); border-color: var(--accent); background: rgba(76, 175, 80, .13); }
 .reglages-pages { flex: 1 1 auto; min-width: 0; overflow-y: auto; }
-.reglages-pages > .rubrique { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); }
-.reglages-pages > .rubrique:not(.actif) { display: none; }
-/* Le libellé prend la place, la commande se range à droite, un filet entre deux lignes. */
-.reglages-pages .ligne-champ { min-height: 46px; margin: 0; padding: 5px 0; border-top: 1px solid var(--border); }
-.reglages-pages .ligne-champ[hidden] { display: none; }
-.reglages-pages h3 + .ligne-champ { border-top: none; }
-.reglages-pages .ligne-champ > label { flex: 1 1 100px; color: var(--text-main); }
-.reglages-pages .ligne-champ > .champ { flex: 0 1 240px; }
-/* Le titre redit l'onglet : gardé pour les lecteurs d'écran seulement — sauf « Précision de la lecture », qui dit autre chose qu'« Avancé ». */
-.reglages-pages > .rubrique:not(#rubrique-precision) > h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* DES CARTES, comme TrainHub (retour utilisateur, 27/12) : ce qui va ensemble tient dans un cadre, sous un petit titre. Une seule longue liste
+   ne disait pas où finissait un sujet et où commençait le suivant. */
+.reglages-page { display: flex; flex-direction: column; gap: 14px; }
+.reglages-page:not(.actif) { display: none; }
+.reglages-page > .rubrique { padding: 4px 14px 6px; border: 1px solid var(--border); border-radius: var(--radius); background: rgba(255, 255, 255, .025); }
+.reglages-page > .rubrique[hidden] { display: none; }
+.reglages-page h3 { margin: 0; padding: 10px 0 4px; }
+.reglages-page .note-reglage { margin: 0; padding: 0 0 8px; }
+.reglages-page .ligne-curseur + .note-reglage { padding: 10px 0 8px; border-top: 1px solid var(--border); }
+.reglages-page .note-reglage:empty { padding: 0; }
+/* Le nom prend la place, la commande se range à droite, un filet entre deux lignes. */
+.reglages-page .ligne-champ { min-height: 50px; margin: 0; padding: 7px 0; gap: 14px; border-top: 1px solid var(--border); }
+.reglages-page .ligne-champ[hidden], .reglages-page .ligne-curseur[hidden] { display: none; }
+.reglages-page .ligne-curseur { margin: 0; padding: 11px 0 9px; border-top: 1px solid var(--border); }
+.reglages-page :is(h3, .note-reglage) + :is(.ligne-champ, .ligne-curseur), .reglages-page h3 + .ligne-champ[hidden] + .ligne-champ[hidden] + .ligne-champ { border-top: none; }
+.reglages-page .ligne-champ > label, .nom-champ, .reglages-page .ligne-curseur-tete label, .reglages-page .verre-ligne-fonds label { font-size: var(--fs-sm); font-weight: 600; color: var(--text-main); }
+.reglages-page .ligne-champ > label, .nom-champ { flex: 1 1 100px; min-width: 0; }
+.reglages-page .ligne-champ > .champ { flex: 0 1 220px; }
+.reglages-page .verre-ligne-fonds { margin: 0; padding: 9px 0; border-top: 1px solid var(--border); }
+.aide-champ, .reglages-page .verre-indice { display: block; margin-top: 2px; font-size: var(--fs-xs); font-weight: 400; line-height: 1.35; color: var(--text-muted); opacity: 1; }
+.reglages-choix { flex: 0 1 auto; }
+.reglages-choix .panneau-segment { padding: 0 12px; white-space: nowrap; }
+#btn-espacement-origine { margin: 6px 0 8px; }
 @media (max-width: 700px) {
     .reglages-corps { flex-direction: column; gap: 10px; padding: 12px; }
     .reglages-onglets { flex: none; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
     .reglages-onglets::-webkit-scrollbar { display: none; }
     .reglages-onglet { flex: none; padding: 0 10px; gap: 7px; }
     .reglages-onglet[data-page="Avancé"] { margin-top: 0; }
+    /* Trois choix côte à côte ne tiennent pas à droite de leur nom : ils passent dessous, sur toute la largeur. */
+    .reglages-page .ligne-champ:has(> .reglages-choix) { flex-wrap: wrap; row-gap: 6px; }
+    .reglages-page .ligne-champ:has(> .reglages-choix) > .nom-champ { flex-basis: 100%; }
+    .reglages-choix { flex: 1 1 100%; }
+    .reglages-choix .panneau-segment { padding: 0 4px; }
 }
 
 .rubrique > h3 {
@@ -1063,7 +1087,13 @@ input.champ[type="number"] { width: 54px; text-align: center; }
 /* L'état cède la place au bouton : au téléphone, « Téléchargements » poussait « Choisir… » hors de la fenêtre. */
 .ligne-champ > .valeur-etat { min-width: 0; overflow-wrap: anywhere; }
 .ligne-champ > button { flex-shrink: 0; }
-@media (max-width: 480px) { .ligne-champ:has(> .valeur-etat) > label { flex: 1 1 90px; } }
+@media (max-width: 480px) {
+    .ligne-champ:has(> .valeur-etat) > label { flex: 1 1 90px; }
+    /* « Téléchargements » se coupait en deux entre son nom et son bouton : le nom prend sa propre ligne. */
+    .reglages-page .ligne-champ:has(> #etat-dossier) { flex-wrap: wrap; row-gap: 4px; }
+    .reglages-page .ligne-champ > #etiquette-dossier { flex-basis: 100%; }
+    .reglages-page #etat-dossier { margin: 0 auto 0 0; }
+}
 /* Sans cette règle, `hidden` ne masque rien : `display: flex` ci-dessus l'emporte sur le
    `display: none` que le navigateur applique par défaut à `[hidden]`, à spécificité égale — le
    même piège déjà paré ailleurs (voir .voile[hidden], .pave-tactile[hidden]). Sert la ligne du
@@ -1674,6 +1704,7 @@ body.avec-pave .dpad-flottant { display: grid; }
        n'aurait aucun sens — c'est LUI qu'on regarde. La feuille se limite en hauteur pour que les
        réglages restent atteignables sans traverser une page A4 entière au doigt : on règle, on voit
        le haut de la page, on fait défiler si on veut le reste. */
+    #rubrique-fenetre { display: none; }
     .corps-pdf { grid-template-columns: 1fr; gap: 14px; }
     .pdf-feuille { aspect-ratio: auto; max-height: 46vh; }
     .pdf-feuille svg { height: auto; max-height: 46vh; width: auto; max-width: 100%; margin: 0 auto; }
