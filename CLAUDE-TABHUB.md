@@ -39,6 +39,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   ligne avec des silences pointés. **À lui faire vérifier** : la même recopie sur son appareil, et le son de la basse sur son téléphone.
 - **FAIT (27/12, ses trois remarques) : reprendre après une erreur, panneau de la tonalité, quatorze effets vérifiés** (geste, notation, son). Règles et défauts corrigés : `README.md`,
   dernière section. Tests : `reprise.spec.js` et `effets.spec.js` (lots 1, 2, 3), « A13 » de `panneaux.spec.js` ; la planche de tous les effets est dans `_socle/gravure.js`.
+  Campagne sur `2a1c8ea` : lots 1 à 7 (1 231 verts, aucun rouge) et 100 bancs (un rouge, la liste attendue du clic droit, mise à jour). Commité en local, PAS en ligne : accord à demander.
   Reste connu : `R` sur un silence trop court suivi de notes garde ce silence ; un clic droit abandonne le lasso ; le MIDI n'écrit pas les mouvements de hauteur (à proposer).
 - **27/12, vidéo de l'utilisateur** : il tapait sur une version d'avant le 25/12, restée ouverte. Corrigé d'après ses gestes : flèche, silences choisis, repère de corde, pause d'une mesure
   vide, annonce de nouvelle version (`README.md`, « Recopier une partition… »). **GitHub Pages publie la branche `claude/tabhub-travail-Claude`, PAS `main`** (déploiements vus par l'API) :

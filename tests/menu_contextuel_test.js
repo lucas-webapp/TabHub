@@ -75,11 +75,13 @@ const { check, exiger, plan, bilan } = creerHarnais('menu contextuel');
         // « AJOUTER DES MESURES… » s'est ajoutée depuis, juste après les deux « ajouter une mesure »,
         // là où on la cherche : Alt+M en posait UNE, et préparer un morceau de soixante-quatre en
         // demandait soixante appuis (voir naviguer_test.js).
-        check(textes.join('|') === 'Supprimer|Supprimer et décaler la suite|Insérer une note à gauche|Insérer une note à droite'
+        // « REPRENDRE D'ICI » ET LE CHANGEMENT DE CORDE (27/12) : les deux corrections les plus courantes, au doigt aussi. La note est sur la corde la plus
+        // aiguë : seule « du dessous » est proposée.
+        check(textes.join('|') === 'Supprimer|Supprimer et décaler la suite|Reprendre d\'ici (vider la suite de la mesure)|Passer sur la corde du dessous|Insérer une note à gauche|Insérer une note à droite'
             + '|Ajouter une mesure avant|Ajouter une mesure après|Ajouter des mesures…|Répéter cette mesure|Supprimer cette mesure'
             + '|Commencer une nouvelle ligne ici|Deux voix sur cette mesure|Deux voix sur tout le morceau'
             + '|Lire à partir d\'ici|Mettre cette mesure en boucle|N-olet (quintolet, sextolet…)|Aide rythmique à partir d\'ici…|Copier cette mesure',
-            `les dix-sept actions attendues, dans cet ordre, et aucun « Coller » tant que rien n'est copié `
+            `les dix-neuf actions attendues, dans cet ordre, et aucun « Coller » tant que rien n'est copié `
             + `— reçu : ${textes.join(' | ')}`);
         const boiteMenu = await menu.boundingBox(), hauteurFenetre = page.viewportSize().height;
         check(Math.abs(boiteMenu.x - p.x) < 20 && Math.abs(boiteMenu.y - Math.min(p.y, hauteurFenetre - boiteMenu.height - 8)) < 20,
