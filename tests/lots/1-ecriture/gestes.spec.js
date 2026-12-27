@@ -168,3 +168,19 @@ test.describe('E9 — les accords au piano', () => {
         expect(await page.evaluate(() => window.app.selectionNotes.size)).toBe(2); await taper(page, 'Delete'); expect(await page.evaluate(() => window.app.editeur.partition.mesures[0].voix[0].evenements[0].notes.map((n) => n.frette))).toEqual([60]); await sain(page, 'lasso au piano');
     });
 });
+
+test('le lasso ne surligne aucun texte de l\'application, et les champs restent sélectionnables @unique', async ({ appli: page }) => {
+    await page.evaluate(() => { const e = window.app.editeur; e.nouveau('guitare6'); e.placerCurseur(0, 0, 0, 0); }); await taper(page, '5'); await page.waitForTimeout(320); await taper(page, '7');
+    const b = await page.locator('#zone-partition').boundingBox(), feuille = await page.locator('#feuille svg').boundingBox(), surligne = () => page.evaluate(() => String(getSelection()).trim());
+    const L = page.viewportSize().width, H = page.viewportSize().height;
+    // Départ dans la partition, au-dessus de la première portée ; arrivée dans chaque coin, au-delà des barres.
+    for (const [nom, x, y] of [['en bas à droite', L - 5, H - 5], ['en haut à gauche', 5, 5], ['dans la partition', feuille.x + feuille.width * 0.9, b.y + b.height * 0.8]]) {
+        await page.mouse.move(feuille.x + feuille.width / 2, b.y + 30); await page.mouse.down();
+        await page.mouse.move((feuille.x + x) / 2, (b.y + y) / 2, { steps: 5 }); await page.mouse.move(x, y, { steps: 8 });
+        expect(await page.locator('.lasso-selection').count(), 'c\'est bien un lasso').toBe(1);
+        expect(await surligne(), `glisser ${nom}`).toBe(''); await page.mouse.up(); expect(await surligne(), `relâché ${nom}`).toBe('');
+    }
+    const bloques = await page.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), textarea')]
+        .filter((c) => getComputedStyle(c).userSelect === 'none').map((c) => c.id || c.className));
+    expect(bloques, 'champs où l\'on ne pourrait plus sélectionner son texte').toEqual([]);
+});

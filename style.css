@@ -179,6 +179,12 @@ body {
     overflow-y: auto;
     -webkit-font-smoothing: antialiased;
 }
+/* AUCUN TEXTE DE L'INTERFACE NE SE SÉLECTIONNE. Le lasso, l'étirement d'une note ou la bande de boucle sont des GLISSERS : dès que la souris sortait de la
+   partition, le navigateur y voyait une sélection de texte et surlignait en bleu titre, menus et boutons (retour utilisateur, 27/12). La règle n'existait
+   que pour les écrans tactiles. Les champs, eux, gardent leur texte sélectionnable : on y corrige un titre, on y copie le rapport de précision. */
+body { user-select: none; -webkit-user-select: none; }
+input, textarea, [contenteditable="true"] { user-select: text; -webkit-user-select: text; }
+
 body.outils-gauche {
     /* La barre d'outils À GAUCHE enjambe deux rangées (elle apparaît deux fois dans le gabarit) :
        les onglets restent ainsi au-dessus de la PARTITION, jamais au-dessus de la palette — ce sont
@@ -1409,12 +1415,12 @@ body.avec-pave .dpad-flottant { display: grid; }
     /* Le `touch-action` qui va avec est DÉLIBÉRÉMENT hors de ce bloc, voir juste après la règle. */
     .feuille { -webkit-tap-highlight-color: transparent; }
     /* L'APPUI MAINTENU (voir main.js#demarrerGesteTactile) ouvre le menu contextuel de l'app — sans
-       cette règle, le navigateur y voit AUSSI un appui long sur du texte sélectionnable (les chiffres
+       cette règle et celle de `body`, le navigateur y voit AUSSI un appui long sur du texte sélectionnable (les chiffres
        de la TAB, les noms de note… sont de VRAIS <text> SVG) et ouvre EN PLUS son propre menu de
        sélection/copie par-dessus (retour utilisateur : le téléphone « pense que je veux copier du
        texte »). Un bug invisible aux bancs d'essai : les évènements tactiles SYNTHÉTIQUES de
        Playwright ne déclenchent jamais ce menu natif, contrairement à un vrai doigt. */
-    .zone-partition { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .zone-partition { -webkit-touch-callout: none; }
 }
 
 /* CE QUE LE DOIGT PEUT FAIRE SUR LA PARTITION — et surtout ce qu'il ne peut PLUS faire.
