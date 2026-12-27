@@ -8,6 +8,10 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 ## Suite à faire (lue par `/reprise` — à réécrire à la fin de CHAQUE demande)
 
+- **FAIT (27/12, « J'aime bien le principe. Cependant… »)** : logo du métronome de TrainHub et HarmoHub, partout (seul changement à l'ordinateur) ; téléphone couché, flèches à part sous
+  le pouce gauche ; légendes qui répétaient le dessin, le bouton ou la partition retirées. Gardés exprès : les noms des cinq boutons, des effets, des gestes de mesure, et « Lire / Écrire ».
+  Campagne : 102 bancs, lots 1, 3, 4, 5, 6 et 7 au téléphone, 3 à l'ordinateur et sur tablette (en partie), dix sabotages attrapés, 42 captures où seul le logo change. Lot 2 (son) pas rejoué : rien n'y touche.
+  Règles : `README.md`, dernière section. **À lui faire vérifier** sur son iPhone : la colonne de flèches au pouce, l'encoche, et s'il manque un mot ou s'il en reste un de trop.
 - **FAIT (27/12, à sa demande) : l'interface du téléphone refaite** — cinq boutons nommés à popover, pavé avec la croix à côté des chiffres, clavier d'une octave au piano, « Lire / Écrire »,
   « Annuler » sur place. Ordinateur et tablette inchangés (il les trouve bien : ne pas y toucher). Règles : `README.md`, dernière section ; `src/ui/telephone.js`, `telephone.css`.
   Campagne : 102 bancs, lots 1 à 7 verts, 18 sabotages attrapés, 42 captures d'ordinateur et de tablette identiques à la version d'avant. Mis en ligne et sur `main` le 27/12.

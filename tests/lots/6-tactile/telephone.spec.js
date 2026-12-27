@@ -9,7 +9,7 @@ const OUTILS = ['duree', 'effets', 'mesure', 'reperes', 'morceau'];
 const ouvrirOutil = async (page, cle) => { const b = page.locator(`.tel-outil[data-tiroir="${cle}"]`); if (!/ouvert/.test(await b.getAttribute('class'))) await b.tap(); await expect(page.locator(`#tel-tiroir[data-tiroir="${cle}"]`)).toBeVisible(); };
 const agir = async (page, cle, id) => { await ouvrirOutil(page, cle); await page.locator(`#tel-tiroir [data-action="${id}"]`).tap(); };
 const taperCase = (page, n) => page.locator('#pave-tactile .btn-chiffre').nth(n).tap();
-const fleche = (page, f) => page.locator(`#pave-tactile .dpad-${f}`).tap();
+const fleche = (page, f) => page.locator(`.dpad-${f}`).tap();
 /** Tout refermer : panneaux, menus, fenêtres. Le robot ne doit pas finir enfermé, et le test non plus. */
 const refermer = (page) => page.evaluate(() => { document.querySelectorAll('.panneau-ok').forEach((b) => b.closest('.panneau') && b.click()); document.querySelectorAll('.voile:not([hidden]) [data-fermer]').forEach((b) => b.checkVisibility() && b.click()); window.app.fermerMenuContextuel?.(); });
 /** Sur une note suivie d'une autre sur la même corde : c'est là que hammer-on, slide et liaison ont un sens. */
@@ -36,10 +36,10 @@ for (const nom of ['rythmes', 'piano']) test(`TEL — en « Lire », deux cents 
     await refermer(page); await page.evaluate(() => window.app.lecteur.arreter?.()); expect(await notes()).toEqual(avant); await expect(page.locator('#telephone')).toBeHidden();
 });
 
-for (const [nom, graine] of [['melodie', 3], ['accords', 5], ['deux_voix', 8], ['piano', 13]]) test(`TEL — un robot appuie sur tous les outils de « ${nom} » : le morceau reste sain, et tout s'annule @doigt`, async ({ appli: page }) => {
-    test.setTimeout(120_000); await ouvrirMorceau(page, nom); await page.evaluate(() => { window.app.editeur.passe.length = 0; }); const avant = await contenu(page), h = hasard(graine), suite = [];
+for (const [nom, graine, couche] of [['melodie', 3], ['accords', 5], ['deux_voix', 8], ['piano', 13], ['effets', 21, true], ['piano', 34, true]]) test(`TEL — un robot appuie sur tous les outils de « ${nom} »${couche ? ', téléphone couché' : ''} : le morceau reste sain, et tout s'annule @doigt`, async ({ appli: page }) => {
+    test.setTimeout(120_000); if (couche) { const v = page.viewportSize(); await page.setViewportSize({ width: Math.max(v.height, 740), height: Math.min(v.width, 400) }); } await ouvrirMorceau(page, nom); await page.evaluate(() => { window.app.editeur.passe.length = 0; }); const avant = await contenu(page), h = hasard(graine), suite = [];
     for (let i = 0; i < 140; i++) {
-        const cible = await page.evaluate((r) => { const l = [...document.querySelectorAll('#telephone button, #pave-tactile button, .panneau button:not(.panneau-ok), #menu-contextuel button')].filter((b) => { if (!b.checkVisibility()) return false; const q = b.getBoundingClientRect(), e = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return e && b.contains(e); }); const b = l[Math.floor(r * l.length)]; if (!b) return null; const q = b.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, nom: b.dataset.action || b.dataset.pave || b.dataset.tiroir || b.textContent.trim() }; }, h());
+        const cible = await page.evaluate((r) => { const l = [...document.querySelectorAll('#telephone button, #pave-tactile button, #dpad-flottant button, .panneau button:not(.panneau-ok), #menu-contextuel button')].filter((b) => { if (!b.checkVisibility()) return false; const q = b.getBoundingClientRect(), e = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return e && b.contains(e); }); const b = l[Math.floor(r * l.length)]; if (!b) return null; const q = b.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, nom: b.dataset.action || b.dataset.pave || b.dataset.tiroir || b.textContent.trim() }; }, h());
         if (!cible) { await refermer(page); continue; } suite.push(cible.nom); await page.touchscreen.tap(cible.x, cible.y);
         if (i % 7 === 6) { await refermer(page); expect(await controler(page, { mesuresJustes: false }), `après ${suite.slice(-8).join(' → ')}`).toEqual([]); }
     }
@@ -77,10 +77,10 @@ test('TEL — de 320 à 430 px, debout et couché : rien ne sort, rien ne se che
             if (cle !== 'repos') await ouvrirOutil(page, cle); await page.waitForTimeout(60);
             maux.push(...(await page.evaluate(() => {
                 const d = [], W = innerWidth, H = innerHeight, tous = [];
-                for (const b of document.querySelectorAll('.barre-haut button, #telephone button, #pave-tactile button, .transport button, .transport input')) {
+                for (const b of document.querySelectorAll('.barre-haut button, #telephone button, #pave-tactile button, #dpad-flottant button, .transport button, .transport input')) {
                     const q = b.getBoundingClientRect(); if (!q.width || !b.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue; const nom = b.dataset.action || b.dataset.pave || b.id || b.dataset.note || b.textContent.trim(), dansPopover = b.closest('.tel-corps');
                     if (q.left < -0.5 || q.right > W + 0.5) d.push(`${nom} sort en largeur`); if (!dansPopover && (q.top < -0.5 || q.bottom > H + 0.5)) d.push(`${nom} sort en hauteur (${Math.round(q.bottom)} > ${H})`);
-                    if (b.closest('#telephone, #pave-tactile') && !b.closest('.tel-clavier') && (q.height < 37.5 || q.width < 34)) d.push(`${nom} trop petit (${Math.round(q.width)}×${Math.round(q.height)})`);
+                    if (b.closest('#telephone, #pave-tactile, #dpad-flottant') && !b.closest('.tel-clavier') && (q.height < 37.5 || q.width < 34)) d.push(`${nom} trop petit (${Math.round(q.width)}×${Math.round(q.height)})`);
                     const t = b.querySelector('.tel-nom'); if (t && (t.scrollWidth > t.clientWidth + 1 || t.getBoundingClientRect().bottom > q.bottom + 1)) d.push(`${nom} : nom coupé`);
                     // « Blanch-e » : un mot seul qui passe sur deux lignes est coupé n'importe où. Les traits d'union et les césures voulues restent permis.
                     if (t && !/[\s\u00AD-]/.test(t.textContent.trim()) && t.getBoundingClientRect().height > 1.6 * parseFloat(getComputedStyle(t).lineHeight)) d.push(`${nom} : mot cassé`);

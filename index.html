@@ -29,16 +29,16 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="TabHub">
-    <link rel="stylesheet" href="style.css?v=202612272200">
+    <link rel="stylesheet" href="style.css?v=202612272330">
     <!-- L'interface du téléphone : tout y est sous `body.telephone` (src/ui/telephone.js). Rien pour l'ordinateur ni la tablette. -->
-    <link rel="stylesheet" href="telephone.css?v=202612272200">
+    <link rel="stylesheet" href="telephone.css?v=202612272330">
     <!-- L'EFFET VERRE (option, Réglages > Affichage) : verre.js pose data-glass / data-glass-bg sur <html> d'après les réglages de
          l'appareil, et il DOIT se charger ici, sans defer, pour le faire avant le premier affichage (sinon l'appli paraîtrait un
          instant sans verre, puis serait repeinte). verre.css n'a d'effet que sous html[data-glass="1"] : éteint, le rendu est celui
          d'avant — hors le réglage lui-même, qui se voit toujours. -->
-    <link rel="stylesheet" href="verre.css?v=202612272200">
-    <link rel="stylesheet" href="verre-surfaces.css?v=202612272200">
-    <script src="verre.js?v=202612272200" data-app="tabhub"></script>
+    <link rel="stylesheet" href="verre.css?v=202612272330">
+    <link rel="stylesheet" href="verre-surfaces.css?v=202612272330">
+    <script src="verre.js?v=202612272330" data-app="tabhub"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Bibliothèques vendues en local plutôt qu'appelées sur un CDN, comme dans HarmoHub : l'appli
          doit pouvoir tourner hors ligne, et une version figée ne peut pas changer sous nos pieds.
@@ -279,9 +279,9 @@
              discutable de toute façon. -->
         <button type="button" id="btn-metronome" class="btn-icone" title="Garder le métronome pendant la lecture" aria-label="Garder le métronome pendant la lecture" aria-pressed="false">
             <svg class="icone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M7 20h10L14 5h-4L7 20Z"/>
-                <path d="M12 15V8"/>
-                <circle cx="12" cy="6" r="1" fill="currentColor" stroke="none"/>
+                <path d="M10.6 2.6h2.8l4.1 18.8H6.5Z"/>
+                <path d="M7.7 17h8.6"/>
+                <path d="M12.1 13.8 18.7 6.2"/>
             </svg>
         </button>
         <!-- LA FLÈCHE DU MÉTRONOME : volume, croches, décompte, sans passer par les Réglages. Au téléphone elle prend la place du bouton de
@@ -1133,6 +1133,6 @@
     </div>
 </div>
 
-<script type="module" src="src/main.js?v=202612272200"></script>
+<script type="module" src="src/main.js?v=202612272330"></script>
 </body>
 </html>

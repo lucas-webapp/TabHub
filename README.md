@@ -2190,7 +2190,9 @@ tablette gardent la palette, comparés au pixel près avec la version d'avant (4
 
 **Trois règles à ne pas défaire** :
 
-1. **Tout a un nom.** Cinq boutons (Durée, Effets, Mesure, Repères, Morceau) ouvrent chacun un popover ; chaque case porte son dessin et son mot. Le popover prend sa place dans la page
+1. **Tout se comprend, rien ne se dit deux fois** (retour du même jour : « enlever légendes inutiles »). Cinq boutons nommés (Durée, Effets, Mesure, Repères, Morceau) ouvrent chacun un
+   popover. Une case porte un mot quand il dit ce que le dessin ne dit pas. Les signes écrits tels quels sur la partition s'en passent (`SANS_MOT`) ; un mot ne double jamais son abrégé ;
+   l'en-tête dit sur quoi l'on agit, jamais le nom du bouton allumé ; la ligne d'avis ne paraît que pour une mesure mal remplie ou un morceau vide. Le popover prend sa place dans la page
    et la partition se resserre : il ne cache jamais la note dont il parle. Durée et Effets laissent les chiffres ; les trois autres prennent leur place.
 2. **Rien ne se perd par erreur.** Toucher la partition ne fait que placer le curseur, au piano aussi : on écrit sur l'octave du bas. Ce qui efface est en rouge, à part, et propose
    « Annuler », offre qui disparaît au geste suivant pour ne jamais défaire autre chose. **Lire / Écrire**, dans la barre du bas : en « Lire », aucun outil d'écriture ne reste, ni les
@@ -2199,7 +2201,11 @@ tablette gardent la palette, comparés au pixel près avec la version d'avant (4
 
 À savoir :
 
-- La croix de déplacement est le MÊME élément qu'ailleurs, déplacé dans le pavé (`display: contents`) et rendu à la partition quand l'écran s'élargit.
+- La croix de déplacement est le MÊME élément qu'ailleurs, déplacé : dans le pavé debout, dans une colonne à gauche couché, sur la partition quand l'écran s'élargit (`poserLesFleches`).
+- **Couché, les flèches sont à part**, sous le pouce gauche : l'autre main écrit, et elles restent quand un popover s'ouvre. ◄ et ► y vont de note en note quand « Effets » est ouvert.
+  La colonne coûte de la largeur : `echelle` réduit la musique (jamais sous 80 %) seulement là où cela garde deux mesures par ligne, ou une seule entière. La taille choisie par l'utilisateur n'est pas touchée.
+- L'encoche : `env(safe-area-inset-*)` sur la barre du haut, les flèches, les outils et, en lecture, la partition. Le banc l'impose au moteur (`Emulation.setSafeAreaInsetsOverride`).
+- Le logo du métronome est celui de TrainHub, repris par HarmoHub : `ui/icons.js` et `index.html`, à changer ensemble.
 - « Effets » ouvert sur une corde vide rejoint la note la plus proche du même instant : le doigt tombe souvent une corde à côté.
 - Un système plus haut que la place qui reste montre son bas, la tablature, mais jamais sans la case du curseur (`suivreLeCurseur`).
 - « Lire » et l'ancien réglage « Pavé tactile » sont la même préférence ; ce réglage ne se montre plus que sur tablette.

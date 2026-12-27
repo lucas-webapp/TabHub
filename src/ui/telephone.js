@@ -5,7 +5,9 @@
 // suite » ; un « +½ » qui transposait tout le morceau d'un toucher ; des flèches de 30 px posées sur la musique.
 //
 // CE QUI LE REMPLACE, et les trois règles à ne pas défaire :
-//   1. TOUT A UN NOM. Cinq boutons (Durée, Effets, Mesure, Repères, Morceau) ouvrent chacun un popover dont chaque case porte son dessin ET son mot.
+//   1. TOUT SE COMPREND, ET RIEN NE SE DIT DEUX FOIS (retour du 27/12 : « enlever légendes inutiles »). Cinq boutons NOMMÉS ouvrent chacun un popover.
+//      Une case porte un mot quand il dit ce que le dessin ne dit pas ; les signes écrits tels quels sur la partition (figures, point, 3, silence) s'en
+//      passent, et un mot n'est jamais doublé de son abrégé. Un lecteur d'écran, lui, entend toujours le nom entier.
 //      Le popover prend sa place AU-DESSUS du bouton et la partition se resserre : il ne cache jamais la note dont il parle.
 //   2. RIEN NE SE PERD PAR ERREUR. Ce qui efface ou touche tout le morceau est en rouge, à part, et propose « Annuler » ; toucher la partition ne fait
 //      jamais qu'y placer le curseur (au piano, on écrit sur le clavier du bas) ; « Lire » range tous les outils d'écriture.
@@ -26,14 +28,19 @@ import { INSTRUMENTS } from '../model/instruments.js';
 export const REQUETE_TELEPHONE = '(pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 500px) and (max-width: 959px)';
 export const estTelephone = () => window.matchMedia?.(REQUETE_TELEPHONE).matches ?? false;
 
+/** COUCHÉ, la croix des flèches quitte le pavé pour une colonne à gauche, sous l'autre pouce. La même condition que dans telephone.css. */
+const COUCHE = '(max-height: 500px) and (min-width: 560px)';
+
+/** Ces dessins-là sont ceux de la partition : leur nom n'apprend rien. */
+const SANS_MOT = new Set(['duree1', 'duree2', 'duree4', 'duree8', 'duree16', 'duree32', 'point', 'triolet', 'silence', 'repere-fine']);
 /** Les noms COURTS, pour une case de 80 px. Le libellé entier reste lu par un lecteur d'écran. */
 const NOMS = {
-    duree1: 'Ronde', duree2: 'Blanche', duree4: 'Noire', duree8: 'Croche', duree16: 'Double', duree32: 'Triple',
-    point: 'Pointée', triolet: 'Triolet', silence: 'Silence', memeRythme: 'Même rythme', aideRythme: 'Aide rythme',
-    hammer: 'Hammer-on', pull: 'Pull-off', slide: 'Slide', tie: 'Liaison', bend: 'Bend', palmMute: 'Palm mute', ghost: 'Fantôme', accent: 'Accent',
-    staccato: 'Staccato', vibrato: 'Vibrato', harmonique: 'Harmo\u00ADnique', tapping: 'Tapping', laisserSonner: 'Laisser sonner', arpege: 'Accord égrené',
+    memeRythme: 'Même rythme', aideRythme: 'Aide rythme',
+    hammer: 'Hammer', pull: 'Pull', slide: 'Slide', tie: 'Liaison', bend: 'Bend', palmMute: 'Palm mute', ghost: 'Fantôme', accent: 'Accent',
+    staccato: 'Staccato', vibrato: 'Vibrato', harmonique: 'Harmo\u00ADnique', tapping: 'Tapping', laisserSonner: 'Laisser sonner', arpege: 'Égrené',
     repriseDebut: 'Début reprise', repriseFin: 'Fin reprise', volta1: '1re fois', volta2: '2e fois', barreDouble: 'Double barre', barreFinale: 'Barre finale',
     levee: 'Levée', annotation: 'Section', accord: 'Accord',
+    'repere-segno': 'Segno', 'repere-daCapo': 'Au début', 'repere-dalSegno': 'Au signe', 'repere-alCoda': 'Vers la coda',
 };
 const DESSINS = {
     copier: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V5a1 1 0 0 1 1-1h10v1"/>',
@@ -48,6 +55,7 @@ const DESSINS = {
     ligne: '<path d="M20 5v6a3 3 0 0 1-3 3H5"/><path d="m9 10-4 4 4 4"/>',
     mesure: '<path d="M4 6v12"/><path d="M20 6v12"/><path d="M4 9h16"/><path d="M4 12h16"/><path d="M4 15h16"/>',
     morceau: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+    deuxVoix: '<ellipse cx="7" cy="14.5" rx="3" ry="2.3"/><path d="M10 14.5V4"/><ellipse cx="17" cy="9.5" rx="3" ry="2.3"/><path d="M14 9.5V20"/>',
     texte: '<path d="M5 6h14"/><path d="M12 6v13"/>',
     loupe: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/><path d="M7.5 10.5h6"/><path d="M10.5 7.5v6"/>',
     livre: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5Z"/><path d="M12 6.5v13"/>',
@@ -87,16 +95,18 @@ export function creerTelephone(app, crochets) {
     // ------------------------------------------------------------------------------------------ les cases d'un popover
     const suivre = (fn) => { suivis.push(fn); fn(); };
     const grille = (corps, colonnes = 4) => { const g = el('div', 'tel-grille'); g.style.setProperty('--colonnes', colonnes); corps.append(g); return g; };
-    /** Une case : son dessin (ou sa valeur) au-dessus, son nom dessous. */
-    const tuile = (hote, { id, nom, apercu, valeur, titre, faire, allumee, visible, classe = '' }) => {
+    /** Une case : son dessin (ou sa valeur) au-dessus, son nom dessous. `muette` : le dessin suffit. Sans dessin ni valeur : le mot suffit. */
+    const tuile = (hote, { id, nom, apercu, valeur, titre, faire, allumee, visible, muette = false, classe = '' }) => {
         const b = el('button', 'tel-tuile ' + classe), haut = el('span', valeur ? 'tel-valeur' : 'tel-dessin'), bas = el('span', 'tel-nom');
         if (id) b.dataset.action = id;
-        if (apercu) haut.innerHTML = apercu;
-        b.append(haut, bas);
+        if (typeof apercu === 'string') haut.innerHTML = apercu;
+        if (apercu || valeur) b.append(haut); else b.classList.add('tel-mot');
+        if (muette) b.classList.add('tel-signe'); else b.append(bas);
         b.addEventListener('click', () => executer(faire));
         suivre(() => {
             const n = typeof nom === 'function' ? nom() : nom; bas.textContent = n;
             if (valeur) haut.textContent = valeur();
+            if (typeof apercu === 'function') { const d = apercu(); if (haut.dataset.vu !== d) { haut.dataset.vu = d; haut.innerHTML = d; } }
             b.setAttribute('aria-label', (titre || n) + (valeur ? ` : ${valeur()}` : ''));
             if (visible) b.hidden = !visible();
             if (allumee) { const a = !!allumee(); b.classList.toggle('actif', a); b.setAttribute('aria-pressed', String(a)); }
@@ -106,30 +116,34 @@ export function creerTelephone(app, crochets) {
     /** La case d'une action de la table : même geste, même état et même visibilité que son bouton d'ordinateur. */
     const deLaTable = (hote, id, plus = {}) => {
         const a = actionDe(id); if (!a) return null;
-        return tuile(hote, { id, nom: NOMS[id] || a.libelle, titre: a.libelle, apercu: rendreApercu(a), faire: () => a.faire(ed, crochets),
+        return tuile(hote, { id, nom: NOMS[id] || a.libelle, titre: a.libelle, apercu: rendreApercu(a), muette: SANS_MOT.has(id), faire: () => a.faire(ed, crochets),
             allumee: a.actif && (() => a.actif(ed)), visible: typeof a.palette === 'function' ? () => a.palette(ed) : null, ...plus });
     };
     const numero = () => numeroDeMesure(ed.partition, ed.curseur.mesure);
     const nomMesure = () => (numero() == null ? 'la levée' : `la mesure ${numero()}`);
+    const quelleMesure = () => (numero() == null ? 'Levée' : `Mesure ${numero()} sur ${nbMesuresNumerotees(ed.partition)}`);
+    /** La figure en cours, pointée : ce que la case « point » écrira. */
+    const figurePointee = () => rendreApercu(actionDe('duree' + ed.dureeVisee().valeur)) + '<b>.</b>';
 
+    // L'EN-TÊTE DIT SUR QUOI L'ON AGIT (quelle note, quelle mesure), jamais le nom du popover : son bouton est allumé juste à côté.
     const TIROIRS = {
-        duree: { nom: 'Durée', titre: () => 'Durée de la note', remplir(corps) {
+        duree: { nom: 'Durée', titre: () => quelleNote(), remplir(corps) {
             const figures = grille(corps, 6); for (const v of [1, 2, 4, 8, 16, 32]) deLaTable(figures, 'duree' + v);
             const g = grille(corps, 4);
-            deLaTable(g, 'point'); deLaTable(g, 'triolet'); deLaTable(g, 'silence');
-            tuile(g, { id: 'nolet', nom: '5, 6, 7…', titre: 'Autre n-olet : quintolet, sextolet, septolet', apercu: rendreApercu({ apercu: { type: 'glypheNolet', chiffre: 5 } }), faire: () => app.choisirNolet() });
+            deLaTable(g, 'point', { apercu: figurePointee }); deLaTable(g, 'triolet'); deLaTable(g, 'silence');
+            tuile(g, { id: 'nolet', nom: '5, 6, 7…', titre: 'Autre n-olet : quintolet, sextolet, septolet', faire: () => app.choisirNolet() });
             tuile(g, { id: 'inserer', nom: 'Insérer ici', titre: 'Insérer une note après celle-ci', apercu: dessin('inserer'), faire: () => ed.insererEvenement() });
             tuile(g, { id: 'retirer', nom: 'Retirer ici', titre: 'Retirer cette note et ramener la suite', apercu: dessin('moins'), faire: avecRetour('Note retirée, la suite a reculé', () => ed.supprimerEvenement()) });
             deLaTable(g, 'memeRythme', { titre: 'Reprendre le rythme de la mesure précédente' }); deLaTable(g, 'aideRythme');
         } },
-        effets: { nom: 'Effets', titre: () => 'Effets sur la note', remplir(corps) {
+        effets: { nom: 'Effets', titre: () => quelleNote(), remplir(corps) {
             const aide = el('p', 'tel-aide'); corps.append(aide);
             const g = grille(corps, 5);
             for (const a of ACTIONS.filter((x) => x.groupe === 'effet')) deLaTable(g, a.id);
             // SANS NOTE, UN EFFET NE FAIT RIEN : le dire, plutôt que quatorze boutons muets.
             suivre(() => { const n = !!ed.noteVisee(); g.classList.toggle('tel-inerte', !n); aide.hidden = n; aide.textContent = 'Touche d\'abord une note sur la partition.'; });
         } },
-        mesure: { nom: 'Mesure', large: true, titre: () => (numero() == null ? 'Levée' : `Mesure ${numero()} sur ${nbMesuresNumerotees(ed.partition)}`), remplir(corps) {
+        mesure: { nom: 'Mesure', large: true, titre: quelleMesure, remplir(corps) {
             const alerte = el('div', 'tel-alerte'), dit = el('p', 'tel-aide'), g0 = el('div', 'tel-grille'); g0.style.setProperty('--colonnes', 2);
             alerte.append(dit, g0); corps.append(alerte);
             tuile(g0, { id: 'corrigerDebordement', nom: () => (ed.ecartMesure() > 0 ? 'Mettre le trop après' : 'Compléter par un silence'), apercu: dessin('corriger'), faire: () => ed.corrigerDebordement() });
@@ -157,11 +171,11 @@ export function creerTelephone(app, crochets) {
                 const m = nomMesure(); avecRetour(`${m[0].toUpperCase()}${m.slice(1)} est supprimée`, () => ed.supprimerMesure())();
             } });
         } },
-        reperes: { nom: 'Repères', large: true, titre: () => 'Reprises et repères', remplir(corps) {
+        reperes: { nom: 'Repères', large: true, titre: quelleMesure, remplir(corps) {
             const g = grille(corps, 4);
             for (const id of ['annotation', 'accord', 'repriseDebut', 'repriseFin', 'volta1', 'volta2', 'barreDouble', 'barreFinale']) deLaTable(g, id);
             for (const a of ACTIONS.filter((x) => x.id.startsWith('repere-'))) deLaTable(g, a.id);
-            deLaTable(g, 'levee');
+            deLaTable(g, 'levee', { apercu: null });
             tuile(g, { id: 'saut', nom: 'Aller à la ligne', titre: 'Commencer une nouvelle ligne à cette mesure', apercu: dessin('ligne'), allumee: () => ed.mesureCourante().sautAvant, faire: () => ed.basculerSautDeLigne() });
         } },
         morceau: { nom: 'Morceau', large: true, titre: () => ed.partition.meta.titre || 'Le morceau', remplir(corps) {
@@ -173,7 +187,7 @@ export function creerTelephone(app, crochets) {
             tuile(g, { id: 'instrument', nom: () => INSTRUMENTS[ed.partition.piste.instrument]?.nom || 'Instrument', titre: 'Instrument, accordage et capo', apercu: dessin('guitare'), faire: () => app.ouvrirReglages('Morceau') });
             deLaTable(g, 'ternaire', { nom: 'Ternaire', apercu: rendreApercu({ apercu: { type: 'texteGras', texte: '♪♪' } }) });
             // Les deux voix sont interdites de palette sur un écran étroit, faute de place : ici elle ne manque pas, d'où `visible` réécrit.
-            deLaTable(g, 'deuxVoix', { nom: 'Deux voix', visible: () => !piano() });
+            deLaTable(g, 'deuxVoix', { nom: 'Deux voix', apercu: dessin('deuxVoix'), visible: () => !piano() });
             tuile(g, { id: 'basculerVoix', nom: 'Voix écrite', titre: 'Changer de voix', valeur: () => `${ed.curseur.voix + 1} sur ${ed.nbVoixMesure()}`, visible: () => !piano() && ed.nbVoixMesure() > 1, faire: () => ed.basculerVoix() });
             // TRANSPOSER SE LIT EN ENTIER : « +½ » seul passait pour « cette note ».
             const t = el('div', 'tel-transposer'); t.append(el('span', '', 'Transposer tout le morceau'));
@@ -263,7 +277,7 @@ export function creerTelephone(app, crochets) {
         ouvert = cle; suivis = []; if (cle === 'effets') rejoindreLaNote();
         const tete = el('div', 'panneau-tete'), titre = el('div', 'panneau-titre'), ok = el('button', 'btn-neutre panneau-ok', 'OK'), corps = el('div', 'tel-corps');
         ok.setAttribute('aria-label', `Fermer « ${t.nom} »`); ok.addEventListener('click', () => basculer(cle));
-        tete.append(titre, ok); t.remplir(corps); suivre(() => { titre.textContent = t.titre(); });
+        tete.append(titre, ok); t.remplir(corps); suivre(() => { titre.textContent = t.titre(); titre.classList.toggle('tel-ecart', cle !== 'morceau' && Math.abs(ed.ecartMesure()) > 1e-9); });
         tiroir.replaceChildren(tete, corps); tiroir.hidden = false; tiroir.dataset.tiroir = cle; tiroir.setAttribute('aria-label', t.nom); corps.scrollTop = 0;
         document.body.classList.add('tel-tiroir-ouvert'); document.body.classList.toggle('tel-tiroir-large', !!t.large);
         montrerBoutons(); recaler();
@@ -281,26 +295,31 @@ export function creerTelephone(app, crochets) {
     }
     function changerDeMode(cle) {
         fermer(); app.appliquerPave(cle === 'ecrire'); requestAnimationFrame(() => app.suivreLeCurseur());
-        app.message(cle === 'ecrire' ? 'Écriture : touche une corde, puis une case.' : 'Lecture : tes notes ne risquent rien.', 2200);
     }
 
-    // ------------------------------------------------------------------------------------------ où l'on en est, en toutes lettres
+    // ------------------------------------------------------------------------------------------ ce qu'on a besoin de lire, et rien d'autre
     const nomSansOctave = (midi) => nomDeHauteur(midi, 0, true).replace(/-?\d+$/, '').toLowerCase();
-    function phrase() {
-        const c = ed.curseur, m = numero() == null ? 'Levée' : `Mesure ${numero()}`, bouts = [m];
+    function quelleNote() {
+        const c = ed.curseur, bouts = [];
         if (piano()) {
             const l = [...ed.evenementCourant().notes].sort((a, b) => a.frette - b.frette).map((n) => nomDeHauteur(n.frette, armureEffective(ed.partition, c.mesure), true).toLowerCase());
-            bouts.push(c.voix ? 'main gauche' : 'main droite', l.length ? l.join(' ') : 'touche une note');
+            bouts.push(c.voix ? 'Main gauche' : 'Main droite', ...(l.length ? [l.join(' ')] : []));
         } else {
+            const note = ed.noteCourante(); bouts.push(`Corde ${c.corde + 1} (${nomSansOctave(ed.partition.piste.accordage.cordes[c.corde])})`);
+            if (note) bouts.push(`case ${note.frette}`);
             if (ed.nbVoixMesure() > 1) bouts.push(`voix ${c.voix + 1}`);
-            bouts.push(`corde ${c.corde + 1} (${nomSansOctave(ed.partition.piste.accordage.cordes[c.corde])})`);
-            const note = ed.noteCourante(), d = ed._dernierChiffre;
-            if (note) bouts.push(`case ${note.frette}`); else if (d) bouts.push(`écrit : ${d.valeur}`);
         }
+        return bouts.join(' · ');
+    }
+    /**
+     * LA LIGNE AU-DESSUS DES OUTILS NE PARLE QUE QUAND LA PARTITION NE LE DIT PAS DÉJÀ : une mesure mal remplie, ou un morceau encore vide où l'on ne
+     * sait pas par où commencer. Elle récitait la mesure, la corde et la case du curseur, qu'on a sous les yeux.
+     */
+    function avis() {
         const e = ed.ecartMesure();
-        if (Math.abs(e) > 1e-9) return { texte: `${bouts.slice(0, 2).join(' · ')} · ${e > 0 ? 'trop longue' : 'incomplète'}`, alerte: true };
-        const vide = !ed.partition.mesures.some((x) => x.voix.some((v) => v.evenements.some((y) => y.notes.length)));
-        return { texte: vide && !piano() ? 'Touche une corde, puis le numéro de la case' : bouts.join(' · '), alerte: false };
+        if (Math.abs(e) > 1e-9) return { texte: `${numero() == null ? 'Levée' : `Mesure ${numero()}`} ${e > 0 ? 'trop longue' : 'incomplète'}`, alerte: true };
+        const vide = !piano() && !ed.partition.mesures.some((x) => x.voix.some((v) => v.evenements.some((y) => y.notes.length)));
+        return { texte: vide ? 'Touche une corde, puis le numéro de la case' : '', alerte: false };
     }
 
     function rafraichir() {
@@ -314,7 +333,9 @@ export function creerTelephone(app, crochets) {
             retour = null;
         }
         if (!app.paveActif) return;
-        const p = phrase(); contexte.textContent = p.texte; contexte.classList.toggle('tel-ecart', p.alerte);
+        const p = avis(), change = contexte.hidden === !!p.texte;
+        contexte.textContent = p.texte; contexte.hidden = !p.texte; contexte.classList.toggle('tel-ecart', p.alerte);
+        if (change && app.page) requestAnimationFrame(() => app.suivreLeCurseur());   // la ligne prend, ou rend, 23 px à la partition
         const d = ed.dureeVisee(), figure = boutons.duree.firstChild, cle = d.valeur + (d.points ? '.' : '');
         if (figure.dataset.figure !== cle) { figure.dataset.figure = cle; figure.innerHTML = rendreApercu(actionDe('duree' + d.valeur)) + (d.points ? '<b>.</b>' : ''); }
         boutons.effets.classList.toggle('allume', ACTIONS.some((a) => a.groupe === 'effet' && a.actif?.(ed)));
@@ -330,17 +351,43 @@ export function creerTelephone(app, crochets) {
         for (const fn of suivis) { try { fn(); } catch (err) { console.error('Popover du téléphone :', err); } }
     }
 
+    /**
+     * LES FLÈCHES SE POSENT LÀ OÙ EST LE POUCE. Debout, dans le pavé, à côté des chiffres. COUCHÉ, à part (question de l'utilisateur : « garder les
+     * touches de contrôle à part ? Est-ce plus logique ? » — oui) : une colonne à gauche, sous l'autre pouce. On se déplace d'une main et l'on écrit de
+     * l'autre, et elles RESTENT quand un popover s'ouvre : dans le pavé, il les emportait avec lui, et poser le même effet sur trois notes demandait
+     * six allers-retours. Le même nœud change de place : ni copie, ni second jeu de gestes.
+     */
+    const couche = window.matchMedia?.(COUCHE);
+    function poserLesFleches() {
+        if (actif && couche?.matches) { if (croix.nextElementSibling !== bloc) bloc.before(croix); return; }
+        const hote = actif ? pave : maisonDeLaCroix; if (croix.parentElement !== hote) hote.append(croix);
+    }
+    couche?.addEventListener?.('change', poserLesFleches);
+    // ◄ et ►, « Effets » ouvert, vont de NOTE en NOTE : la suivante est souvent sur la corde d'à côté, et le popover s'éteignait. ▲ et ▼, elles, choisissent
+    // une corde exprès (dans un accord) : on n'y touche pas.
+    croix.addEventListener('click', (e) => { if (ouvert === 'effets' && e.target.closest('.dpad-gauche, .dpad-droite')) rejoindreLaNote(); });
+    /**
+     * CE QUE CETTE COLONNE PREND, LA MUSIQUE LE REND EN TAILLE, PAS EN MESURES : une ligne qui en montrait deux n'en montrait plus qu'une. Deux mesures de
+     * huit croches demandent 59 interlignes, une seule 35 : quand il en manque un peu, la musique rapetisse juste de ce qu'il faut. Entre les deux elle ne
+     * bouge pas — la réduire n'y ferait gagner aucune mesure, et coûterait la lisibilité. Jamais sous 80 %.
+     */
+    function echelle(interligne) {
+        if (croix.parentElement !== document.body || !croix.offsetWidth) return 1;
+        const place = app.el.zone.clientWidth / interligne, deux = place / 59;
+        return deux >= 0.8 ? Math.min(1, deux) : Math.max(0.8, Math.min(1, place / 35));
+    }
+
     /** Un téléphone qu'on tourne reste un téléphone ; une fenêtre qu'on élargit cesse de l'être, et tout reprend sa place. */
     function appliquer() {
         const oui = estTelephone(); if (oui === actif) return;
         if (!oui) fermer();
         actif = oui; document.body.classList.toggle('telephone', oui);
-        (oui ? pave : maisonDeLaCroix).append(croix);
+        poserLesFleches();
         if (app.page) { app.remplirReglages(); recaler(); }
     }
     window.matchMedia?.(REQUETE_TELEPHONE).addEventListener?.('change', appliquer);
     window.addEventListener('resize', () => { if (ouvert) requestAnimationFrame(montrerBoutons); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ouvert && !document.querySelector('.panneau')) fermer(); });
     appliquer();
-    return { rafraichir, apresToucher: () => { if (ouvert === 'effets') rejoindreLaNote(); }, ouvrir, fermer, ouvert: () => ouvert, actif: () => actif, enLecture: () => actif && !app.paveActif, ecrire: () => changerDeMode('ecrire') };
+    return { rafraichir, echelle, apresToucher: () => { if (ouvert === 'effets') rejoindreLaNote(); }, ouvrir, fermer, ouvert: () => ouvert, actif: () => actif, enLecture: () => actif && !app.paveActif, ecrire: () => changerDeMode('ecrire') };
 }

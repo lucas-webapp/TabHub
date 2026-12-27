@@ -19,10 +19,12 @@ body.telephone .zone-partition { padding: 4px 4px 30px; }
 body.telephone .feuille { border-radius: 0; }
 body.telephone :is(.tel-ecriture, .pave-tactile, .transport) button { touch-action: manipulation; }
 
-/* Où l'on écrit, en toutes lettres. */
+/* La ligne d'avis : absente quand elle n'a rien à dire, et sous un popover, dont l'en-tête la remplace. */
 .tel-contexte, .tel-outils { flex: none; }
 .tel-contexte { padding: 5px 12px 0; font-size: var(--fs-sm); font-weight: 600; line-height: 18px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tel-contexte.tel-ecart { color: var(--lecture); }
+.tel-contexte[hidden] { display: none; }
+body.telephone.tel-tiroir-ouvert .tel-contexte { display: none; }
+.tel-ecriture .tel-ecart { color: var(--lecture); }
 
 /* --- Les cinq outils --------------------------------------------------------------------------------------------------------------------- */
 .tel-outils { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 5px 6px 1px; }
@@ -54,6 +56,9 @@ body.telephone :is(.tel-ecriture, .pave-tactile, .transport) button { touch-acti
 .tel-corps { display: flex; flex-direction: column; gap: 6px; max-height: 44dvh; padding: 4px 7px 8px; overflow-y: auto; overscroll-behavior: contain; }
 .tel-grille { display: grid; grid-template-columns: repeat(var(--colonnes), minmax(0, 1fr)); gap: 5px; }
 .tel-tuile { min-height: 52px; }
+/* Le signe seul, ou le mot seul : il prend la place de l'autre. */
+.tel-signe { min-height: 48px; } .tel-signe .tel-dessin { height: 28px; } .tel-signe .tel-dessin svg { width: 27px; height: 27px; } .tel-signe .tel-dessin b { font-size: 26px; }
+.tel-mot .tel-nom { font-size: var(--fs-sm); font-weight: 700; }
 .tel-tuile[hidden], .tel-alerte[hidden], .tel-aide[hidden] { display: none; }
 .tel-tuile:active, .tel-outil:active, .tel-segment:active { background: var(--fond-bouton-sombre-survol); }
 .tel-tuile.actif { background: rgba(0, 230, 118, .16); border-color: var(--btn-green-border); color: var(--accent); }
@@ -79,8 +84,8 @@ body.telephone .pave-tactile [data-pave="supprimer"] { --col: 8; --lig: 1; }
 body.telephone .pave-tactile [data-pave="gauche"] { --col: 6; --lig: 2; }
 body.telephone .pave-tactile [data-pave="bas"] { --col: 7; --lig: 2; }
 body.telephone .pave-tactile [data-pave="droite"] { --col: 8; --lig: 2; }
-body.telephone .pave-tactile .dpad-flottant .btn-pave { background: #2b2e35; background-clip: border-box; border: 1px solid var(--btn-neutral-border-hover); color: var(--text-main); }
-body.telephone .pave-tactile .dpad-flottant .btn-pave svg { width: 20px; height: 20px; }
+body.telephone .dpad-flottant .btn-pave { background: #2b2e35; background-clip: border-box; border: 1px solid var(--btn-neutral-border-hover); color: var(--text-main); }
+body.telephone .dpad-flottant .btn-pave svg { width: 20px; height: 20px; }
 body.telephone .pave-tactile :is([data-pave="inserer"], .etat-pave, .mot-effacer) { display: none; }
 body.telephone .pave-tactile .icone-effacer { display: block; width: 22px; height: 22px; }
 
@@ -90,7 +95,7 @@ body.telephone.tel-tiroir-large .tel-outils { padding-bottom: 6px; }
 @media (max-height: 640px) { .tel-corps { max-height: 38dvh; } body.telephone.tel-tiroir-ouvert .pave-tactile:not([hidden]) { display: none; } body.telephone.tel-tiroir-ouvert .tel-outils { padding-bottom: 6px; } }
 
 /* Au piano, les chiffres n'écrivent rien : une octave de clavier prend leur place. */
-body.telephone.tel-piano .pave-tactile :is(.btn-case, [data-pave="haut"], [data-pave="bas"]) { display: none; }
+body.telephone.tel-piano :is(.pave-tactile .btn-case, .dpad-flottant :is(.dpad-haut, .dpad-bas)) { display: none; }
 body.telephone.tel-piano .tel-clavier { display: flex; position: relative; grid-area: 1 / 1 / 3 / 6; border-radius: 8px; overflow: hidden; }
 .tel-clavier button { padding: 0; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; }
 .touche-blanche { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 7px !important; color: #2a2a2a; background: #f4f1ea; border: solid #9b968a; border-width: 0 1px 0 0; }
@@ -111,10 +116,8 @@ body.telephone .transport { gap: 5px; padding-left: max(6px, env(safe-area-inset
 body.telephone .transport > :is(.transport-cote, .fleche-outils) { display: none; }
 body.telephone .bloc-lecture { flex: 0 0 auto; margin: 0; padding: 0; border: none; background: none; box-shadow: none; gap: var(--creux); }
 body.telephone .bloc-lecture > :is(.separateur, .etiquette-tempo, .btn-vitesse, #btn-metronome, #btn-decompte) { display: none; }
-/* « 120 » tout seul ne dit pas ce qu'il est : son nom s'écrit au-dessus, dans la même case. */
-body.telephone .bloc-lecture { position: relative; --l-jouer: 54px; --l-stop: 44px; --creux: 4px; }
-body.telephone .bloc-lecture::after { content: 'Tempo'; position: absolute; left: calc(var(--l-jouer) + var(--l-stop) + 2 * var(--creux)); top: 5px; width: 44px; text-align: center; font-size: 9.5px; font-weight: 600; line-height: 12px; color: var(--text-muted); pointer-events: none; }
-body.telephone #champ-tempo { padding: 13px 0 0; font-weight: 800; }
+body.telephone .bloc-lecture { --l-jouer: 54px; --l-stop: 44px; --creux: 4px; }
+body.telephone #champ-tempo { font-weight: 800; }
 body.telephone #btn-stop.au-repos { color: var(--text-muted); background: var(--fond-bouton-sombre); border-color: var(--btn-neutral-border); }
 body.telephone .btn-lecture.jouer { width: var(--l-jouer); } body.telephone .btn-lecture.arret { width: var(--l-stop); }
 body.telephone #btn-metronome-options { width: 44px; margin: 0; }
@@ -150,30 +153,47 @@ body.telephone .message { top: calc(var(--h-barre-haut) + 10px); bottom: auto; }
 .tel-taille { flex: 1; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tel-loupe { min-width: 76px; font-size: var(--fs-md); font-weight: 800; }
 
-/* --- Couché : la musique à gauche, tout pour écrire à droite, sous le pouce ----------------------------------------------------------------- */
+/* --- Couché : les flèches sous le pouce gauche, la musique au milieu, tout pour écrire sous le pouce droit ---------------------------------------- */
 @media (max-height: 500px) and (min-width: 560px) {
     body.telephone {
-        grid-template-areas: "haut haut" "zone tel" "zone pave" "bas pave";
+        grid-template-areas: "haut haut haut" "croix zone tel" "croix zone pave" "bas bas pave";
         grid-template-rows: var(--h-barre-haut) auto minmax(0, 1fr) var(--h-transport);
-        grid-template-columns: minmax(0, 1fr) calc(312px + env(safe-area-inset-right));
+        grid-template-columns: auto minmax(0, 1fr) calc(clamp(268px, 32vw, 296px) + env(safe-area-inset-right));
     }
-    body.telephone.tel-lire { grid-template-areas: "haut haut" "zone zone" "zone zone" "bas bas"; }
-    body.telephone.tel-tiroir-ouvert { grid-template-areas: "haut haut" "zone tel" "zone tel" "bas tel"; }
+    body.telephone.tel-lire { grid-template-areas: "haut haut haut" "zone zone zone" "zone zone zone" "bas bas bas"; }
+    /* L'encoche : en lecture il n'y a plus de colonne pour l'éviter, et elle mangeait les clefs. */
+    body.telephone .barre-haut { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+    body.telephone.tel-lire .zone-conteneur { margin-left: env(safe-area-inset-left); margin-right: env(safe-area-inset-right); }
+    body.telephone.tel-tiroir-ouvert { grid-template-areas: "haut haut haut" "croix zone tel" "croix zone tel" "bas bas tel"; }
     body.telephone.tel-tiroir-ouvert .pave-tactile:not([hidden]) { display: none; }
+
+    /* La croix : haut et bas sur toute la largeur, gauche et droite entre les deux. Deux colonnes suffisent, au lieu de trois. */
+    body.telephone.avec-pave > .dpad-flottant {
+        grid-area: croix; position: static; display: grid; grid-template-columns: 40px 40px; grid-template-rows: repeat(3, minmax(44px, 1fr)); gap: 4px;
+        padding: 5px 5px 5px max(5px, env(safe-area-inset-left)); background: var(--card-bg); border-right: 1px solid var(--border);
+    }
+    body.telephone > .dpad-flottant .btn-pave { width: auto; min-width: 0; height: auto; margin: 0; }
+    body.telephone > .dpad-flottant .dpad-haut { grid-area: 1 / 1 / 2 / 3; } body.telephone > .dpad-flottant .dpad-bas { grid-area: 3 / 1 / 4 / 3; }
+    body.telephone > .dpad-flottant .dpad-gauche { grid-area: 2 / 1; } body.telephone > .dpad-flottant .dpad-droite { grid-area: 2 / 2; }
+    body.telephone.tel-piano > .dpad-flottant :is(.dpad-gauche, .dpad-droite) { grid-row: 1 / 4; }
+
     body.telephone .tel-ecriture { min-height: 0; border-left: 1px solid var(--border); padding-right: env(safe-area-inset-right); }
-    body.telephone .tel-outils { order: 1; } body.telephone .tel-tiroir { order: 2; display: flex; flex-direction: column; min-height: 0; margin-top: 8px; }
+    body.telephone .tel-tiroir { display: flex; flex-direction: column; min-height: 0; margin-top: 8px; }
     body.telephone .tel-tiroir[hidden] { display: none; }
+    /* Sous les outils, et sa place toujours gardée : l'avis qui paraît ou s'efface ne doit pas décaler les touches sous le doigt. */
+    body.telephone .tel-outils { order: 1; } body.telephone .tel-contexte { order: 2; display: block; min-height: 21px; padding-top: 3px; } body.telephone .tel-tiroir { order: 3; }
     .tel-tiroir::after { bottom: auto; top: -7px; border-width: 1px 0 0 1px; }
     .tel-corps { max-height: none; min-height: 0; padding: 2px 5px 6px; }
     .tel-grille { gap: 3px; }
-    .tel-nom { font-size: 10.5px; letter-spacing: -.01em; }
-    .tel-grille[style*="6"] .tel-tuile { padding-left: 0; padding-right: 0; } .tel-grille[style*="6"] .tel-nom { font-size: 10px; letter-spacing: -.02em; }
-    body.telephone .pave-tactile:not([hidden]) { flex: none; grid-template-columns: repeat(15, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(38px, 1fr)); max-height: 100%; border-left: 1px solid var(--border); padding-right: max(6px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
-    body.telephone .pave-tactile .btn-chiffre { grid-column: calc(var(--col) * 3 - 2) / span 3; }
-    body.telephone .pave-tactile :is([data-pave="ghost"], [data-pave="gauche"], .tel-piano-moins) { grid-column: 1 / span 5; }
-    body.telephone .pave-tactile :is([data-pave="haut"], [data-pave="bas"], .tel-piano-plus, .tel-piano-main) { grid-column: 6 / span 5; }
-    body.telephone .pave-tactile :is([data-pave="supprimer"], [data-pave="droite"]) { grid-column: 11 / span 5; }
-    body.telephone .pave-tactile :is([data-pave="ghost"], [data-pave="haut"], [data-pave="supprimer"], .tel-piano-moins, .tel-piano-plus) { grid-row: 3; }
-    body.telephone .pave-tactile :is([data-pave="gauche"], [data-pave="bas"], [data-pave="droite"], .tel-piano-main) { grid-row: 4; }
-    body.telephone.tel-piano .tel-clavier { grid-area: 1 / 1 / 3 / 16; }
+    .tel-tuile { min-height: 46px; }
+    .tel-nom { font-size: 10.5px; letter-spacing: -.02em; } .tel-outils { gap: 3px; padding-left: 5px; padding-right: 5px; } .tel-outil { padding-left: 0; padding-right: 0; }
+    .tel-grille[style*="5"] .tel-tuile { padding-left: 0; padding-right: 0; } .tel-grille[style*="5"] .tel-nom { font-size: 10px; letter-spacing: -.03em; }
+    /* Le pavé : dix chiffres, puis « ✕ » et « effacer ». Trois rangées au lieu de quatre, des touches plus hautes. */
+    body.telephone .pave-tactile:not([hidden]) { flex: none; grid-template-columns: repeat(20, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(44px, 1fr)); max-height: 100%; border-left: 1px solid var(--border); padding-top: 3px; padding-right: max(6px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+    body.telephone .pave-tactile .btn-chiffre { grid-column: calc(var(--col) * 4 - 3) / span 4; }
+    body.telephone .pave-tactile [data-pave="ghost"] { grid-area: 3 / 1 / 4 / 11; }
+    body.telephone .pave-tactile [data-pave="supprimer"] { grid-area: 3 / 11 / 4 / 21; }
+    body.telephone.tel-piano .pave-tactile .tel-piano-moins { grid-area: 3 / 1 / 4 / 6; } body.telephone.tel-piano .pave-tactile .tel-piano-plus { grid-area: 3 / 6 / 4 / 11; }
+    body.telephone.tel-piano .pave-tactile .tel-piano-main { grid-area: 3 / 11 / 4 / 16; } body.telephone.tel-piano .pave-tactile [data-pave="supprimer"] { grid-area: 3 / 16 / 4 / 21; }
+    body.telephone.tel-piano .tel-clavier { grid-area: 1 / 1 / 3 / 21; }
 }

@@ -582,7 +582,7 @@ class TabHubApp {
         const largeur = Math.max(280, this.el.zone.clientWidth - (this.telephone?.actif() ? 8 : 48));
         try {
             this.page = mettreEnPage(this.editeur.partition, {
-                S: this.interligne,
+                S: this.interligne * (this.telephone?.echelle(this.interligne) ?? 1),   // téléphone couché : voir ui/telephone.js#echelle
                 largeurPage: largeur,
                 // Sur les plus petits écrans (320 px), la marge droite ordinaire faisait dépasser la feuille de 14 px.
                 ...(largeur < 320 ? { margeDroite: 6 } : {}),
