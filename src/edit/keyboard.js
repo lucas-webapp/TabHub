@@ -12,6 +12,9 @@ import { PAR_TOUCHE, signatureTouche } from './raccourcis.js';
 
 const CHAMPS_DE_SAISIE = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
+/** Les raccourcis qui ne touchent pas au morceau. Tout le reste est retenu en lecture seule : un raccourci ajouté demain l'est d'office. */
+const SANS_ECRIRE = new Set(['ctrl+s', 'ctrl+shift+s', 'ctrl+o', 'ctrl+p', 'ctrl+c', '?', 'shift+?']);
+
 /** Vrai si l'évènement part d'un champ où l'utilisateur est en train d'écrire du texte. */
 function dansUnChamp(cible) {
     return !!cible && (CHAMPS_DE_SAISIE.has(cible.tagName) || cible.isContentEditable);
@@ -57,6 +60,8 @@ export function brancherClavier(editeur, actions = {}) {
             actions.arreter?.();
             return;
         }
+        // EN « LIRE » (téléphone), un clavier branché joue et ouvre, il n'écrit pas : « rien ne peut être modifié » doit être vrai aussi pour lui.
+        if (actions.lectureSeule?.() && !SANS_ECRIRE.has(sig)) return;
         if (sig === 'ctrl+z') { e.preventDefault(); editeur.annuler(); return; }
         if (sig === 'ctrl+y' || sig === 'ctrl+shift+z') { e.preventDefault(); editeur.retablir(); return; }
         if (sig === 'ctrl+s') { e.preventDefault(); actions.enregistrer?.(); return; }

@@ -30,6 +30,7 @@ import { brancherOngletsReglages, brancherPreferences } from './ui/reglages.js';
 import { creerPreferences, PREFERENCES } from './ui/preferences.js';
 import { creerVeille, saitGarderAllume } from './ui/veille.js';
 import { construirePave, construireDpadFlottant } from './ui/pave.js';
+import { creerTelephone } from './ui/telephone.js';
 import { demander, fermerDialogue } from './ui/dialogue.js';
 import { saisirSurPlace, fermerPanneau } from './ui/panneau.js';
 import { panneauTempo, panneauMetronome, panneauSignature, panneauTonalite, panneauNolet } from './ui/panneaux-musique.js';
@@ -475,6 +476,7 @@ class TabHubApp {
             aUneSelection: () => this.selectionNotes.size > 0,
             effacerSelection: () => this.effacerSelection(),
             notesSelectionnees: () => this.notesSelectionnees(),
+            texteDeDuree,
         };
         this.rafraichirOutils = construireBarreOutils(this.el.barreOutils, this.editeur, crochetsUi);
         // Le pavé tactile partage EXACTEMENT les mêmes crochets que la barre d'outils : les deux
@@ -487,6 +489,8 @@ class TabHubApp {
         construireDpadFlottant(this.el.dpadFlottant, this.editeur, crochetsUi);
         this.appliquerPave(this.paveActif);
         this.brancherInterface();
+        // AU TÉLÉPHONE, d'autres outils prennent la place de la palette (voir ui/telephone.js) : les mêmes actions, les mêmes crochets.
+        this.telephone = creerTelephone(this, crochetsUi);
         this.brancherApparence();
         this.brancherNouveauMorceau();
         this.brancherDepot();
@@ -498,6 +502,7 @@ class TabHubApp {
         this.rafraichirOnglets();
         brancherClavier(this.editeur, {
             lectureAlternee: () => this.lectureAlternee(),
+            lectureSeule: () => !!this.telephone?.enLecture(),
             arreter: () => this.arreter(),
             enregistrer: () => this.enregistrer(),
             exporterJson: () => this.exporterJson(),
@@ -573,7 +578,8 @@ class TabHubApp {
         // PLUS LARGE que l'écran, débordant des deux côtés. Un plancher bas suffit à écarter
         // l'absurde (une mesure par ligne y reste parfaitement lisible), et laisse la partition
         // s'adapter réellement à l'écran dès qu'il est plus étroit que ça.
-        const largeur = Math.max(280, this.el.zone.clientWidth - 48);
+        // AU TÉLÉPHONE, LA FEUILLE VA D'UN BORD À L'AUTRE : les 24 px de noir de chaque côté coûtaient une croche par ligne.
+        const largeur = Math.max(280, this.el.zone.clientWidth - (this.telephone?.actif() ? 8 : 48));
         try {
             this.page = mettreEnPage(this.editeur.partition, {
                 S: this.interligne,
@@ -636,6 +642,7 @@ class TabHubApp {
         this.rafraichirOutils();
         this.rafraichirPave();
         this.rafraichirInfos();
+        this.telephone?.rafraichir();
     }
 
     /**
@@ -1084,9 +1091,14 @@ class TabHubApp {
         const rz = zone.getBoundingClientRect();
         const hautEcran = rz.top - rf.top;
         const basEcran = hautEcran + zone.clientHeight;
-        const marge = this.page.geo.S * 3;
+        const marge = this.page.geo.S * (this.telephone?.actif() ? 1 : 3);
         if (systeme.y < hautEcran + marge || systeme.y + systeme.hauteur > basEcran - marge) {
-            zone.scrollTop += systeme.y - hautEcran - zone.clientHeight * 0.3;
+            // AU TÉLÉPHONE, la partition se partage l'écran avec un popover : le système se pose au milieu de ce qui reste, et s'il est plus haut
+            // que la place, c'est son BAS qu'on montre — la tablature, où l'on écrit — sans jamais perdre la case du curseur.
+            const reste = zone.clientHeight - systeme.hauteur, { S, ST = S } = this.page.geo, c = this.editeur.curseur;
+            const yCase = (a.yTab != null ? a.yTab + c.corde * ST : (c.voix && systeme.yPorteeFa) || a.yPortee + 2 * S) - systeme.y;
+            const decalage = !this.telephone?.actif() ? zone.clientHeight * 0.3 : reste < 16 ? Math.max(reste - 8, 2 * S - yCase) : Math.min(zone.clientHeight * 0.3, reste / 2);
+            zone.scrollTop += systeme.y - hautEcran - decalage;
         }
     }
 
@@ -1264,6 +1276,7 @@ class TabHubApp {
         this.el.decompte?.classList.toggle('actif', dec);
         this.el.decompte?.setAttribute('aria-pressed', String(dec));
         document.getElementById('btn-metronome-options').classList.toggle('actif', dec);
+        this.telephone?.rafraichir();
     }
 
     /**
@@ -1467,6 +1480,9 @@ class TabHubApp {
         zone.addEventListener('pointerup', lacher);
         zone.addEventListener('pointercancel', lacher);
     }
+
+    /** Le cran de loupe où l'on est, et combien il y en a (voir ui/telephone.js, « Affichage »). */
+    cranDeZoom() { return [this.interligne - ZOOM_MIN + 1, ZOOM_MAX - ZOOM_MIN + 1]; }
 
     /** Désactive la loupe arrivée au bout de sa course, et dit dans l'infobulle où l'on en est —
      *  sans occuper la place d'un affichage chiffré, que la barre du bas n'a pas à donner. */
@@ -1872,6 +1888,7 @@ class TabHubApp {
     }
 
     rafraichirTransport() {
+        this.telephone?.rafraichir();
         const btn = document.getElementById('btn-jouer');
         const enLecture = this.lecteur.etat === 'lecture';
         btn.innerHTML = icone(enLecture ? 'pause' : 'lecture');
@@ -4682,7 +4699,7 @@ class TabHubApp {
             for (const nom of ['ecartLignes', 'ecartTab', 'chiffres']) this.prefs.ecrire(nom, PREFERENCES[nom].defaut);
             this.commandesPrefs.montrer();
         });
-        surClic('btn-reglages', () => { this.remplirReglages(); this.ouvrirFenetre('fenetre-reglages'); });
+        surClic('btn-reglages', () => this.ouvrirReglages());
         surClic('btn-aide', () => { this.remplirAide(); this.ouvrirFenetre('fenetre-aide'); });
         surClic('btn-jouer', () => this.lectureAlternee());
         surClic('btn-stop', () => this.arreter());
@@ -4699,7 +4716,7 @@ class TabHubApp {
         // précis ne survivrait à la frappe suivante.
         this.el.feuille.addEventListener('click', (e) => {
             const cible = e.target.closest?.('.en-tete-champ');
-            if (!cible) return;
+            if (!cible || this.telephone?.enLecture()) return;
             e.stopPropagation();
             const vise = cible.classList.contains('en-tete-sous-titre') ? 'sousTitre'
                 : cible.classList.contains('en-tete-artiste') ? 'artiste' : 'titre';
@@ -4844,11 +4861,15 @@ class TabHubApp {
         // Une remise en page suit tout changement de largeur : le découpage en systèmes en dépend
         // directement, et une fenêtre réduite doit rendre des systèmes plus courts, pas une barre de
         // défilement horizontale.
-        let minuterie = null;
+        let minuterie = null, largeurVue = window.innerWidth;
         window.addEventListener('resize', () => {
             clearTimeout(minuterie);
             minuterie = setTimeout(() => {
                 this.dessiner();
+                // TÉLÉPHONE TOURNÉ : tout change de place, la note en cours revient sous les yeux. Seulement si la LARGEUR a changé : le clavier virtuel
+                // aussi envoie « resize », et il ne doit pas défaire le défilement en cours.
+                if (this.telephone?.actif() && window.innerWidth !== largeurVue && this.lecteur.etat !== 'lecture') this.suivreLeCurseur();
+                largeurVue = window.innerWidth;
                 // LES FLÈCHES DE LA BARRE DE TRANSPORT AUSSI (voir brancherFlechesTransport). Elles ne
                 // se rafraîchissaient QUE sur un évènement `scroll` : élargir la fenêtre jusqu'à ce que
                 // la barre ne déborde plus laissait donc allumée une flèche « défiler à droite » qui
@@ -5043,12 +5064,18 @@ class TabHubApp {
         // on l'ajoute ICI, avant de placer le curseur dessus, plutôt que de forcer l'utilisateur à
         // un geste séparé (« + Voix », retiré de la palette guitare/basse — voir edit/raccourcis.js)
         // pour un geste aussi ordinaire qu'écrire à la main gauche.
+        const auTelephone = !!this.telephone?.actif();
+        if (this.telephone?.enLecture()) cible.voix = Math.min(cible.voix, this.editeur.nbVoixMesure(cible.mesure) - 1);
         if (auPiano && cible.voix >= this.editeur.nbVoixMesure(cible.mesure)) {
             this.editeur.placerCurseur(cible.mesure, 0, 0, 0);
             this.editeur.ajouterVoix();
         }
         this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage, cible.brut);
-        if (auPiano) {
+        // AU TÉLÉPHONE, TOUCHER N'ÉCRIT JAMAIS : le doigt tombe à une ou deux notes près, et chaque toucher raté laissait une note fausse. Il choisit la
+        // note la plus proche ; on écrit sur le clavier du bas (voir ui/telephone.js).
+        if (auTelephone) this.telephone.apresToucher();
+        if (auPiano && auTelephone) this._viserLaHauteur(cible.pitch);
+        else if (auPiano) {
             this.editeur.saisirHauteur(cible.pitch);
             if (this.editeur.derniereErreur) { this.message(this.editeur.derniereErreur); this.editeur.derniereErreur = null; }
         }
@@ -5111,6 +5138,19 @@ class TabHubApp {
         };
     }
 
+    /** Au piano, la note de l'accord la plus proche de celle qu'on a touchée devient la note visée. */
+    _viserLaHauteur(pitch) {
+        const l = this.editeur.evenementCourant().notes.map((n) => n.frette).sort((a, b) => Math.abs(a - pitch) - Math.abs(b - pitch));
+        if (l.length) { this.editeur.curseur.hauteur = l[0]; this.dessiner(); }
+    }
+
+    /** Met la mesure du curseur en boucle, ou retire la boucle qui la contient. Défait par « Annuler », comme au clic droit. */
+    basculerBoucleIci() {
+        const finEtape = this.etapeBoucle();
+        if (this._mesureEnBoucle()) this.lecteur.retirerBoucle(this.editeur.partition); else this.poserBoucleSurMesure(this.editeur.curseur.mesure);
+        finEtape(); this.dessiner();
+    }
+
     /**
      * Clic droit sur une case : petit menu d'actions RAPIDES centrées dessus (supprimer, supprimer
      * et décaler, insérer à gauche/à droite, puis — ajouté sur retour utilisateur — ajouter une
@@ -5128,8 +5168,7 @@ class TabHubApp {
         this.editeur.placerCurseur(cible.mesure, cible.evenement, cible.corde, cible.voix, cible.decalage, cible.brut);
         // AU PIANO, le menu parle de la note touchée, ou de la plus proche : viser une tête au pixel près serait un exercice.
         if (auPiano) {
-            const l = this.editeur.evenementCourant().notes.map((n) => n.frette).sort((a, b) => Math.abs(a - cible.pitch) - Math.abs(b - cible.pitch));
-            if (l.length) { this.editeur.curseur.hauteur = l[0]; this.dessiner(); }
+            this._viserLaHauteur(cible.pitch);
         }
         this.el.zone.focus();
 
@@ -5226,9 +5265,7 @@ class TabHubApp {
             { texte: 'Lire à partir d\'ici', faire: () => { this.fermerMenuContextuel(); this.lireDepuisLeCurseur(); } },
             { texte: this._mesureEnBoucle() ? 'Retirer la boucle' : 'Mettre cette mesure en boucle', faire: () => {
                 this.fermerMenuContextuel();
-                const finEtape = this.etapeBoucle();
-                if (this._mesureEnBoucle()) this.lecteur.retirerBoucle(this.editeur.partition); else this.poserBoucleSurMesure(this.editeur.curseur.mesure);
-                finEtape(); this.dessiner();
+                this.basculerBoucleIci();
             } },
             { texte: 'N-olet (quintolet, sextolet…)', faire: () => { this.fermerMenuContextuel(); this.choisirNolet(); } },
             { texte: 'Aide rythmique à partir d\'ici…', faire: () => {
@@ -5251,10 +5288,10 @@ class TabHubApp {
             ] : []),
         ];
 
-        const menu = this.el.menuContextuel;
+        const menu = this.el.menuContextuel, auTelephone = this.telephone?.actif();
         menu.innerHTML = '';
-        if (this.editeur.evenementCourant()?.notes.length) menu.append(this.rangeeEffets());
-        for (const item of items) {
+        if (!auTelephone && this.editeur.evenementCourant()?.notes.length) menu.append(this.rangeeEffets());
+        for (const item of auTelephone ? this._menuDuTelephone(items) : items) {
             if (!item) { const hr = document.createElement('hr'); hr.className = 'separateur'; menu.appendChild(hr); continue; }
             const b = document.createElement('button');
             b.type = 'button';
@@ -5269,6 +5306,21 @@ class TabHubApp {
         this._menuAttendUnGeste = true;
         this._positionnerPanneau(menu, { x: evenement.clientX, y: evenement.clientY });
         this._detacherMenuContextuel = this._fermerAuClicAilleurs(menu, () => this.fermerMenuContextuel());
+    }
+
+    /**
+     * L'APPUI LONG, EN COURT. Vingt entrées couvraient tout l'écran, « Supprimer cette mesure » sous le pouce. Il ne reste que ce qui parle de la NOTE
+     * touchée ; le reste a son popover, nommé, à un toucher d'ici. En « Lire », rien de ce qui modifie.
+     */
+    _menuDuTelephone(items) {
+        const garder = (debuts) => items.filter((x) => x && debuts.some((d) => x.texte.startsWith(d)));
+        const vers = (texte, cle) => ({ texte, faire: () => { this.fermerMenuContextuel(); this.telephone.ouvrir(cle); } });
+        const lecture = garder(['Lire à partir', 'Mettre cette mesure en boucle', 'Retirer la boucle']);
+        if (this.telephone.enLecture()) return [...lecture, null, { texte: 'Écrire ici', faire: () => { this.fermerMenuContextuel(); this.telephone.ecrire(); } }];
+        const note = this.editeur.evenementCourant()?.notes.length;
+        const effacer = garder(['Supprimer']).filter((x) => x.texte !== 'Supprimer cette mesure').map((x) => (x.texte === 'Supprimer' ? { ...x, texte: 'Supprimer la note' } : x));
+        return [...effacer, ...garder(['Passer sur la corde']), null, ...garder(['Insérer une note']), null,
+            ...garder(['Écrire dans la voix']), ...lecture, null, ...(note ? [vers('Effets…', 'effets')] : []), vers('Cette mesure…', 'mesure')];
     }
 
     /**
@@ -6715,6 +6767,14 @@ class TabHubApp {
         this.editeur.effacerNotes(refs);
     }
 
+    /** Les Réglages, sur une page précise quand un bouton y renvoie (« Instrument » → Morceau). */
+    ouvrirReglages(page = null) {
+        fermerPanneau();
+        this.remplirReglages();
+        if (page) this.ongletsReglages.montrer(page);
+        this.ouvrirFenetre('fenetre-reglages');
+    }
+
     ouvrirFenetre(id) { const voile = document.getElementById(id); voile.hidden = false; this._focusDansLaFenetre(voile); }
 
     /** Le voile de la fenêtre ouverte (la dernière, s'il y en a deux), ou `null`. */
@@ -6794,6 +6854,8 @@ class TabHubApp {
         localStorage.setItem(CLE_PAVE, this.paveActif ? '1' : '0');
         const visible = this.paveActif && appareilTactile();
         this.el.pave.hidden = !visible;
+        if (this.telephone?.actif() && !visible) this.telephone.fermer();
+        document.body.classList.toggle('tel-lire', !this.paveActif);
         document.body.classList.toggle('avec-pave', visible);
         requestAnimationFrame(() => this.dessiner());
     }

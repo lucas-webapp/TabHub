@@ -227,10 +227,9 @@ const { check, exiger, plan, bilan } = creerHarnais('zoom de la partition à l\'
         check(erreurs.length === 0, 'aucune erreur JavaScript' + (erreurs.length ? ' — ' + erreurs.join(' | ') : ''));
     } finally { await fermer(); }
 
-    // --- 8. SUR TÉLÉPHONE : les loupes sont dans le popover « Affichage », et ATTEIGNABLES ---------
-    // Un second navigateur, VRAIMENT tactile (hasTouch/isMobile) : sans cela `(pointer: coarse)`
-    // reste faux et l'interface répondrait en souris dans une petite fenêtre — on n'éprouverait rien.
-    const tel = await ouvrirApp({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+    // --- 8. FENÊTRE ÉTROITE : les loupes sont dans le popover « Affichage », et ATTEIGNABLES ---------
+    // À la souris, exprès : un vrai téléphone a son propre panneau « Affichage » (tests/telephone_test.js, « Vue »).
+    const tel = await ouvrirApp({ viewport: { width: 390, height: 780 } });
     try {
         const avant = await tel.page.evaluate(() => ({
             loupeVisible: document.getElementById('btn-zoom-plus').offsetParent !== null,
@@ -238,7 +237,7 @@ const { check, exiger, plan, bilan } = creerHarnais('zoom de la partition à l\'
         }));
         check(avant.loupeVisible === false,
             'replié : la loupe n\'occupe aucune place dans une barre où il n\'y en a plus (mesuré : deux loupes tactiles coûtent 88px pour 47 de reste)');
-        await tel.page.tap('#btn-mesures-ligne-bascule');
+        await tel.page.click('#btn-mesures-ligne-bascule');
         await tel.page.waitForTimeout(400);
         const ouvert = await tel.page.evaluate(() => {
             const g = document.getElementById('groupe-mesures-ligne');
@@ -253,18 +252,18 @@ const { check, exiger, plan, bilan } = creerHarnais('zoom de la partition à l\'
         exiger(ouvert.visible && ouvert.dansLePopover,
             'une frappe sur « Affichage » les découvre : elles partagent le popover des mesures par ligne, là où vivent déjà les commandes de ce qu\'on voit');
         check(ouvert.dansEcran, 'et le popover les pose ENTIÈREMENT dans l\'écran, pas à moitié dehors');
-        await tel.page.tap('#btn-zoom-plus'); await tel.page.waitForTimeout(350);
+        await tel.page.click('#btn-zoom-plus'); await tel.page.waitForTimeout(350);
         const t1 = await tel.page.evaluate(() => ({
             S: window.app.interligne,
             ouvert: document.getElementById('groupe-mesures-ligne').classList.contains('ouvert'),
         }));
-        check(t1.S === ouvert.S + 1, `une frappe zoome vraiment au doigt (${ouvert.S} -> ${t1.S})`);
+        check(t1.S === ouvert.S + 1, `un clic zoome vraiment (${ouvert.S} -> ${t1.S})`);
         exiger(t1.ouvert === true,
             'et le popover RESTE OUVERT — on zoome par essais successifs, le refermer à chaque cran obligerait à le rouvrir autant de fois');
-        await tel.page.tap('#btn-zoom-plus'); await tel.page.waitForTimeout(350);
+        await tel.page.click('#btn-zoom-plus'); await tel.page.waitForTimeout(350);
         check((await tel.page.evaluate(() => window.app.interligne)) === t1.S + 1,
             'un second cran se martèle sans rien rouvrir');
-        check(tel.erreurs.length === 0, 'aucune erreur JavaScript au doigt' + (tel.erreurs.length ? ' — ' + tel.erreurs.join(' | ') : ''));
+        check(tel.erreurs.length === 0, 'aucune erreur JavaScript, fenêtre étroite' + (tel.erreurs.length ? ' — ' + tel.erreurs.join(' | ') : ''));
     } finally { await tel.fermer(); }
     bilan();
 })().catch(err => { console.error(err); process.exit(1); });

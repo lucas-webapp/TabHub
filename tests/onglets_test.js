@@ -264,12 +264,13 @@ const { check, exiger, plan, bilan } = creerHarnais('onglets');
                          // La rangée de grille doit se refermer : sinon la barre coûterait sa hauteur
                          // pour rien, exactement ce qu'on voulait éviter.
                          zoneHaut: document.getElementById('zone-partition').getBoundingClientRect().top,
-                         outilsBas: document.getElementById('barre-outils').getBoundingClientRect().bottom };
+                         // Au téléphone la palette n'est plus là (tests/telephone_test.js) : c'est la barre du haut qui précède la partition.
+                         outilsBas: Math.max(document.getElementById('barre-outils').getBoundingClientRect().bottom, document.querySelector('.barre-haut').getBoundingClientRect().bottom) };
             });
             check(h.display === 'none' && h.hauteur === 0,
                 `sur ${nom}, la barre d'onglets n'est pas affichée du tout`);
             check(h.zoneHaut <= h.outilsBas + 1,
-                `et sa rangée de grille se referme : la partition remonte contre la barre d'outils (${Math.round(h.zoneHaut - h.outilsBas)}px d'écart)`);
+                `et sa rangée de grille se referme : la partition remonte contre la barre du dessus (${Math.round(h.zoneHaut - h.outilsBas)}px d'écart)`);
         } finally { await f2(); }
     }
     process.exit(bilan());

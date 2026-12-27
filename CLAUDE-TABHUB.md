@@ -8,6 +8,10 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 ## Suite à faire (lue par `/reprise` — à réécrire à la fin de CHAQUE demande)
 
+- **FAIT (27/12, à sa demande) : l'interface du téléphone refaite** — cinq boutons nommés à popover, pavé avec la croix à côté des chiffres, clavier d'une octave au piano, « Lire / Écrire »,
+  « Annuler » sur place. Ordinateur et tablette inchangés (il les trouve bien : ne pas y toucher). Règles : `README.md`, dernière section ; `src/ui/telephone.js`, `telephone.css`.
+  Les bancs qui décrivaient la palette « au téléphone » l'éprouvent maintenant dans une fenêtre étroite à la souris, où elle existe toujours.
+  **À lui faire vérifier** sur son iPhone (Chromium seulement ici) : les popovers, le téléphone couché avec l'encoche, l'appui long, et si les noms lui parlent.
 - **FAIT (27/12, à sa demande) : les Réglages refaits** — six pages en cartes comme TrainHub, réglages neufs (espacements, taille des chiffres, numéros de mesure, note entendue, suivi,
   écran allumé), doublons du métronome retirés, contenu et page du PDF comme HarmoHub. Règles : `README.md`, dernière section ; table : `src/ui/preferences.js` ; banc `preferences`.
   Campagne : 101 bancs verts, 21 sabotages attrapés ; lots 1 à 7 (1 225 verts, six rouges qui cherchaient des réglages déplacés, tests réécrits et verts). Mis en ligne et sur `main` le 27/12.

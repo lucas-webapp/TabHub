@@ -52,8 +52,9 @@ const { check, exiger, plan, bilan } = creerHarnais('popover Effets');
         } finally { await fermer(); }
     }
 
-    // --- Téléphone (390×844, tactile) : le popover prend le relais ------------------------------------
-    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    // --- Fenêtre étroite (390×844) : le popover prend le relais ------------------------------------
+    // FENÊTRE ÉTROITE À LA SOURIS, et non plus un téléphone : celui-ci a sa propre interface (tests/telephone_test.js), celle-ci garde ce popover.
+    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 390, height: 844 } });
     try {
         await page.evaluate(async () => {
             const m = await import('/src/model/score.js');
@@ -65,7 +66,7 @@ const { check, exiger, plan, bilan } = creerHarnais('popover Effets');
         });
         await page.waitForTimeout(150);
 
-        exiger(await page.locator('.btn-effets-bascule').isVisible(), 'sur téléphone, le bouton popover « Effets » apparaît');
+        exiger(await page.locator('.btn-effets-bascule').isVisible(), 'dans une fenêtre étroite, le bouton popover « Effets » apparaît');
         check(!(await page.locator('[data-action="accent"]').isVisible()), 'et les quatorze boutons d\'effet, eux, sont repliés (invisibles tant que le popover n\'est pas ouvert)');
 
         // --- Ouvrir le popover ------------------------------------------------------------------------
@@ -169,7 +170,7 @@ const { check, exiger, plan, bilan } = creerHarnais('popover Effets');
             await page.waitForTimeout(120);
         }
 
-        check(erreurs.length === 0, 'aucune erreur JavaScript (téléphone)' + (erreurs.length ? ' — ' + erreurs.join(' | ') : ''));
+        check(erreurs.length === 0, 'aucune erreur JavaScript (fenêtre étroite)' + (erreurs.length ? ' — ' + erreurs.join(' | ') : ''));
     } finally { await fermer(); }
     bilan();
 })().catch(err => { console.error(err); process.exit(1); });

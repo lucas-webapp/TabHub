@@ -46,6 +46,10 @@ function flecheSvg(direction) {
     </svg>`;
 }
 
+/** La touche « effacer » d'un clavier de téléphone : montrée là-bas à la place du mot, qui n'y tient pas (voir telephone.css). */
+const ICONE_EFFACER = '<svg class="icone icone-effacer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7 6-7Z"/><path d="m12 9.5 5 5"/><path d="m17 9.5-5 5"/></svg>';
+
 /** Fabrique partagée par `construirePave` ET `construireDpadFlottant` : un bouton qui rejoue une
  *  action de la table (jamais une commande recopiée à la main), relaie une éventuelle erreur et rend
  *  le focus — le même enchaînement que la barre d'outils (voir ui/toolbar.js), pour un seul
@@ -76,6 +80,7 @@ function fabriqueBouton(editeur, actions) {
         // n'a rien à attendre en retour — `bouton` rend déjà le focus lui-même, et les deux actions
         // asynchrones (annotation, nom d'accord) ne figurent pas sur le pavé tactile.
         const b = bouton(parent, classe, contenu, action.libelle, () => action.faire(editeur, actions));
+        b.dataset.pave = id;
         // L'ÉTAT de l'action, quand elle en a un (voir raccourcis.js, `actif`) — la même bascule
         // visuelle que la palette (voir ui/toolbar.js#boutonAction). Sans elle, « ✕ » ne dirait pas si
         // la note sous le curseur est DÉJÀ fantôme, et le seul moyen de le savoir serait de taper
@@ -109,8 +114,10 @@ export function construirePave(hote, editeur, actions = {}) {
     // taper « 1 » puis « 2 » rapidement donne toujours la case 12 (voir Editeur.saisirChiffre).
     const cases = rangee('rangee-cases');
     for (let n = 0; n <= 9; n++) {
-        bouton(cases, 'btn-pave btn-case', String(n), `Case ${n} (deux chiffres à la suite pour 10-24)`,
+        const b = bouton(cases, 'btn-pave btn-case', String(n), `Case ${n} (deux chiffres à la suite pour 10-24)`,
             () => editeur.saisirChiffre(n, { enchainer: true }));
+        // Sa place dans la grille du téléphone : 0 à 4, puis 5 à 9 (voir telephone.css).
+        b.style.setProperty('--col', n % 5 + 1); b.style.setProperty('--lig', n < 5 ? 1 : 2); b.classList.add('btn-chiffre');
     }
     // LA ONZIÈME TOUCHE : « ✕ », la note fantôme, APRÈS le 9 et de la même largeur que les chiffres
     // (retour utilisateur : « le fantôme après le x, à traiter comme une note classique, à mettre
@@ -124,7 +131,7 @@ export function construirePave(hote, editeur, actions = {}) {
     // --- Rangée 2 : CORRIGER (se déplacer vit maintenant à part, voir construireDpadFlottant) ------
     const gestes = rangee('rangee-gestes');
 
-    boutonAction(gestes, 'supprimer', 'Effacer', 'btn-pave btn-pave-large');
+    boutonAction(gestes, 'supprimer', `<span class="mot-effacer">Effacer</span>${ICONE_EFFACER}`, 'btn-pave btn-pave-large');
     boutonAction(gestes, 'inserer', 'Insérer', 'btn-pave btn-pave-large');
 
     // La position courante, en toutes lettres : sur téléphone, la barre d'état du bas (#info-position)

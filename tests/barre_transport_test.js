@@ -34,7 +34,7 @@ const { check, exiger, plan, bilan } = creerHarnais('barre de transport : défil
 
 (async () => {
     plan(9);
-    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 300, height: 844 }, hasTouch: true, isMobile: true });
+    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 300, height: 844 } });   // à la souris : au téléphone, cette barre n'a plus rien à faire défiler (tests/telephone_test.js)
     try {
         const etat = () => page.evaluate(() => {
             const t = document.querySelector('.transport');

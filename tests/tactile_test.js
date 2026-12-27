@@ -200,6 +200,8 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         // LE VRAI LEVER DU DOIGT, cette fois : un contact envoyé au navigateur, qui décide lui-même de ce qui est dessous et y
         // fait naître le clic. Les évènements ci-dessus partent vers `window` et ne pouvaient pas voir le défaut : le menu,
         // poussé SOUS le doigt, recevait ce clic et exécutait l'entrée qui s'y trouvait.
+        // Un écran COURT : le menu du téléphone, réduit à l'essentiel, n'est repoussé sous le doigt que là où la place manque.
+        const ecran = page.viewportSize(); await page.setViewportSize({ width: ecran.width, height: 480 }); await page.waitForTimeout(250);
         const doigt = await page.context().newCDPSession(page);
         const contact = (type, q) => doigt.send('Input.dispatchTouchEvent', { type, touchPoints: q ? [{ x: q.x, y: q.y }] : [] });
         const mesures = () => page.evaluate(() => JSON.stringify(window.app.editeur.partition.mesures));
@@ -217,11 +219,11 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
             'LEVER LE DOIGT NE CHOISIT RIEN, alors qu\'une entrée du menu est bien dessous : le menu reste ouvert, le morceau est intact');
         const bas = await menu.evaluate((m) => { const b = m.getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight; });
         check(bas, 'et le menu tient en entier dans la hauteur de l\'écran');
-        await menu.locator('button', { hasText: 'Ajouter une mesure après' }).tap();
+        await menu.locator('button', { hasText: 'Insérer une note à droite' }).tap();
         await page.waitForTimeout(200);
         check(!(await menu.isVisible()) && await mesures() !== avantAppui, 'le geste SUIVANT, lui, choisit bien l\'entrée touchée');
         await page.keyboard.press('Control+z');
-        await page.waitForTimeout(150);
+        await page.setViewportSize(ecran); await page.waitForTimeout(250);
 
         // --- Le GLISSER ne lassote plus : il défile -----------------------------------------------------
         // Le curseur est relevé ICI, juste avant le glisser : l'appui long ci-dessus l'a lui-même
@@ -267,7 +269,7 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         exiger(await page.evaluate(() => document.documentElement.scrollHeight > document.documentElement.clientHeight),
             'sur ce viewport délibérément trop court, le contenu déborde bien pour de vrai (sans quoi ce banc ne prouverait rien)');
         let atteint = false;
-        try { await page.click('#btn-mesures-ligne-bascule', { timeout: 2000 }); atteint = true; } catch { /* atteint reste false */ }
+        try { await page.click('#tel-vue', { timeout: 2000 }); atteint = true; await page.keyboard.press('Escape'); } catch { /* atteint reste false */ }
         check(atteint, 'malgré le débordement, un bouton de la barre transport reste atteignable (le défilement le révèle)');
         await page.setViewportSize({ width: 390, height: 844 });
         await page.waitForTimeout(150);
@@ -277,6 +279,8 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         // tout ce qui dépend encore du contenu de la partition (la case 12, les cases 5/6/7…) et AVANT
         // que le pavé ne soit replié (voir juste plus bas) : le remplacer par 30 mesures fraîches,
         // pour avoir de quoi faire défiler, ne doit gêner personne d'autre dans ce banc.
+        // SUR UNE TABLETTE : au téléphone la croix descend dans le pavé, à côté des chiffres (tests/telephone_test.js). L'élargir puis revenir éprouve aussi l'aller-retour.
+        await page.setViewportSize({ width: 834, height: 1112 }); await page.waitForTimeout(300);
         const dpad = page.locator('#dpad-flottant');
         exiger(await dpad.isVisible(), '#dpad-flottant existe et se montre sur un appareil tactile');
         check(await dpad.locator('button').count() === 4, 'et porte EXACTEMENT ses quatre flèches (haut/gauche/droite/bas)');
@@ -333,6 +337,8 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         check(rectApresDefilement.x === rectAvantDefilement.x && rectApresDefilement.y === rectAvantDefilement.y,
             'et la croix flottante, elle, RESTE AU MÊME ENDROIT de l\'écran — elle ne défile pas avec la partition');
 
+        await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300);
+
         // --- La préférence : éteindre l'interrupteur replie le pavé, et ça survit au rechargement -----
         await page.evaluate(() => window.app.appliquerPave(false));
         await page.waitForTimeout(150);
@@ -347,8 +353,11 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         // l'utilisateur le voit (uniquement sur un appareil tactile, exactement ce que ce banc émule).
         await page.click('#btn-reglages'); await page.click('.reglages-onglet[data-page="Écriture"]');
         await page.waitForTimeout(200);
-        check(!(await page.evaluate(() => document.getElementById('ligne-pave').hidden)),
-            'sur un appareil tactile, le réglage du pavé est bien montré dans les Réglages');
+        check(!(await page.locator('#ligne-pave').isVisible()), 'au téléphone, « Lire / Écrire » remplace ce réglage : une seule commande pour une seule chose');
+        await page.setViewportSize({ width: 834, height: 1112 }); await page.waitForTimeout(250);
+        check(await page.locator('#ligne-pave').isVisible(),
+            'sur une tablette, le réglage du pavé est bien montré dans les Réglages');
+        await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(250);
         check((await page.evaluate(() => document.getElementById('champ-pave').getAttribute('aria-checked'))) === 'false',
             'et l\'interrupteur y montre bien « éteint »');
 
@@ -560,7 +569,7 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
 
         // --- LA VOIX 2 (défaut T2-2) : deux touchers sur sa note, ou le menu ------------------------------------------------
         const voix = await page.evaluate(async () => {
-            const m = await import('/src/model/score.js'), ed = window.app.editeur; ed.nouveau('guitare');
+            const m = await import('/src/model/score.js'), ed = window.app.editeur; window.app.appliquerPave(true); /* le pavé éteint plus haut, c'est « Lire » : son menu ne propose pas d'écrire */ ed.nouveau('guitare');
             const e = (c, f) => m.creerEvenement({ valeur: 1 }, [m.creerNote(c, f)]); ed.partition.mesures[0].voix = [{ evenements: [e(0, 5)] }, { evenements: [e(4, 3)] }]; ed.placerCurseur(0, 0, 0, 0); ed.prevenir('document');
             await new Promise(r => setTimeout(r, 200)); const a = window.app.page.ancrages.evenements.find(x => x.mesure === 0 && x.voix === 1), s = document.querySelector('#feuille svg').getBoundingClientRect(), k = s.width / window.app.page.largeur;
             return { x: window._x = s.left + a.x * k, y: window._y = s.top + (a.yTab + 4 * window.app.page.geo.ST) * k };
@@ -574,8 +583,8 @@ const { check, exiger, plan, bilan } = creerHarnais('tactile');
         // --- LA PLACE ET LA TAILLE DES TOUCHES (défauts T5-1 et T3-1) -----------------------------------------------------------
         await page.evaluate(() => { window.app.editeur.nouveau('guitare'); window.app.appliquerPave(true); });
         const mesurer = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(300); return page.evaluate(() => ({ zone: Math.round(document.getElementById('zone-partition').getBoundingClientRect().height),
-            touches: Math.min(...[...document.querySelectorAll('#pave-tactile button')].map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
-            dedans: [...document.querySelectorAll('#pave-tactile button, .dpad-flottant button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }) && document.querySelector('.dpad-flottant').getBoundingClientRect().top >= document.getElementById('zone-partition').getBoundingClientRect().top })); };
+            touches: Math.min(...[...document.querySelectorAll('#pave-tactile button')].filter(b => b.checkVisibility()).map(b => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
+            dedans: [...document.querySelectorAll('#pave-tactile button, .dpad-flottant button')].filter(b => b.checkVisibility()).every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }) && Math.min(...[...document.querySelectorAll('.dpad-flottant button')].map(b => b.getBoundingClientRect().top)) >= document.getElementById('zone-partition').getBoundingClientRect().top })); };
         for (const [l, h, mini] of [[844, 390, 150], [667, 375, 140], [390, 844, 500], [320, 640, 300]]) {
             const r = await mesurer(l, h);
             check(r.zone >= mini && r.touches >= 40 && r.dedans, `${l}×${h} : ${r.zone} px pour la partition, touches d'au moins ${Math.round(r.touches)} px, rien ne sort`);

@@ -1973,7 +1973,7 @@ src/
   io/                 fichiers : json.js (sauver/ouvrir), pdf.js (paginer/exporter),
                         midi.js, versions.js (historique local, borné),
                         importation.js (tronc commun) + lire-musicxml.js, guitarpro.js, gpif.js, zip.js
-  ui/                 icons.js, toolbar.js, dialogue.js (fenêtres de l'app, pas du navigateur),
+  ui/                 icons.js, toolbar.js, telephone.js (l'interface du téléphone), dialogue.js (fenêtres de l'app, pas du navigateur),
                         rythme.js (aide rythmique : la grille cliquable et l'aperçu gravé),
                         onglets.js (la barre d'onglets — dessin seul, l'état vit dans main.js)
   main.js             LE SEUL module qui touche au DOM et connaît tous les autres
@@ -2179,3 +2179,27 @@ chiffres, numéros de mesure, note entendue à la frappe, partition qui suit la 
 **Le PDF** (`CONTENU_PDF`, `src/io/pdf.js`) choisit ce qui figure, comme dans HarmoHub : portée et tablature ou l'une des deux, diagrammes, numéros de mesure et de page, titre,
 tempo ; et la page : paysage, une page par partie (une partie = une annotation ; le saut est posé sur une **copie**, le morceau n'en sait rien). Tout reste dans l'aperçu, là où on le voit ;
 les Réglages n'ont qu'un bouton qui y mène. « Comme à l'écran » est l'origine pour les portées et les diagrammes ; les espacements de l'écran, eux, ne passent pas au PDF.
+
+## Le téléphone a son interface (27/12)
+
+Demande : « changer l'interface pour plus de popovers. Aujourd'hui, c'est trop complexe et risqué à utiliser sur téléphone, et on ne comprend pas grand-chose. […] Sur ordinateur, je
+trouve que ça marche plutôt bien. » Code : `src/ui/telephone.js` et `telephone.css`. Tests : banc `telephone`, lot 6 `telephone.spec.js`.
+
+**Quand** : au doigt ET petit (`REQUETE_TELEPHONE`), ce qui pose `body.telephone`. Toute la feuille de style est sous cette classe : l'ordinateur, une fenêtre étroite à la souris et la
+tablette gardent la palette, comparés au pixel près avec la version d'avant (42 paires de captures).
+
+**Trois règles à ne pas défaire** :
+
+1. **Tout a un nom.** Cinq boutons (Durée, Effets, Mesure, Repères, Morceau) ouvrent chacun un popover ; chaque case porte son dessin et son mot. Le popover prend sa place dans la page
+   et la partition se resserre : il ne cache jamais la note dont il parle. Durée et Effets laissent les chiffres ; les trois autres prennent leur place.
+2. **Rien ne se perd par erreur.** Toucher la partition ne fait que placer le curseur, au piano aussi : on écrit sur l'octave du bas. Ce qui efface est en rouge, à part, et propose
+   « Annuler », offre qui disparaît au geste suivant pour ne jamais défaire autre chose. **Lire / Écrire**, dans la barre du bas : en « Lire », aucun outil d'écriture ne reste.
+3. **Aucune commande réécrite** : une case rejoue la table `edit/raccourcis.js` ou la méthode que le clic droit appelle. Un nouvel effet y apparaît tout seul.
+
+À savoir :
+
+- La croix de déplacement est le MÊME élément qu'ailleurs, déplacé dans le pavé (`display: contents`) et rendu à la partition quand l'écran s'élargit.
+- « Effets » ouvert sur une corde vide rejoint la note la plus proche du même instant : le doigt tombe souvent une corde à côté.
+- Un système plus haut que la place qui reste montre son bas, la tablature, mais jamais sans la case du curseur (`suivreLeCurseur`).
+- « Lire » et l'ancien réglage « Pavé tactile » sont la même préférence ; ce réglage ne se montre plus que sur tablette.
+- L'appui long tient en une dizaine d'entrées, celles de la note ; « Effets… » et « Cette mesure… » ouvrent le popover correspondant.

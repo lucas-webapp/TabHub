@@ -39,10 +39,11 @@ const { check, exiger, plan, bilan } = creerHarnais('popover Mesures par ligne')
         } finally { await fermer(); }
     }
 
-    // --- Téléphone (390×844, tactile) : le popover prend le relais ------------------------------------
-    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    // --- Fenêtre étroite (390×844) : le popover prend le relais ------------------------------------
+    // FENÊTRE ÉTROITE À LA SOURIS, et non plus un téléphone : celui-ci a sa propre interface (tests/telephone_test.js), celle-ci garde ce popover.
+    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 390, height: 844 } });
     try {
-        exiger(await page.locator('#btn-mesures-ligne-bascule').isVisible(), 'sur téléphone, le bouton popover apparaît');
+        exiger(await page.locator('#btn-mesures-ligne-bascule').isVisible(), 'dans une fenêtre étroite, le bouton popover apparaît');
         check(!(await page.locator('.btn-mesures-ligne').first().isVisible()), 'et les six boutons, eux, sont repliés (invisibles tant que le popover n\'est pas ouvert)');
         check((await page.textContent('#btn-mesures-ligne-bascule')).trim() === 'Auto',
             'le bouton replié montre déjà la valeur active (« Auto » par défaut) — pas besoin d\'ouvrir pour la connaître');
@@ -108,7 +109,7 @@ const { check, exiger, plan, bilan } = creerHarnais('popover Mesures par ligne')
         await page.waitForTimeout(100);
         check(!(await page.locator('.btn-mesures-ligne').first().isVisible()), 'Échap referme aussi le popover');
 
-        check(erreurs.length === 0, 'aucune erreur JavaScript (téléphone)' + (erreurs.length ? ' — ' + erreurs.join(' | ') : ''));
+        check(erreurs.length === 0, 'aucune erreur JavaScript (fenêtre étroite)' + (erreurs.length ? ' — ' + erreurs.join(' | ') : ''));
     } finally { await fermer(); }
     bilan();
 })().catch(err => { console.error(err); process.exit(1); });

@@ -31,15 +31,15 @@ function rectDe(ancre) {
 
 /**
  * @param {Element|{x:number,y:number}} ancre
- * @param {{titre:string, id?:string, construire:(corps:HTMLElement, ctl:object)=>void, surFermer?:Function, question?:boolean, retour?:Function}} o
- *        `question` : une croix au lieu de « OK », car fermer n'y répond pas. `retour` : où rendre le focus.
+ * @param {{titre:string, id?:string, construire:(corps:HTMLElement, ctl:object)=>void, surFermer?:Function, question?:boolean, clair?:boolean, retour?:Function}} o
+ *        `clair` : ne pas assombrir la partition derrière (on y juge l'effet du réglage). `question` : une croix au lieu de « OK », car fermer n'y répond pas. `retour` : où rendre le focus.
  * @returns {{fermer:Function, corps:HTMLElement, placer:Function}|null} `null` si le même panneau était ouvert : le bouton le referme.
  */
 export function ouvrirPanneau(ancre, o) {
     const meme = ouvert && o.id && ouvert.id === o.id;
     fermerPanneau();
     if (meme) return null;
-    const fond = el('div', 'panneau-fond'), p = el('div', 'panneau');
+    const fond = el('div', 'panneau-fond' + (o.clair ? ' panneau-fond-clair' : '')), p = el('div', 'panneau');
     p.setAttribute('role', 'dialog'); p.setAttribute('aria-modal', 'true'); p.setAttribute('aria-label', o.titre); p.tabIndex = -1;
     if (o.id) p.id = o.id;
     const tete = el('div', 'panneau-tete'), corps = el('div', 'panneau-corps');

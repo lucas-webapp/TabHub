@@ -1,7 +1,7 @@
 // RECOPIER UNE PARTITION QU'ON A SOUS LES YEUX (25/12). Un utilisateur n'arrivait pas à recopier six mesures de basse : le point d'un silence passait
 // aux notes suivantes sans se voir, « Silence » ne faisait rien, un clic au milieu d'un silence ramenait à son début, « 2 » puis « 4 » devenait 24.
 // La même partition (corpus « recopie ») est donc réécrite ICI par toutes les façons de s'y prendre, avec les vrais boutons, et comparée au modèle.
-const { test, expect, taper, controler } = require('../_socle/appli');
+const { estTelephone, test, expect, taper, controler } = require('../_socle/appli');
 const { MODELE, outil, allume, figure, corde, note } = require('../_socle/recopie');
 
 const mot = (e) => `${e.valeur}${e.point ? '.' : ''}:${e.notes.length ? e.notes.map((n) => (n.ghost ? 'x' : `${n.corde}/${n.frette}`)).join('+') : 'r'}${e.staccato ? '!s' : ''}`;
@@ -162,6 +162,9 @@ test('une nouvelle version en ligne se signale, et « Recharger » la charge @un
 
 test('recopier les deux premières mesures au doigt @doigt', async ({ appli: page }) => {
     test.setTimeout(120_000); await neuf(page);
+    // Au téléphone, le popover « Durée » reste ouvert au-dessus des chiffres : on choisit la figure et on tape, sans jamais le refermer.
+    const tel = await estTelephone(page); if (tel) await page.locator('.tel-outil[data-tiroir="duree"]').tap();
+    const outil = (page, id) => page.locator(`${tel ? '#tel-tiroir' : '#barre-outils'} [data-action="${id}"]`), allume = (page, id) => outil(page, id).evaluate((b) => b.classList.contains('actif'));
     const toucher = async (id) => { const b = outil(page, id); await b.evaluate((x) => x.scrollIntoView({ inline: 'center', block: 'nearest' })); await b.tap(); };
     for (const m of MODELE.slice(0, 2)) for (const e of m) {
         if (!(await allume(page, 'duree' + e.valeur))) await toucher('duree' + e.valeur);

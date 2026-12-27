@@ -10,7 +10,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 (async () => {
     plan(16);
     const racine = path.join(__dirname, '..'), dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'tabhub-hc-'));
-    for (const f of ['index.html', 'sw.js', 'style.css', 'verre.css', 'verre-surfaces.css', 'verre.js', 'firebase-config.js', 'manifest.json', 'icons', 'vendor', 'src']) fs.cpSync(path.join(racine, f), path.join(dossier, f), { recursive: true });
+    for (const f of ['index.html', 'sw.js', 'style.css', 'verre.css', 'verre-surfaces.css', 'telephone.css', 'verre.js', 'firebase-config.js', 'manifest.json', 'icons', 'vendor', 'src']) fs.cpSync(path.join(racine, f), path.join(dossier, f), { recursive: true });
     let mode = 'normal'; const demandes = [];
     const serveur = http.createServer((q, r) => {
         const nom = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html'), f = path.join(dossier, nom);

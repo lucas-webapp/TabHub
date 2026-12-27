@@ -57,6 +57,8 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **E8** Écrire au milieu : dans un silence, dans une mesure pleine, en fin de morceau, sans rien effacer d'autre que ce qui est annoncé.
 - **Recopie** (`recopie.spec.js`, 25/12) : la partition de basse envoyée par l'utilisateur, refaite au clavier (trois façons de passer un silence), à la souris dans le désordre et au doigt ; le lot 2 la joue ensuite.
 - **R1 à R4** (`reprise.spec.js`, 27/12) : reprendre d'ici, effacer et retirer, changer de corde, lasso ; mesure toujours juste, un seul Ctrl+Z.
+- **TEL** (lot 6, `telephone.spec.js`, 27/12) : robots de touchers sur la partition, en « Lire » et sur tous les outils (tout doit s'annuler) ; chaque case de chaque popover ; douze tailles
+  de 320 à 430 px, debout et couché ; rotation ; un morceau entier écrit au doigt.
 - **M** (`effets.spec.js`, 27/12) : les quatorze effets, posés et retirés à la touche, au bouton et au clic droit, puis enregistrés et relus (.json et MusicXML).
 - **E9 à E14** (`signatures.spec.js`, 24/12) : un vrai morceau par famille de mesure (`PAR_SIGNATURE` dans le corpus : 2/4, 3/4, 5/4, 7/4, 2/2, 3/2, 3/8, 6/8, 9/8, 12/8,
   5/8, 7/8, 8/8, 11/8) tapé au clavier ; ligatures par paquets dans 20 signatures ; « Autre… » ; n-olets posés et défaits ; unité du tempo ; mesure répétée ;

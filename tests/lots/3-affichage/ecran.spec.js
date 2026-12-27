@@ -1,5 +1,5 @@
 // LOT 3 — AFFICHAGE, première partie : la page, les fenêtres et les menus tiennent-ils à l'écran, sur les cinq écrans ? (A1, A2, A6, A9)
-const { test, expect, taper } = require('../_socle/appli');
+const { test, expect, taper, commande, estTelephone } = require('../_socle/appli');
 const { ouvrirMorceau } = require('../_socle/corpus');
 
 /** Ce qui cloche dans une zone : débordements, boutons hors écran, recouverts ou au texte coupé. Ce qui se fait défiler est amené à l'écran d'abord. */
@@ -30,7 +30,7 @@ test('A1 — la page et ses barres tiennent à l\'écran', async ({ appli: page 
 const fichier = (a) => (page) => require('../_socle/fichiers').menu(page, a);
 const bouton = (s) => async (page) => { await page.locator(s).first().click(); };
 const FENETRES = {
-    Réglages: ['#fenetre-reglages', bouton('#btn-reglages')], Aide: ['#fenetre-aide', bouton('#btn-aide')], Rythme: ['#fenetre-rythme', bouton('[data-action="aideRythme"]')],
+    Réglages: ['#fenetre-reglages', bouton('#btn-reglages')], Aide: ['#fenetre-aide', bouton('#btn-aide')], Rythme: ['#fenetre-rythme', async (page) => (await commande(page, 'aideRythme')).click()],
     PDF: ['#fenetre-pdf', fichier('pdf')], Versions: ['#fenetre-versions', fichier('versions')], Nuage: ['#fenetre-nuage', (page) => page.evaluate(() => window.app.ouvrirNuage())],
     Exporter: ['#fenetre-exporter', fichier('exporter')], 'Mes morceaux': ['#fenetre-morceaux', fichier('morceaux')],
     };
@@ -44,11 +44,13 @@ for (const [nom, [sel, ouvrir]] of Object.entries(FENETRES)) test.describe(`A2 �
 });
 
 const MENUS = { Fichiers: ['#popover-fichiers', '#btn-fichiers'], Affichage: ['#groupe-mesures-ligne', '#btn-mesures-ligne-bascule'], Effets: ['.groupe-outils[data-groupe="effet"]', '.btn-effets-bascule'], Repères: ['.groupe-outils[data-groupe="repere"]', '.btn-reperes-bascule'] };
-for (const [nom, [sel, b]] of Object.entries(MENUS)) test(`A2 — menu ${nom} : entier à l'écran, se referme à côté et par Échap`, async ({ appli: page }) => {
-    await ouvrirMorceau(page, 'melodie'); if (!(await page.locator(b).isVisible())) { expect(await page.locator(sel).isVisible(), 'pas replié ici : son contenu doit être visible').toBe(true); return; }
-    for (const fermer of ['à côté', 'Échap']) {
+/** Au téléphone (src/ui/telephone.js) : le panneau « Affichage », et deux popovers que toucher la partition ne ferme pas, exprès — on y choisit la note suivante. */
+const MENUS_TEL = { Affichage: ['#panneau-vue', '#tel-vue', 'à côté'], Effets: ['#tel-tiroir', '.tel-outil[data-tiroir="effets"]', 'son bouton'], Repères: ['#tel-tiroir', '.tel-outil[data-tiroir="reperes"]', 'son bouton'] };
+for (const [nom, bureau] of Object.entries(MENUS)) test(`A2 — menu ${nom} : entier à l'écran, se referme à côté et par Échap`, async ({ appli: page }) => {
+    await ouvrirMorceau(page, 'melodie'); const [sel, b, autre = 'à côté'] = ((await estTelephone(page)) && MENUS_TEL[nom]) || bureau; if (!(await page.locator(b).isVisible())) { expect(await page.locator(sel).isVisible(), 'pas replié ici : son contenu doit être visible').toBe(true); return; }
+    for (const fermer of [autre, 'Échap']) {
         await page.locator(b).click(); await expect(page.locator(sel)).toBeVisible(); expect(await cadree(page, sel)).toEqual([]); expect(await inspecter(page, sel)).toEqual([]);
-        if (fermer === 'Échap') await page.keyboard.press('Escape'); else { const z = await page.locator('#zone-partition').boundingBox(), m = await page.locator(sel).boundingBox(); await page.mouse.click(z.x + 6, m.y > z.y + 40 ? z.y + 12 : z.y + z.height - 12); }
+        if (fermer === 'Échap') await page.keyboard.press('Escape'); else if (fermer === 'son bouton') await page.locator(b).click(); else { const z = await page.locator('#zone-partition').boundingBox(), m = await page.locator(sel).boundingBox(); await page.mouse.click(z.x + 6, m.y > z.y + 40 ? z.y + 12 : z.y + z.height - 12); }
         await expect(page.locator(sel), 'fermé : ' + fermer).toBeHidden({ timeout: 1500 });
     }
 });

@@ -34,7 +34,8 @@ const TELEPHONES = [360, 375, 390, 414, 430];
 
 (async () => {
     plan(21);
-    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    // FENÊTRE ÉTROITE À LA SOURIS : un vrai téléphone n'a plus cette rangée (tests/telephone_test.js), une fenêtre réduite la garde.
+    const { page, erreurs, fermer } = await ouvrirApp({ viewport: { width: 390, height: 844 } });
     try {
         const mesurer = () => page.evaluate(() => {
             // Une passe de rafraîchissement d'abord : c'est elle qui décide de l'état des flèches
@@ -84,7 +85,10 @@ const TELEPHONES = [360, 375, 390, 414, 430];
             'les deux flèches de défilement s\'effacent d\'elles-mêmes, n\'ayant plus rien à faire défiler');
 
         // --- 3. La cible tactile est INTACTE : on n'a pris que de la largeur ------------------------
-        check(m390.hBemol === 44 && m390.hMetro === 44 && m390.hTempo === 44,
+        // Sur une TABLETTE, le seul écran tactile où la palette se montre encore.
+        const tab = await ouvrirApp({ viewport: { width: 834, height: 1112 }, hasTouch: true, isMobile: true });
+        const hauts = await tab.page.evaluate(() => ['[data-action="transposerBas"]', '#btn-metronome', '#champ-tempo'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().height))); await tab.fermer();
+        check(hauts.every((h) => h === 44),
             'les 44px de HAUT sont intacts partout — c\'est l\'axe où le doigt manque sa cible, jamais celui où l\'on rogne');
         // LE MÉTRONOME A QUITTÉ CETTE RANGÉE : il est reparti dans la barre du bas, réuni avec
         // Lecture/Stop et le Tempo dans le bloc de lecture (voir #bloc-lecture dans index.html). Il y

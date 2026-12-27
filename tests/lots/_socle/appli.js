@@ -143,7 +143,7 @@ function lieu(page, mesure, evenement, corde = 0, voix = 0) {
 
 /** Choisit une signature comme on le fait : le bouton, la grille (puis le découpage), ou le champ « Autre », et OK. */
 async function choisirSignature(page, { battements, unite, groupes }) {
-    await page.locator('#btn-signature').click(); const p = page.locator('#panneau-signature'), b = p.locator(`.panneau-signatures [data-valeur="${battements}/${unite}"]`);
+    await (await commande(page, 'signature')).click(); const p = page.locator('#panneau-signature'), b = p.locator(`.panneau-signatures [data-valeur="${battements}/${unite}"]`);
     if (await b.count()) { await b.click(); const g = groupes && p.locator(`.panneau-decoupages [data-valeur="${groupes.join('+')}"]`); if (g) await g.click(); }
     else { await p.locator('input').fill(`${groupes ? groupes.join('+') : battements}/${unite}`); await p.locator('input').press('Enter'); }
     await p.locator('.panneau-ok').click(); await page.waitForTimeout(60);
@@ -151,9 +151,26 @@ async function choisirSignature(page, { battements, unite, groupes }) {
 
 /** Choisit une tonalité dans son panneau (« armure|mode »), et le laisse ouvert ou le ferme. */
 async function choisirTonalite(page, valeur, { fermer = true } = {}) {
-    if (!(await page.locator('#panneau-tonalite').isVisible())) await page.locator('#btn-tonalite').click();
+    if (!(await page.locator('#panneau-tonalite').isVisible())) await (await commande(page, 'tonalite')).click();
     await page.locator(`#panneau-tonalite [data-valeur="${valeur}"]`).click();
     if (fermer) await page.keyboard.press('Escape'); await page.waitForTimeout(60);
 }
 
-module.exports = { choisirTonalite, choisirSignature, test, expect, ouvrir, prete, avecNuage, taper, taperPose, contenu, cases, controler, lieu };
+/**
+ * LA MÊME COMMANDE, OÙ QU'ELLE SOIT : un bouton de la palette, ou une case d'un popover au téléphone (src/ui/telephone.js). Un test dit ce qu'il veut
+ * faire, pas où c'est rangé ; ses vérifications restent les mêmes sur les cinq écrans.
+ */
+const OU = {
+    signature: ['morceau', '#btn-signature'], tonalite: ['morceau', '#btn-tonalite'], aideRythme: ['duree', '#barre-outils [data-action="aideRythme"]'],
+    annotation: ['reperes', '#barre-outils [data-action="annotation"]'], accord: ['reperes', '#barre-outils [data-action="accord"]'],
+};
+const estTelephone = (page) => page.evaluate(() => document.body.classList.contains('telephone'));
+async function commande(page, nom) {
+    const [tiroir, ailleurs] = OU[nom]; if (!(await estTelephone(page))) return page.locator(ailleurs);
+    if (!(await page.locator(`#tel-tiroir[data-tiroir="${tiroir}"]`).isVisible())) await page.locator(`.tel-outil[data-tiroir="${tiroir}"]`).click();
+    return page.locator(`#tel-tiroir [data-action="${nom}"]`);
+}
+/** Ce que la commande affiche de l'état du morceau (« 7/8 », « Cm »). */
+const affiche = async (page, nom) => { const b = await commande(page, nom); return (await estTelephone(page)) ? b.locator('.tel-valeur') : b; };
+
+module.exports = { commande, affiche, estTelephone, choisirTonalite, choisirSignature, test, expect, ouvrir, prete, avecNuage, taper, taperPose, contenu, cases, controler, lieu };
