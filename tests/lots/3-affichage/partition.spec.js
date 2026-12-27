@@ -17,10 +17,22 @@ test.describe('A5 — zooms et réglages d\'affichage', () => {
         for (const nom of ['rythmes', 'extremes', 'long']) { await ouvrirMorceau(page, nom); for (const v of await page.evaluate(() => window.app.boutonsMesuresLigne.map((x) => x.valeur))) { await page.evaluate((v) => window.app.boutonsMesuresLigne.find((x) => x.valeur === v).el.click(), v); await page.waitForTimeout(150); for (const x of await graver(page)) d.push(`${nom}, ${v || 'auto'} par ligne : ${x}`); } }
         expect(d.slice(0, 15)).toEqual([]);
     });
+    test('espacements et chiffres poussés à bout', async ({ appli: page }) => {
+        test.setTimeout(120_000); const d = [];
+        for (const [quoi, o] of [['serré, grands chiffres', { ecartLignes: 1.6, chiffres: 'grande', numeros: 'lignes' }], ['aéré, petits chiffres', { ecartLignes: 9, ecartTab: 9.6, chiffres: 'petite', numeros: 'non' }]]) {
+            await page.evaluate((o) => { for (const [k, v] of Object.entries(o)) window.app.prefs.ecrire(k, v); }, o);
+            for (const nom of ['rythmes', 'accords', 'effets', 'deux_voix', 'extremes']) { await ouvrirMorceau(page, nom); for (const x of await graver(page)) d.push(`${quoi}, ${nom} : ${x}`); }
+        }
+        expect(d.slice(0, 15)).toEqual([]);
+    });
     test('tablature seule, et barre d\'outils à gauche', async ({ appli: page }) => {
         const d = []; await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Affichage"]').click(); await page.locator('#champ-tab-seule').click(); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click();
         for (const nom of ['rythmes', 'accords', 'effets', 'deux_voix', 'signatures', 'long']) { await ouvrirMorceau(page, nom); for (const x of await graver(page, { avecPortee: false })) d.push(`tab seule, ${nom} : ${x}`); }
-        await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Affichage"]').click(); await page.locator('#champ-tab-seule').click(); await page.locator('#champ-position-outils').selectOption('gauche'); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click(); await page.waitForTimeout(400);
+        await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Affichage"]').click(); await page.locator('#champ-tab-seule').click(); 
+        // Sur un écran étroit la barre reste en haut quoi qu'on choisisse : le réglage s'y cache. La préférence prise ailleurs, elle, ne doit rien abîmer.
+        const etroit = await page.evaluate(() => innerWidth <= 720); await expect(page.locator('#champ-position-outils')).toBeVisible({ visible: !etroit });
+        if (etroit) await page.evaluate(() => window.app.positionnerOutils('gauche')); else await page.locator('#champ-position-outils').selectOption('gauche');
+        await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click(); await page.waitForTimeout(400);
         await ouvrirMorceau(page, 'long'); for (const x of await graver(page)) d.push('outils à gauche : ' + x);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'outils à gauche : la page tient').toBe(true); expect(d.slice(0, 15)).toEqual([]);
     });

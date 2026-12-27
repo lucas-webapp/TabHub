@@ -1,16 +1,38 @@
-# Dernier passage des lots — 25/12/2026
+# Dernier passage des lots — 27/12/2026 16:11
 
-Lots 2 et 8, et `recopie.spec.js` : sur `f130984` (« Voix grave de secours réservée à la basse »). Les autres : sur `fac7c64`, juste avant ce seul changement de timbre.
+Commit : c2db922
 
-- 1-ecriture : **191 verts, 0 rouge**
-- 2-son : **129 verts, 0 rouge**
-- 3-affichage : **458 verts, 0 rouge**, 9 sautés
-- 4-fichiers : **212 verts, 0 rouge**
-- 5-morceaux : **60 verts, 0 rouge**
-- 6-tactile : **54 verts, 0 rouge**
-- 7-robustesse : **30 verts, 0 rouge**, 6 sautés
-- 8-bancs : **100 bancs, aucun rouge**
+## 1-ecriture
 
-**Non expliqué, vu une fois le 25/12, pas revu depuis** : « Start time must be strictly greater than previous start time », levée par Tone.js après 1 277 gestes du singe (graine 3).
-Ni 12 autres passages (6 sur l'ancienne version), ni des centaines de départs et d'arrêts rapprochés ne l'ont refaite. Piste : `player.js#_voixGlissante`, qui peut rendre une voix dont
-le départ est daté APRÈS celui qu'on demande.
+- **239 verts, 0 rouges** en 324 s
+
+## 2-son
+
+- **141 verts, 4 rouges** en 1287 s
+- ROUGE S7 — métronome et décompte › décompte de 2 mesure(s) sur « melodie » : 8 clics, puis la musique pile après (ordinateur) : TimeoutError: locator.selectOption: Timeout 10000ms exceeded. / Call log: /   - waiting for locator('#champ-mesures-decompte')
+- ROUGE S7 — métronome et décompte › décompte de 1 mesure(s) sur « gigue_6_8 » : 2 clics, puis la musique pile après (ordinateur) : TimeoutError: locator.selectOption: Timeout 10000ms exceeded. / Call log: /   - waiting for locator('#champ-mesures-decompte')
+- ROUGE S7 — métronome et décompte › décompte de 2 mesure(s) sur « gigue_6_8 » : 4 clics, puis la musique pile après (ordinateur) : TimeoutError: locator.selectOption: Timeout 10000ms exceeded. / Call log: /   - waiting for locator('#champ-mesures-decompte')
+- ROUGE S7 — métronome et décompte › décompte de 1 mesure(s) sur « sept_huit » : 7 clics, puis la musique pile après (ordinateur) : TimeoutError: locator.selectOption: Timeout 10000ms exceeded. / Call log: /   - waiting for locator('#champ-mesures-decompte')
+
+## 3-affichage
+
+- **489 verts, 2 rouges**, 9 sautés en 295 s
+- ROUGE A5 — zooms et réglages d'affichage › tablature seule, et barre d'outils à gauche (android, iphone) : TimeoutError: locator.selectOption: Timeout 10000ms exceeded. / Call log: /   - waiting for locator('#champ-position-outils') /     - locator resolved to <select class="champ" id="champ-position-outils">…</select> /   - attempting select option action /     2 × waiting for element to be visible and enabled
+
+## 4-fichiers
+
+- **212 verts, 0 rouges** en 110 s
+
+## 5-morceaux
+
+- **60 verts, 0 rouges** en 64 s
+
+## 6-tactile
+
+- **54 verts, 0 rouges** en 39 s
+
+## 7-robustesse
+
+- **30 verts, 0 rouges**, 6 sautés en 97 s
+
+Les six rouges cherchaient deux réglages déplacés ou masqués le 27/12 (longueur du décompte, barre d'outils au téléphone) : tests réécrits, rejoués seuls, verts (14).

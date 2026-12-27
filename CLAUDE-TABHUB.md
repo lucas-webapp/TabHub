@@ -10,7 +10,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 - **FAIT (27/12, à sa demande) : les Réglages refaits** — six pages en cartes comme TrainHub, réglages neufs (espacements, taille des chiffres, numéros de mesure, note entendue, suivi,
   écran allumé), doublons du métronome retirés, contenu et page du PDF comme HarmoHub. Règles : `README.md`, dernière section ; table : `src/ui/preferences.js` ; banc `preferences`.
-  Campagne : 101 bancs verts, 21 sabotages attrapés ; lots 1 à 7 en cours. **Commité en local, PAS poussé** : attendre son accord (pousser met en ligne).
+  Campagne : 101 bancs verts, 21 sabotages attrapés ; lots 1 à 7 (1 225 verts, six rouges qui cherchaient des réglages déplacés, tests réécrits et verts). **Commité en local, PAS poussé** : attendre son accord (pousser met en ligne).
   **À lui faire vérifier** : l'écran qui reste allumé sur iPhone (faux verrou dans le banc), et la page Affichage au doigt. À proposer si la conversation s'y prête : numéro de mesure et
   espacements propres à chaque morceau, réglages suivis d'un appareil à l'autre par le nuage.
 - **FAIT (25/12, à sa demande « Je veux 2, 4 et 5 »)** : effets de guitare, diagrammes d'accords, hors connexion, accords de piano note par note, et **import Guitar Pro et MusicXML**

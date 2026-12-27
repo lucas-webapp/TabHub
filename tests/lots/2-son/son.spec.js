@@ -156,8 +156,8 @@ test.describe('S7 — métronome et décompte', () => {
         expect(Math.min(...forts), 'la plus faible tête de paquet sonne plus fort que la plus forte des autres croches').toBeGreaterThan(Math.max(...faibles) * 1.2);
     });
     for (const [nom, mesures, clics] of [['melodie', 2, 8], ['gigue_6_8', 1, 2], ['gigue_6_8', 2, 4], ['sept_huit', 1, 7]]) test(`décompte de ${mesures} mesure(s) sur « ${nom} » : ${clics} clics, puis la musique pile après @unique`, async ({ page }) => {
-        await pret(page, nom); await page.locator('#btn-reglages').click(); await page.locator('.reglages-onglet[data-page="Son"]').click(); await page.locator('#champ-mesures-decompte').selectOption(String(mesures)); await page.locator('#fenetre-reglages .btn-plein[data-fermer]').click();
-        await page.locator('#btn-decompte').click(); const a = attendu(nom), sig = MORCEAUX[nom].champs?.[0].signature || { battements: 4, unite: 4 }, avant = mesures * sig.battements * 4 / sig.unite * a.spn;
+        await pret(page, nom); await page.locator('#btn-metronome-options').click(); await page.locator(`#panneau-metronome [data-valeur="${mesures}"]`).click(); await page.locator('.panneau-ok').click();      // choisir une longueur allume le décompte
+        const a = attendu(nom), sig = MORCEAUX[nom].champs?.[0].signature || { battements: 4, unite: 4 }, avant = mesures * sig.battements * 4 / sig.unite * a.spn;
         const s = await S.ecouterLecture(page, avant + a.duree * a.spn + 1), e = S.attaques(s); expect(e.length).toBe(a.coups.length + clics); expect(Math.abs(e[clics] - e[0] - avant), 'la première note tombe pile après').toBeLessThan(0.035);
     });
     test('décompte : une mesure de clics, puis la musique pile après @unique', async ({ page }) => {
