@@ -72,6 +72,8 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 self.addEventListener('fetch', (e) => {
     if (e.request.method !== 'GET') return;
     const url = new URL(e.request.url);
+    // « Y a-t-il une nouvelle version ? » (main.js#surveillerVersion) : garder cette page-là la mêlerait aux fichiers de l'ancienne.
+    if (url.searchParams.has('controle')) return;
     if (estIci(url)) e.respondWith(servirIci(e, url));
     else if (HOTES_FIXES.includes(url.hostname)) e.respondWith(servirFixe(url));
 });

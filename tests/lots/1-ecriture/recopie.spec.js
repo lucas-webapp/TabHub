@@ -18,6 +18,8 @@ for (const [nom, silence] of [['le bouton Silence', (page) => outil(page, 'silen
     test(`au fil de la lecture, les silences avec ${nom} @unique`, async ({ appli: page }) => {
         await neuf(page);
         for (const m of MODELE) for (const e of m) {
+            // À la flèche, on passe un silence DESSINÉ : la figure se choisit donc à chaque fois, même déjà allumée (les gestes de la vidéo du 27/12).
+            if (!e.notes.length && nom === 'la flèche') await outil(page, 'duree' + e.valeur).click();
             await figure(page, e);
             if (!e.notes.length) { await silence(page); continue; }
             await corde(page, e.notes[0].corde); await note(page, e.notes[0]);
@@ -48,7 +50,8 @@ async function cliquer(page, mesure, t, corde) {
 async function ajuster(page, mesure, t) {
     const ou = () => page.evaluate(async () => { const D = await import('/src/model/duration.js'), c = window.app.editeur.curseur, v = window.app.editeur.partition.mesures[c.mesure].voix[0].evenements; return { m: c.mesure, t: v.slice(0, c.evenement).reduce((x, e) => x + D.dureeEnNoires(e.duree), 0) + (c.decalage || 0) }; });
     let p = await ou(), n = 0;
-    for (; n < 4 && Math.abs(p.t - t) > 1e-6; n++) { await taper(page, p.t < t ? 'ArrowRight' : 'ArrowLeft'); p = await ou(); }
+    // Huit au plus : dans une mesure VIDE, la pause est dessinée sur le temps 2½, et cliquer dessus écrit au premier temps.
+    for (; n < 8 && Math.abs(p.t - t) > 1e-6; n++) { await taper(page, p.t < t ? 'ArrowRight' : 'ArrowLeft'); p = await ou(); }
     expect(p, `mesure ${mesure + 1}, temps ${t} : la place s'atteint d'un clic et de quelques flèches`).toEqual({ m: mesure, t });
 }
 
@@ -58,7 +61,10 @@ for (const [ordre, ranger] of [['de droite à gauche', (l) => l.reverse()], ['au
         const l = MODELE.flatMap((m, i) => { let t = 0; return m.map((e) => { const x = { i, t, e }; t += e.noires; return x; }); }).filter((x) => x.e.notes.length);
         for (const { i, t, e } of ranger(l)) {
             if (avant) await figure(page, e);
-            await cliquer(page, i, t, e.notes[0].corde); await figure(page, e); await ajuster(page, i, t); await note(page, e.notes[0]);
+            const vide = (await lu(page))[i].length === 1; await cliquer(page, i, t, e.notes[0].corde); await figure(page, e);
+            // Sur la pause d'une mesure vide, le clic vise le premier temps et la figure y découpe les silences : ils se voient, on clique alors où il faut.
+            if (vide && !avant) await cliquer(page, i, t, e.notes[0].corde);
+            await ajuster(page, i, t); await note(page, e.notes[0]);
             if (e.staccato) await taper(page, 'Alt+s');
         }
         expect(places((await lu(page)).slice(0, 6))).toEqual(places(MODELE));
@@ -118,6 +124,40 @@ test('la palette dit la vérité : ce qu\'elle allume sur un silence est ce qui 
         const n = await page.evaluate(() => ({ ...window.app.editeur.curseur })); await taper(page, '5');
         expect(await page.evaluate((c) => { const d = window.app.editeur.partition.mesures[c.mesure].voix[0].evenements[c.evenement].duree; return { valeur: d.valeur, point: !!d.points }; }, n)).toEqual({ valeur: v, point });
     }
+});
+
+test('les gestes de la vidéo du 27/12 : de silence en silence à la flèche, figure puis point, effacer et reprendre @unique', async ({ appli: page }) => {
+    await neuf(page); await outil(page, 'duree16').click();
+    const mesure = async () => (await lu(page))[0].map(mot).join(' '), ici = () => page.evaluate(() => { const c = window.app.editeur.curseur; return [c.mesure, c.evenement, c.decalage || 0]; });
+    await taper(page, 'ArrowDown', 'ArrowDown', '4', '4', 'ArrowRight'); expect(await ici(), 'la flèche va au silence dessiné ensuite').toEqual([0, 3, 0]);
+    await outil(page, 'duree8').click(); await outil(page, 'point').click(); const pose = await mesure(); await taper(page, 'ArrowRight');
+    expect(await ici(), 'puis à celui d\'après').toEqual([0, 4, 0]);
+    await taper(page, '5', 'Backspace'); expect(await mesure(), 'effacer la note rend la mesure d\'avant, le demi-soupir pointé compris').toBe(pose);
+    await outil(page, 'duree16').click(); await taper(page, '2'); await page.waitForTimeout(320); await taper(page, '4', '4');
+    await outil(page, 'duree8').click(); await outil(page, 'duree4').click(); await outil(page, 'point').click(); await taper(page, 'ArrowRight');
+    expect(await mesure()).toBe(ATTENDU[0]); expect(await ici()).toEqual([1, 0, 0]); expect(await controler(page)).toEqual([]);
+});
+
+test('mesure vide : le repère montre où la note ira, cliquer sur la pause écrit au premier temps, et le cadre est centré sur la corde @unique', async ({ appli: page }) => {
+    await neuf(page, 2); await outil(page, 'duree16').click(); await page.evaluate(() => window.app.editeur.placerCurseur(1, 0, 0, 0));
+    const lire = () => page.evaluate(() => { const app = window.app, g = app.page.geo, a = app.ancrageCurseur(), m = app.marquesCurseur().filter((r) => r.couleur === 'var(--curseur)'), c = app.editeur.curseur;
+        const h = Math.min(...m.map((r) => r.y)), b = Math.max(...m.map((r) => r.y + r.h)), x = (Math.min(...m.map((r) => r.x)) + Math.max(...m.map((r) => r.x + r.w))) / 2;
+        const f = document.querySelector('#feuille svg').getBoundingClientRect(), k = f.width / app.page.largeur;
+        return { centre: ((h + b) / 2 - (a.yTab + c.corde * g.ST)) / g.ST, repere: x, pause: a.x, S: g.S, ecran: { x: f.left + a.x * k, y: f.top + (a.yTab + 2 * g.ST) * k }, k, ou: [c.evenement, c.decalage || 0, c.corde] }; });
+    const vide = await lire(); expect(Math.abs(vide.centre), 'centré sur la corde').toBeLessThan(0.02); expect(vide.pause - vide.repere, 'au début, pas sur la pause').toBeGreaterThan(3 * vide.S);
+    for (const ecart of [-1.1, 0, 1.1]) { await page.mouse.click(vide.ecran.x + ecart * vide.S * vide.k, vide.ecran.y); expect((await lire()).ou, `clic à ${ecart} interligne de la pause`).toEqual([0, 0, 2]); }
+    const avant = (await lire()).repere; await taper(page, '4'); await taper(page, 'ArrowLeft');
+    expect(Math.abs((await lire()).pause - avant), 'la note est tombée là où était le repère').toBeLessThan(vide.S);
+});
+
+test('une nouvelle version en ligne se signale, et « Recharger » la charge @unique', async ({ appli: page }) => {
+    const revenir = () => page.evaluate(() => window.dispatchEvent(new Event('focus'))), message = page.locator('.message.visible', { hasText: 'nouvelle version' });
+    await revenir(); await page.waitForTimeout(400); await expect(message, 'même version : rien').toHaveCount(0);
+    await page.reload(); await page.waitForFunction(() => window.app?.page);
+    await page.route(/controle=/, async (r) => { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()).replace(/main\.js\?v=\w+/, 'main.js?v=209912312359') }); });
+    await revenir(); await expect(message).toBeVisible();
+    await page.evaluate(() => { window.__avant = true; }); await message.getByText('Recharger').click();
+    await page.waitForFunction(() => window.app?.page && !window.__avant);
 });
 
 test('recopier les deux premières mesures au doigt @doigt', async ({ appli: page }) => {

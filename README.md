@@ -2118,10 +2118,16 @@ Une ligne de basse de six mesures (doubles, silences pointés, notes étouffées
 
 - **La palette dit la vérité** : la figure allumée est celle qui s'écrirait ici (`dureeVisee`), y compris son point. Choisir une figure la donne sans point.
 - **Un silence ne bloque jamais une note.** Cliquer dedans vise un endroit, choisir une figure ne le déplace pas. Le signe du silence vise son début.
-- **« Silence » (`R`) sur un silence** en pose un de la figure choisie et avance. En pleine saisie, `→` avance d'une figure dans le vide.
+- **« Silence » (`R`) sur un silence** en pose un de la figure choisie et avance.
+- **`→` va au signe dessiné ensuite**, silence compris, même en pleine saisie. C'est ainsi que l'utilisateur écrit (vidéo du 27/12) : flèche, figure, point, flèche.
+- **Un silence choisi** (figure, point ou `R`) ne se fond plus dans ses voisins quand on efface la note d'après. Marque de séance, absente du fichier.
+- **Le repère est un cadre centré sur la corde**, là où la note tombera. Avant, un trait sous la case se lisait comme posé sur la corde suivante. Cliquer sur la pause
+  d'une mesure vide vise le premier temps.
 - **Une note étouffée (`✕`) avance** comme une case.
 - **Après une frappe, le curseur est venu tout seul** sur la suite : une figure prépare la prochaine note sans changer celle qui se trouve là, et un
   effet (staccato, vibrato…) va à la note qu'on vient d'écrire. Dès qu'on bouge le curseur soi-même, tout s'applique à la note sous le curseur.
 - **« Effacer » (`Suppr`) juste après une frappe** efface la note qu'on vient d'écrire : au doigt, il ne trouvait que la case vide d'après.
 - **Le grave du son de secours** (piano pas encore chargé) a ses harmoniques, sur une basse seulement : un mi de basse était 20 dB trop faible sur un petit haut-parleur.
 - **Le crochet d'une note isolée** tombait sur la note d'après : sa hampe se retourne vers le bas, et aucune note ne bouge (la tête de lecture garde sa vitesse).
+- **Une nouvelle version en ligne se signale** au retour sur la fenêtre, avec « Recharger » (`main.js#surveillerVersion`). TabHub, installée, reste ouverte des jours : la vidéo
+  du 27/12 montrait encore les défauts corrigés le 25. **Le `?v=` de `main.js` dans `index.html` doit donc changer à chaque livraison.**

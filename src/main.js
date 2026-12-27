@@ -839,10 +839,21 @@ class TabHubApp {
         // portée : le bandeau du dessus suffit à dire « ici, dans le temps », rien de plus à ajouter.
         if (a.yTab != null) {
             const yCorde = a.yTab + this.editeur.curseur.corde * ST;
-            const demi = ST * 0.62;
+            const demi = ST * 0.62, haut = yCorde - ST * 0.56, trait = Math.max(1.2, S * 0.14);
+            // OÙ LA NOTE TOMBERA, pas sur le signe du silence : la pause d'une mesure vide est dessinée au milieu, la note s'écrit au début.
+            let xCase = a.x;
+            if (a.ref && (a.ref.silence || !a.ref.notes.length) && total > 0) {
+                const figure = Math.min(dureeEnNoires(this.editeur.dureeVisee()), total - d);
+                if (d > 1e-9 || figure < total - 1e-9) xCase = a.xDebut + ((d + 0.42 * figure) / total) * (a.xFin - a.xDebut);
+            }
+            // UN CADRE CENTRÉ SUR LA CORDE. Il n'y avait qu'un trait SOUS la case, à mi-chemin de la corde suivante : il se lisait comme posé sur elle, et on
+            // écrivait une corde trop haut (27/12).
             marques.push(
-                { t: 'rect', x: a.x - demi, y: yCorde - ST * 0.56, w: demi * 2, h: ST * 1.12, couleur: 'var(--curseur-halo)' },
-                { t: 'rect', x: a.x - demi, y: yCorde + ST * 0.5, w: demi * 2, h: Math.max(1.6, S * 0.22), couleur: 'var(--curseur)' },
+                { t: 'rect', x: xCase - demi, y: haut, w: demi * 2, h: ST * 1.12, couleur: 'var(--curseur-halo)' },
+                { t: 'rect', x: xCase - demi, y: haut, w: demi * 2, h: trait, couleur: 'var(--curseur)' },
+                { t: 'rect', x: xCase - demi, y: haut + ST * 1.12 - trait, w: demi * 2, h: trait, couleur: 'var(--curseur)' },
+                { t: 'rect', x: xCase - demi, y: haut, w: trait, h: ST * 1.12, couleur: 'var(--curseur)' },
+                { t: 'rect', x: xCase + demi - trait, y: haut, w: trait, h: ST * 1.12, couleur: 'var(--curseur)' },
             );
         } else if (a.ref?.notes.length > 1) {
             // DANS UN ACCORD DE PIANO, la même marque dit QUELLE note Suppr effacera (voir Editeur.noteCourante). Une note seule n'en a pas besoin.
@@ -4925,7 +4936,9 @@ class TabHubApp {
         if (!ref || !(ref.silence || !ref.notes.length) || !(largeur > 0)) return null;
         // SUR LE DESSIN DU SILENCE, c'est ce silence qu'on vise, donc son début. Son signe est gravé à 42 % de sa place : cliquer dessus tombait
         // un quart de temps ou un temps trop loin, et la note s'écrivait après un bout de silence dont on ne voulait pas.
-        if (Math.abs(x - ancre.x) < Math.min(0.8 * this.page.geo.S, 0.15 * largeur)) return 0;
+        // La pause d'une mesure vide est au milieu d'une grande place, loin de tout : on la manque de plus (27/12, une note écrite au temps 2½ au lieu du 1er).
+        const seule = this.editeur.partition.mesures[ancre.mesure]?.voix[ancre.voix]?.evenements.length === 1;
+        if (Math.abs(x - ancre.x) < Math.min((seule ? 1.3 : 0.8) * this.page.geo.S, 0.15 * largeur)) return 0;
         const total = dureeEnNoires(ref.duree);
         return Math.max(0, Math.min(total, ((x - ancre.xDebut) / largeur) * total));
     }
@@ -7115,6 +7128,35 @@ async function preparerHorsConnexion() {
     } catch (err) { etat.textContent = 'indisponible dans ce navigateur'; }
 }
 
+/**
+ * UNE NOUVELLE VERSION EST EN LIGNE : on le dit, sans recharger d'autorité. Installée comme une application, TabHub reste ouverte des jours et garde
+ * l'ancienne version sans que rien le montre : le 27/12, une saisie corrigée l'avant-veille était encore fausse à l'écran.
+ *
+ * On compare le numéro de `main.js` dans la page en ligne à celui d'ici, au retour sur la fenêtre, une fois par quart d'heure au plus. « Recharger »
+ * redemande d'abord chaque fichier au serveur : gardés dix minutes par le navigateur, les modules seraient sinon un mélange des deux versions.
+ */
+function surveillerVersion() {
+    const numero = (html) => /src\/main\.js\?v=(\w+)/.exec(html)?.[1], ici = numero(document.documentElement.outerHTML);
+    let dernier = 0;
+    const regarder = async () => {
+        if (document.visibilityState !== 'visible' || navigator.onLine === false || Date.now() - dernier < 15 * 60e3) return;
+        dernier = Date.now();
+        try {
+            const r = await fetch(`index.html?controle=${dernier}`, { cache: 'no-store' });
+            const la = r.ok ? numero(await r.text()) : null;
+            if (!ici || !la || la === ici || window.app.lecteur.etat === 'lecture') return;
+            window.app.message('Une nouvelle version de TabHub est prête.', 60e3, { libelle: 'Recharger', faire: async () => {
+                window.app.ecrireAvantDePartir();
+                const siens = performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.startsWith(location.origin) && !u.includes('controle='));
+                await Promise.all([...new Set([location.href, ...siens])].map((u) => fetch(u, { cache: 'reload' }).catch(() => {})));
+                location.reload();
+            } });
+        } catch (err) { /* hors connexion : on regardera au prochain retour */ }
+    };
+    for (const e of ['focus', 'visibilitychange']) (e === 'focus' ? window : document).addEventListener(e, regarder);
+    setInterval(regarder, 30 * 60e3);
+}
+
 // ── PROTECTIONS DU TRAVAIL, au démarrage et à la mise en veille ──────────────────────────────────
 //
 // APRÈS la construction de l'application, jamais dedans : ce sont des gestes de la PAGE, pas de
@@ -7126,6 +7168,7 @@ async function preparerHorsConnexion() {
 // pas lu.
 demanderStockageDurable();
 preparerHorsConnexion();
+surveillerVersion();
 setTimeout(() => window.app.verifierFraicheur(), 1200);
 
 // LE REPÈRE SE POSE SUR `visibilitychange`, ET NON SUR `beforeunload` : ce dernier n'arrive PAS sur

@@ -450,10 +450,10 @@ export class Editeur {
         // présente. C'est ce petit repli qui permet à un simple « → » de continuer naturellement
         // sur la mélodie quand on sort d'une mesure à deux voix vers une mesure qui n'en a qu'une.
         // DANS UN SILENCE OÙ L'ON A CLIQUÉ, la flèche avance d'une figure à l'intérieur : c'est ainsi qu'on atteint le quart de temps voulu, que le clic
-        // ait manqué de peu ou que le signe du silence soit dessiné dessus. PENDANT QU'ON ÉCRIT aussi : « 5 », flèche, « 7 » laisse un silence de la figure
-        // choisie, pas tout le vide qui reste. Arrivé là autrement, ou dans une mesure vide, elle passe à l'évènement d'après, comme toujours.
-        const vise = this._viseeIci(), ecrit = this._venuToutSeul() && this.voixCourante().evenements.some(e => e.notes.length);
-        if ((vise || ecrit || this.curseur.decalage > 1e-9) && this._surSilence()) {
+        // ait manqué de peu ou que le signe du silence soit dessiné dessus. Arrivé là autrement, elle passe à CE QUI EST DESSINÉ ENSUITE : on se repère sur les
+        // signes. Pendant qu'on écrit aussi (vu en vidéo le 27/12) : avancer d'une figure dans un silence arrêtait la flèche là où rien n'est écrit.
+        const vise = this._viseeIci();
+        if ((vise || this.curseur.decalage > 1e-9) && this._surSilence()) {
             const d = (this.curseur.decalage || 0) + delta * (vise ? this._pasDeVisee() : dureeEnNoires(this.dureeCourante));
             if ((d > -1e-9 && (delta > 0 || this.curseur.decalage > 1e-9)) && d < dureeEnNoires(this.evenementCourant().duree) - 1e-9) {
                 this.curseur.decalage = d > 1e-9 ? d : 0;
@@ -986,6 +986,7 @@ export class Editeur {
         const visee = this.noteCourante();
         evenement.notes = evenement.notes.filter(n => n !== visee);
         if (!evenement.notes.length) evenement.silence = true;
+        delete evenement.voulu;                 // c'était celui d'un silence, avant que la note s'y écrive
         // LE TEMPS LIBÉRÉ REJOINT LES SILENCES VOISINS, à chaque effacement (voir
         // _fusionnerSilences). La condition qui vivait ici — ne reconsolider que si PLUS AUCUN
         // évènement de la voix ne portait de note — était le défaut lui-même : une seule note
@@ -1336,7 +1337,7 @@ export class Editeur {
      */
     _fusionnerSilencesDe(voix) {
         if (!voix) return false;
-        const estSilence = (e) => e.silence || !e.notes.length;
+        const estSilence = (e) => (e.silence || !e.notes.length) && !e.voulu;
         const sortie = [];
         let i = 0, pos = 0, change = false;
         while (i < voix.evenements.length) {
@@ -1529,12 +1530,20 @@ export class Editeur {
         if (v) c.decalage = this.decalageVise(v.mesure, v.evenement, v.voix, v.brut);
         if (!(c.decalage > 1e-9) && dureeEnNoires(duree) <= this._videDevant() + 1e-9
             && Math.abs(dureeEnNoires(duree) - dureeEnNoires(this.evenementCourant().duree)) > 1e-9) this._essaierNouvelleDuree({ ...duree });
+        this._silenceVoulu();
         this.derniereErreur = null;
         this.visee = v;                     // le même clic, tant qu'on hésite entre deux figures
         this._derniereEcrite = ecrite;
         this.prevenir('edition');
         return true;
     }
+
+    /**
+     * CE SILENCE A ÉTÉ CHOISI (sa figure, son point, ou `R`) : il ne se fond plus dans ses voisins. Effacer la note qui le suit réunissait tout le vide, et
+     * le demi-soupir pointé qu'on venait de poser était à refaire (vu en vidéo le 27/12). La marque ne vaut que pour la séance, hors du fichier et de l'annulation : d'où la
+     * propriété non énumérable.
+     */
+    _silenceVoulu() { if (this._surSilence() && !(this.curseur.decalage > 1e-9)) Object.defineProperty(this.evenementCourant(), 'voulu', { value: true, enumerable: false, configurable: true }); }
 
     /** Le clic qui a mené le curseur dans ce silence, ou `null` s'il y est venu autrement. */
     _viseeIci() { const c = this.curseur, v = this.visee; return v && v.mesure === c.mesure && v.evenement === c.evenement && v.voix === c.voix ? v : null; }
@@ -1762,7 +1771,7 @@ export class Editeur {
         if (e.silence) { e.silence = false; }
         else if (!e.notes.length) { e.silence = true; this._fusionnerSilences(); }
         else {
-            e.notes = []; e.silence = true;
+            e.notes = []; e.silence = true; delete e.voulu;
             // Devenu silence, cet évènement rejoint ses voisins silencieux (voir _fusionnerSilences) :
             // transformer une noire en soupir au milieu de trois autres soupirs doit donner une
             // blanche de silence, pas quatre soupirs de suite.
@@ -1782,6 +1791,7 @@ export class Editeur {
         this._scinderAuDecalage();
         if (vise.aRemplir) vise.aRemplir = false;
         else if (change && tient) this._essaierNouvelleDuree(duree, { dejaMemorise: true });
+        if (tient) this._silenceVoulu();
         this.derniereErreur = null;
         this._dernierChiffre = null;
         if (this.avanceAuto) this._avancerApresSaisie();
