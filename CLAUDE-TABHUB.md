@@ -10,7 +10,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 - **FAIT (27/12, à sa demande) : les Réglages refaits** — six pages en cartes comme TrainHub, réglages neufs (espacements, taille des chiffres, numéros de mesure, note entendue, suivi,
   écran allumé), doublons du métronome retirés, contenu et page du PDF comme HarmoHub. Règles : `README.md`, dernière section ; table : `src/ui/preferences.js` ; banc `preferences`.
-  Campagne : 101 bancs verts, 21 sabotages attrapés ; lots 1 à 7 (1 225 verts, six rouges qui cherchaient des réglages déplacés, tests réécrits et verts). **Commité en local, PAS poussé** : attendre son accord (pousser met en ligne).
+  Campagne : 101 bancs verts, 21 sabotages attrapés ; lots 1 à 7 (1 225 verts, six rouges qui cherchaient des réglages déplacés, tests réécrits et verts). Mis en ligne et sur `main` le 27/12.
   **À lui faire vérifier** : l'écran qui reste allumé sur iPhone (faux verrou dans le banc), et la page Affichage au doigt. À proposer si la conversation s'y prête : numéro de mesure et
   espacements propres à chaque morceau, réglages suivis d'un appareil à l'autre par le nuage.
 - **FAIT (25/12, à sa demande « Je veux 2, 4 et 5 »)** : effets de guitare, diagrammes d'accords, hors connexion, accords de piano note par note, et **import Guitar Pro et MusicXML**
@@ -48,7 +48,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
   Reste connu : `R` sur un silence trop court suivi de notes garde ce silence ; un clic droit abandonne le lasso ; le MIDI n'écrit pas les mouvements de hauteur (à proposer).
 - **27/12, vidéo de l'utilisateur** : il tapait sur une version d'avant le 25/12, restée ouverte. Corrigé d'après ses gestes : flèche, silences choisis, repère de corde, pause d'une mesure
   vide, annonce de nouvelle version (`README.md`, « Recopier une partition… »). **GitHub Pages publie la branche `claude/tabhub-travail-Claude`, PAS `main`** (déploiements vus par l'API) :
-  un push sur la branche de travail est donc une mise en ligne. À trancher avec lui.
+  un push sur la branche de travail est donc une mise en ligne.
   Mis en ligne et sur `main` le 27/12 (accord « Mettre en ligne si vert », valable pour cette livraison seulement). Campagne : lots 1 à 7 et 100 bancs. Trois rouges expliqués : `precision_lecture`
   et `performance` sous la charge des lots en parallèle (3 verts sur 3 au calme), et S1 du son, qui prenait l'aperçu de la dernière frappe pour une attaque (déjà vrai avant ; le test attend).
 - **FAIT (24/12, à sa demande) : cinq popovers** à la manière de TrainHub : tempo (et tempo tapé), métronome, signature et découpage, questions sur place, effets en tête
@@ -88,7 +88,7 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 ## Une seule ligne de TabHub depuis le 23/12
 
 `main` et la branche de travail ont été **réunies** (demande de l'utilisateur : « Tu peux pousser sur main »). On travaille sur
-**`claude/tabhub-travail-Claude`** ; `main` la suit en avance rapide, sur demande. Ce qui a été tranché :
+**`claude/tabhub-travail-Claude`** ; `main` la suit en avance rapide, à chaque livraison (accord permanent du 27/12). Ce qui a été tranché :
 - **gardé de l'ancienne `main`** : l'effet verre (`verre.js`, `verre.css`, `verre-surfaces.css`, Réglages > Affichage, éteint par défaut) ;
 - **remplacé** : son brouillon unique au nuage et sa pilule de compte (`synchro-cloud.js`, `src/io/synchro.js`, `compte-cloud.js`), au profit du nuage par
   morceau et de son bouton. L'ancien code reste lisible au commit `a121907` ;
@@ -114,7 +114,8 @@ Dépôts dans le conteneur (éphémère, à recloner au besoin) : `/home/user/ta
 - Branche de travail : **`claude/tabhub-travail-Claude`** ; l'utilisateur a donné son accord pour y pousser (23/12). La session s'ouvre souvent sur HarmoHub, branche
   `claude/tabhub-app-setup-0plidk` : c'est une ancienne ligne de HarmoHub qui ne sert plus qu'à porter la commande `/reprise` de TabHub. On n'y développe rien.
 - **Pousser dès qu'une demande est finie et testée.** Le conteneur est jetable : un commit non poussé a déjà été perdu ainsi.
-- **Pousser sur `main` uniquement quand l'utilisateur le demande**, une pièce à la fois. Pas de branche en plus, pas de pull request sans demande.
+- **Pousser sur `main` sans demander** : accord PERMANENT de l'utilisateur (27/12, « Tu peux toujours pousser sur main, sans mon accord »), pour TabHub. Une fois la demande finie et
+  testée : la branche de travail (ce qui met en ligne), puis `main` en avance rapide, et le lui dire. Jamais de push forcé. Pas de branche en plus, pas de pull request sans demande.
 - Un commit par sujet, message en français qui dit ce que ça change, terminé par les lignes d'attribution demandées par l'environnement. **Aucun nom de
   modèle ailleurs que dans ces lignes** (ni dans le code, ni dans les commentaires, ni dans les commits).
 - Pas de `gh` : GitHub passe par `git` et par les outils MCP `mcp__github__*`. Push qui échoue sur une erreur réseau : réessayer 4 fois (2, 4, 8, 16 s).
