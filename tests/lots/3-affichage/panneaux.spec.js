@@ -75,3 +75,23 @@ test('A12 — effets en tête du menu du clic droit : posés, montrés, et le me
     await e('accent').click(); await expect(e('accent')).not.toHaveClass(/actif/); await page.keyboard.press('Escape'); await expect(page.locator('#menu-contextuel')).toBeHidden(); expect(await controler(page)).toEqual([]);
     await page.evaluate(() => window.app.editeur.placerCurseur(2, 0, 0, 0)); await page.waitForTimeout(100); await ouvrir(); await expect(page.locator('.rangee-effets'), 'rien à poser sur un silence').toHaveCount(0);
 });
+
+test.describe('A13 — la tonalité', () => {
+    const p = (page) => page.locator('#panneau-tonalite'), lue = (page, i = 0) => page.evaluate((i) => { const m = window.app.editeur.partition.mesures[i]; return m.armure === null ? null : `${m.armure}|${m.mode}`; }, i);
+    test('trente tonalités rangées par note, celle du morceau allumée, un seul geste pour changer', async ({ appli: page }) => {
+        await expect(page.locator('#btn-tonalite')).toHaveText('CM'); await page.locator('#btn-tonalite').click(); const b = p(page).locator('[data-valeur]'); expect(await b.count()).toBe(30);
+        for (const mode of ['Majeures', 'Mineures']) { const g = p(page).locator(`[role="group"][aria-label="${mode}"]`), l = await g.locator('button').evaluateAll((l) => l.map((x) => ({ n: x.firstChild.textContent, x: Math.round(x.getBoundingClientRect().left), y: Math.round(x.getBoundingClientRect().top) }))), nat = l.filter((x) => /^[A-G]m?$/.test(x.n));
+            expect(nat.map((x) => x.n[0]).join('')).toBe('CDEFGAB'); expect(new Set(nat.map((x) => x.y)).size, 'sur une ligne').toBe(1); for (const x of l) expect(x.x, `${x.n} dans la colonne de sa note`).toBe(nat.find((n) => n.n[0] === x.n[0]).x); }
+        await expect(p(page).locator('[data-valeur="0|majeur"]')).toHaveClass(/actif/); await p(page).locator('[data-valeur="-3|mineur"]').click(); expect(await lue(page)).toBe('-3|mineur'); await expect(p(page), 'il reste ouvert, pour comparer').toBeVisible();
+        await expect(p(page).locator('.panneau-tonalite-ici')).toHaveText(/C mineur.*do mineur.*3 bémols à la clé : B E A/); await expect(page.locator('#btn-tonalite')).toHaveText('Cm'); await expect(p(page).locator('.panneau-segment.actif')).toHaveCount(1);
+        await p(page).locator('button', { hasText: 'Relative' }).click(); expect(await lue(page)).toBe('-3|majeur'); await page.keyboard.press('Escape'); await expect(p(page)).toBeHidden(); await page.locator('#btn-annuler').click(); expect(await lue(page), 'Annuler défait un choix').toBe('-3|mineur'); expect(await controler(page)).toEqual([]);
+    });
+    test('un changement au milieu du morceau : posé là, puis retiré', async ({ appli: page }) => {
+        await page.evaluate(() => { const e = window.app.editeur; e.ajouterMesure(); e.ajouterMesure(); e.placerCurseur(1, 0, 0, 0); }); await page.locator('#btn-tonalite').click(); await expect(p(page)).toContainText('À partir de la mesure 2'); await expect(p(page).locator('button', { hasText: 'Retirer' })).toHaveCount(0);
+        await p(page).locator('[data-valeur="2|majeur"]').click(); expect([await lue(page, 0), await lue(page, 1), await lue(page, 2)]).toEqual(['0|majeur', '2|majeur', null]); await p(page).locator('button', { hasText: 'Retirer ce changement' }).click(); expect(await lue(page, 1)).toBeNull(); await expect(page.locator('#btn-tonalite')).toHaveText('CM'); expect(await controler(page)).toEqual([]);
+    });
+    test('tout tient à l\'écran, et chaque case se touche au doigt', async ({ appli: page }) => {
+        await page.locator('#btn-tonalite').click(); const r = await p(page).evaluate((e) => { const b = e.getBoundingClientRect(); return { dehors: b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight, deborde: e.scrollWidth > e.clientWidth + 1, petites: matchMedia('(pointer: coarse)').matches ? [...e.querySelectorAll('[data-valeur]')].filter((x) => x.getBoundingClientRect().height < 40).length : 0, coupes: [...e.querySelectorAll('[data-valeur]')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent) }; });
+        expect(r).toEqual({ dehors: false, deborde: false, petites: 0, coupes: [] });
+    });
+});

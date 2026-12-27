@@ -62,6 +62,15 @@ const parLot = (faire) => (ed, actions) => ed.repeterSurSelection(faire, actions
 /** Un effet : sur la sélection s'il y en a une, sinon sur la note visée, qui peut être celle qu'on vient d'écrire (voir Editeur.surNoteVisee). */
 const effet = (faire) => (ed, actions) => actions?.notesSelectionnees?.()?.length ? faire(ed, actions) : ed.surNoteVisee(() => faire(ed, actions));
 
+/** Le lasso d'abord ; sinon la note visée, qui peut être celle qu'on vient d'écrire. Le curseur suit alors la corde : c'est là qu'on écrira la prochaine. */
+const changerDeCorde = (ed, actions, delta) => {
+    const refs = actions?.notesSelectionnees?.() || [], derniere = refs.length ? null : ed._derniereNote();
+    if (!derniere) return ed.changerDeCorde(delta, refs);
+    const r = ed.surNoteVisee(() => ed.changerDeCorde(delta));
+    if (r) { derniere.cible.corde += delta; ed.deplacerCorde(delta); }
+    return r;
+};
+
 /** Visible seulement s'il y a des cordes : la palette relit ce prédicat à chaque changement d'instrument. */
 const surUnManche = ed => ed.partition.piste.accordage.cordes.length > 0;
 
@@ -88,7 +97,7 @@ export const ACTIONS = [
 
     // --- Saisie (clavier seulement : les chiffres SONT la saisie) --------------------------------
     { id: 'effacer', touches: ['backspace'], libelle: 'Effacer la note', palette: false, faire: ed => ed.effacerOuReculer() },
-    { id: 'supprimer', touches: ['delete'], libelle: 'Effacer la note', palette: false, faire: ed => ed.effacerIci() },
+    { id: 'supprimer', touches: ['delete'], libelle: 'Effacer la note', palette: false, faire: (ed, actions) => actions?.aUneSelection?.() ? actions.effacerSelection() : ed.effacerIci() },
     { id: 'inserer', touches: ['enter', 'insert'], libelle: 'Insérer un évènement', palette: false, faire: ed => ed.insererEvenement() },
     // LA PROCHAINE CASE À REMPLIR d'un rythme inséré (voir commands.js#allerCaseSuivanteARemplir et
     // ui/rythme.js). Tabulation : la touche du « champ suivant » dans tous les formulaires, et c'est
@@ -97,6 +106,8 @@ export const ACTIONS = [
     { id: 'caseARemplir', touches: ['tab'], libelle: 'Aller à la prochaine case à remplir', palette: false,
       faire: ed => ed.allerCaseSuivanteARemplir() },
     { id: 'supprEvenement', touches: ['ctrl+delete'], libelle: 'Supprimer et décaler ce qui suit (garde la mesure à sa capacité)', palette: false, faire: ed => ed.supprimerEvenement() },
+    { id: 'cordeHaut', touches: ['alt+arrowup'], libelle: 'Passer la note sur la corde du dessus (même case)', palette: false, faire: (ed, actions) => changerDeCorde(ed, actions, -1) },
+    { id: 'cordeBas', touches: ['alt+arrowdown'], libelle: 'Passer la note sur la corde du dessous (même case)', palette: false, faire: (ed, actions) => changerDeCorde(ed, actions, 1) },
     { id: 'transposeHaut', touches: ['ctrl+arrowup'], libelle: 'Case +1', palette: false, faire: parLot(ed => ed.transposerNote(1)) },
     { id: 'transposeBas', touches: ['ctrl+arrowdown'], libelle: 'Case −1', palette: false, faire: parLot(ed => ed.transposerNote(-1)) },
 
@@ -195,6 +206,7 @@ export const ACTIONS = [
       palette: ed => ed.curseur.mesure > 0, faire: ed => ed.reprendreRythmePrecedent() },
     { id: 'ajouterMesure', touches: ['alt+m'], libelle: 'Ajouter une mesure', groupe: 'mesure', apercu: { type: 'icone', nom: 'plus' }, faire: ed => ed.ajouterMesure() },
     { id: 'dupliquerMesure', touches: ['ctrl+d'], libelle: 'Répéter cette mesure juste après', palette: false, faire: ed => ed.dupliquerMesure() },
+    { id: 'viderSuite', touches: ['shift+delete', 'shift+backspace'], libelle: 'Reprendre d\'ici : vider la suite de la mesure', groupe: 'mesure', apercu: { type: 'icone', nom: 'viderSuite' }, faire: ed => ed.viderSuite() },
     { id: 'supprimerMesure', touches: ['alt+backspace'], libelle: 'Supprimer la mesure', groupe: 'mesure', apercu: { type: 'icone', nom: 'moins' }, faire: ed => ed.supprimerMesure() },
     // N'apparaît que si la mesure courante est réellement invalide (voir Editeur.ecartMesure) — un
     // bouton toujours visible, sur une mesure déjà juste, n'aurait rien à faire et ne ferait

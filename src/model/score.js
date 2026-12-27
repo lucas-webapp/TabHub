@@ -660,6 +660,16 @@ export function resonance(partition, derniere, note, suivantes) {
     return ajout;
 }
 
+/**
+ * CE QU'IL RESTE D'UNE NOTE ÉCOURTÉE, en noires : la main posée au chevalet (P.M.) et le piqué ne changent pas sa place, seulement sa tenue. Une corde
+ * étouffée s'éteint d'elle-même en trois dixièmes de seconde : une ronde en P.M. tenait encore plus d'un temps (27/12). La lecture et le MIDI lisent ceci.
+ */
+export function tenueSonnante(partition, evenement, duree, sonnante) {
+    if (evenement.palmMute) sonnante = Math.min(sonnante, duree * 0.34, 0.3 * (partition.meta.tempo || 120) / 60);
+    if (evenement.staccato) sonnante = Math.min(sonnante, duree * 0.5);
+    return sonnante;
+}
+
 /** Nombre de cordes de la piste — l'accordage fait foi, pas la fiche instrument (accordage personnalisé). */
 export function nbCordes(partition) {
     return partition.piste.accordage.cordes.length;

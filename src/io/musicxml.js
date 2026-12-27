@@ -358,8 +358,8 @@ function poserNote(flux, partition, evt, note, ctx) {
     // les grave (voir engine/layout.js, `sensImpose`) et ce qui les rend lisibles. À une seule voix
     // on ne dit rien — le lecteur décide mieux que nous, en fonction de la hauteur.
     if (!silence && ctx.nbVoix > 1) flux.seule('stem', iVoix === 0 ? 'up' : 'down');
-    // NOTE FANTÔME : une tête entre parenthèses, exactement ce que TabHub dessine.
-    if (!silence && note.ghost) flux.seule('notehead', 'normal', ' parentheses="yes"');
+    // NOTE ÉTOUFFÉE : une croix, ce que TabHub dessine et joue. Entre parenthèses, comme avant, les autres logiciels la jouaient à sa hauteur (27/12).
+    if (!silence && note.ghost) flux.seule('notehead', 'x');
     else if (!silence && note.harmonique && avecJeu) flux.seule('notehead', 'diamond');
     if (ctx.nbPortees > 1) flux.seule('staff', String(portee));
 

@@ -985,6 +985,9 @@ reprendre) et entre deux signatures différentes (le rythme n'y tomberait pas ju
 | `Origine` / `Fin` | Début / fin de mesure (avec `Ctrl` : du morceau) |
 | `Ctrl`+`G` | **Aller à une mesure** (ou clic sur « Mesure 12 / 64 » en bas de l'écran) |
 | `⌫` / `Suppr` | Effacer la note |
+| `Maj`+`Suppr` | **Reprendre d'ici** : vider la suite de la mesure, à partir du curseur |
+| `Ctrl`+`Suppr` | Retirer un silence ou une note : la suite avance |
+| `Alt`+`↑` `↓` | Passer la note (ou le lasso) sur la corde du dessus / du dessous, même case |
 | `Entrée` | Insérer un évènement |
 | `Ctrl`+`↑` `↓` | Monter / descendre la note d'une case |
 | `+` / `-` | Durée plus longue / plus courte |
@@ -993,6 +996,7 @@ reprendre) et entre deux signatures différentes (le rythme n'y tomberait pas ju
 | `Alt`+`D` | Reprendre le rythme de la mesure précédente, sans toucher aux hauteurs déjà écrites |
 | `H` `P` `S` `T` | Hammer-on, pull-off, slide, liaison de prolongation |
 | `M` `B` `X` `A` | Palm mute, bend, note fantôme, accent |
+| `V` `O` `K` `L` `E` `Alt`+`S` | Vibrato, harmonique, tapping, laisser sonner, accord égrené, staccato |
 | `Maj`+clic | Choisir une PLAGE de mesures, depuis le curseur jusqu'à la mesure cliquée |
 | `Ctrl`+`C` / `Ctrl`+`V` | Copier le bloc choisi · le coller à partir du curseur, **par-dessus** |
 | `Ctrl`+`Maj`+`V` | Le coller en **insérant**, sans rien écraser |
@@ -2131,3 +2135,27 @@ Une ligne de basse de six mesures (doubles, silences pointés, notes étouffées
 - **Le crochet d'une note isolée** tombait sur la note d'après : sa hampe se retourne vers le bas, et aucune note ne bouge (la tête de lecture garde sa vitesse).
 - **Une nouvelle version en ligne se signale** au retour sur la fenêtre, avec « Recharger » (`main.js#surveillerVersion`). TabHub, installée, reste ouverte des jours : la vidéo
   du 27/12 montrait encore les défauts corrigés le 25. **Le `?v=` de `main.js` dans `index.html` doit donc changer à chaque livraison.**
+
+## Reprendre après une erreur, choisir la tonalité, les effets vérifiés (27/12)
+
+**Reprendre.** Réécrire PAR-DESSUS garde les durées déjà là, et chaque correction en appelait une autre. Les règles à ne pas défaire :
+
+- **`Maj`+`Suppr` vide la suite de la mesure** (aussi au bouton et au clic droit) : le début ne bouge pas, une mesure qui déborde retombe juste.
+- **Effacer dans une mesure rouge la rembourse** : la place effacée paie d'abord le débordement (`_rembourserParLeVide`). Dans une mesure juste, elle reste.
+- **`Suppr` sur un silence** propose de le retirer, au lieu de ne rien faire. Retirer plusieurs notes ne laisse qu'un silence à la fin.
+- **`Alt`+`↑` `↓`** : la bonne case sur la mauvaise corde change de corde. La retaper faisait un accord.
+- **Le lasso** : les boutons de la palette agissent dessus comme les touches ; raccourcir quatre notes les garde collées, le vide passe après ; `Suppr` met le curseur au
+  début du trou ; parti à côté d'une note, il ne l'étire plus (à la souris, il faut être SUR le chiffre) ; un autre morceau ouvert l'oublie.
+
+**La tonalité** s'ouvre en panneau (`panneauTonalite`) : majeures et mineures côte à côte, une colonne par note, le nombre d'altérations sous chaque nom, la relative à un clic.
+
+**Les effets**, tous les quatorze, ont leurs tests : geste (`1-ecriture/effets.spec.js`), notation (`3-affichage/effets.spec.js`), son mesuré contre la même note sans effet
+(`2-son/effets.spec.js`). Ce qui était faux :
+
+- *Notation* : un bend sur une corde grave écrivait son « full » au milieu des cordes ; « P.M. » aussi ; un accord qui glisse écrivait « sl. » une fois par corde ; un glissé coupé par
+  la fin de ligne perdait son trait et se lisait comme une note tenue.
+- *Son* : le P.M. se confondait avec un staccato (il est maintenant étouffé et ne dépasse pas trois dixièmes de seconde) ; bend, glissé et vibrato débordaient sur la note suivante, et
+  sans le piano sonnaient deux fois trop fort ; un bend suivi d'un glissé n'arrivait jamais ; dans un accord égrené, le glissé arrivait en retard, et une corde volait la voix de l'autre.
+- *MusicXML* : la note étouffée part en croix (`x`), et non plus entre parenthèses, que les autres logiciels jouaient à sa hauteur.
+
+Pas fait : le MIDI n'écrit ni bend, ni vibrato, ni glissé (les notes y sont, pas le mouvement).

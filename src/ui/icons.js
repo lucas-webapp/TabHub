@@ -34,6 +34,8 @@ const D = {
     // l'intérieur. « Corriger » déverse (une coche, la mesure remise juste, l'excédent parti
     // ailleurs), « Absorber » ramène : les deux icônes se lisent l'une contre l'autre, ce qui est
     // exactement leur rapport.
+    // « Reprendre d'ici » : la même mesure, son début gardé (le trait), sa suite barrée d'une croix.
+    viderSuite: '<path d="M4 4v16"/><path d="M20 4v16"/><path d="M9 7v10"/><path d="m13 10 4 4"/><path d="m17 10-4 4"/>',
     absorber: '<path d="M5 4v16"/><path d="M19 4v16"/><path d="M8 12h8"/><path d="m11 9-3 3 3 3"/><path d="m13 9 3 3-3 3"/>',
     // « Même rythme que la mesure d'avant » (voir edit/commands.js#reprendreRythmePrecedent) : DEUX
     // mesures côte à côte — les mêmes bords verticaux que « Corriger » et « Absorber », la famille

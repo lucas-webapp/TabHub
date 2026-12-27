@@ -35,7 +35,7 @@ const morceaux = (p, titres) => p.evaluate(async (titres) => { const a = window.
             const n = await p.evaluate(async (note) => {
                 const m = await import('/src/model/score.js'), e = window.app.editeur, l = window.app.lecteur; l._voixBend.length = 1; window.__voix = new Set();
                 e.partition.mesures[0].voix[0].evenements = [5, 7, 5, 7].map((f) => m.creerEvenement({ valeur: 4 }, [0, 1].map((k) => Object.assign(m.creerNote(k, f), structuredClone(note))))); e.prevenir('document');
-                const o = l._voixGlissante.bind(l); window.__n = 0; l._voixGlissante = (t) => { const v = o(t); window.__voix.add(v); window.__n++; return v; };
+                const o = l._voixGlissante.bind(l); window.__n = 0; l._voixGlissante = (...a) => { const v = o(...a); window.__voix.add(v); window.__n++; return v; };
             }, note);
             await p.click('#btn-jouer'); await p.waitForFunction(() => window.__n >= 4, null, { timeout: 6000 }).catch(() => {}); await p.click('#btn-stop');
             const v = await p.evaluate(() => ({ n: window.__n, voix: window.__voix.size })); check(v.voix === 2 && v.n >= 4, `${nom} sur deux cordes : chacune a sa voix, aucune note perdue (${JSON.stringify(v)})`);

@@ -56,6 +56,8 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **E7** Transposer de +12 puis −12 rend le morceau de départ ; changer d'accordage ou de capodastre ne perd aucune note.
 - **E8** Écrire au milieu : dans un silence, dans une mesure pleine, en fin de morceau, sans rien effacer d'autre que ce qui est annoncé.
 - **Recopie** (`recopie.spec.js`, 25/12) : la partition de basse envoyée par l'utilisateur, refaite au clavier (trois façons de passer un silence), à la souris dans le désordre et au doigt ; le lot 2 la joue ensuite.
+- **R1 à R4** (`reprise.spec.js`, 27/12) : reprendre d'ici, effacer et retirer, changer de corde, lasso ; mesure toujours juste, un seul Ctrl+Z.
+- **M** (`effets.spec.js`, 27/12) : les quatorze effets, posés et retirés à la touche, au bouton et au clic droit, puis enregistrés et relus (.json et MusicXML).
 - **E9 à E14** (`signatures.spec.js`, 24/12) : un vrai morceau par famille de mesure (`PAR_SIGNATURE` dans le corpus : 2/4, 3/4, 5/4, 7/4, 2/2, 3/2, 3/8, 6/8, 9/8, 12/8,
   5/8, 7/8, 8/8, 11/8) tapé au clavier ; ligatures par paquets dans 20 signatures ; « Autre… » ; n-olets posés et défaits ; unité du tempo ; mesure répétée ;
   numéro de mesure lisible ; mesures neuves à la bonne taille. Ces morceaux passent aussi tout seuls dans les lots 2, 3, 4 et 5.
@@ -71,6 +73,7 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **S8** Volumes à 0 = silence, à 100 = pas de saturation, y compris sur les accords pleins.
 - **S9** Écrire pendant la lecture ; taper une note fait entendre cette note ; le son revient après une mise en veille du navigateur (« plus de son »).
 - **S10** La tête de lecture est sur la note qu'on entend (écart image et son).
+- **S18** (`effets.spec.js`, 27/12) : chaque effet contre la même note sans effet : force, tenue, clarté, hauteur, extinction ; mélanges ; piano et secours.
 - **S11 à S17** (`pieges.spec.js`, 23/12) : trait orange posé SUR la note à l'attaque, jamais dans la mesure d'avant une boucle, en attente du casque sans fil ;
   départs à froid, double clic, arrêt pendant le décompte ; boucle à contretemps en ternaire, boucle posée au second passage d'une reprise ; glissé et bend au
   bout d'une liaison, glissé final non coupé ; accords rapides sur le son de secours ; écriture continue pendant la lecture ; tempo tapé chiffre par chiffre.
@@ -86,6 +89,8 @@ Quand les huit sont passés : tout relancer d'une traite (`bash tests/lots.sh`),
 - **A8** Le curseur reste visible quand on écrit loin, et la lecture fait défiler la partition.
 - **A9** Messages, aperçu PDF et barre du haut lisibles sur les cinq écrans.
 - **A10, A11** (`reglages.spec.js`) : Réglages > Nouveau, unité du tempo, boutons du téléphone, de 320 à 430 px.
+- **N** (`effets.spec.js`, 27/12) : la planche des effets (guitare et basse) : chaque signe à sa place, une seule fois, jamais barré, à 2, 3, 4 et 8 mesures par ligne.
+- **A13** (`panneaux.spec.js`, 27/12) : la tonalité : trente cases rangées par note, relative, changement en cours de morceau et son retrait.
 - **A12** (`panneaux.spec.js`) : les panneaux tiennent dans l'écran, se ferment de trois façons sans rien changer ; tempo tapé, découpages, effets du clic droit.
 
 ### 4. Fichiers

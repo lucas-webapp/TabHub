@@ -2,7 +2,8 @@
 // ou par la commande qui existait déjà (Réglages > Son, bouton du décompte), pour qu'il n'y ait jamais deux états à accorder.
 import { el, ouvrirPanneau, ligne, interrupteur, choixMultiples } from './panneau.js';
 import { FAMILLES_SIGNATURES } from './toolbar.js';
-import { signatureEffective, numeroDeMesure } from '../model/score.js';
+import { signatureEffective, numeroDeMesure, armureEffective, modeEffectif } from '../model/score.js';
+import { TONALITES, tonaliteDe, ORDRE_DIESES, ORDRE_BEMOLS } from '../model/theory.js';
 import { UNITES_TEMPO, uniteTempo, tempoAffiche, lireSignature, nomDeSignature, groupesIrreguliers } from '../model/duration.js';
 
 /** Au-delà de deux secondes sans taper, on recommence à compter : c'est un nouvel essai, pas une très longue noire. */
@@ -109,6 +110,60 @@ export function panneauSignature(app, ancre) {
                 const possibles = s.unite === 8 && s.battements >= 5 && s.battements <= 11 && s.battements !== 6 ? decoupages(s.battements) : [];
                 paquets.replaceChildren(...(possibles.length ? [ligne('Découpage des croches', choixMultiples('Découpage des croches', possibles.map((g) => [g.join('+'), g.join('+')]),
                     () => (s.groupes || usage).join('+'), (t) => poser(t === usage.join('+') ? base : { ...base, groupes: t.split('+').map(Number) }), 'panneau-decoupages'))] : []));
+                ctl.placer();
+            }
+            montrer();
+        },
+    });
+}
+
+const EN_FRANCAIS = { C: 'do', D: 'ré', E: 'mi', F: 'fa', G: 'sol', A: 'la', B: 'si' };
+/** « do♯ mineur » : le nom dit à voix haute, à côté de la lettre écrite sur la partition. */
+const nomFrancais = (t) => EN_FRANCAIS[t.tonique[0]] + t.tonique.slice(1) + ' ' + t.mode;
+/** Ce que l'armure montre à la clé : « 4 dièses : F C G D ». */
+function armureEnMots(armure) {
+    if (!armure) return 'rien à la clé';
+    const n = Math.abs(armure), l = (armure > 0 ? ORDRE_DIESES : ORDRE_BEMOLS).slice(0, n);
+    return `${n} ${armure > 0 ? 'dièse' : 'bémol'}${n > 1 ? 's' : ''} à la clé : ${[...l].join(' ')}`;
+}
+
+/**
+ * TONALITÉ : les notes en colonnes, de C à B, dièse au-dessus et bémol au-dessous. Majeures et mineures sont à l'écran ensemble : un seul geste suffit,
+ * sans choisir d'abord un mode. Chaque case dit combien d'altérations elle met à la clé, ce qu'on lit sur la partition qu'on recopie.
+ */
+export function panneauTonalite(app, ancre) {
+    const ed = app.editeur, mesure = ed.curseur.mesure, ici = () => tonaliteDe(armureEffective(ed.partition, mesure), modeEffectif(ed.partition, mesure));
+    return ouvrirPanneau(ancre, {
+        id: 'panneau-tonalite', titre: 'Tonalité', retour: () => app.el.zone.focus(),
+        construire(corps, ctl) {
+            const cases = [], n = numeroDeMesure(ed.partition, mesure), resume = el('p', 'panneau-tonalite-ici'), suite = el('div', 'panneau-rang');
+            resume.setAttribute('aria-live', 'polite');
+            const poser = (t) => { const o = ici(); if (t.armure !== o.armure || t.mode !== o.mode) { ed.definirTonalite(t.armure, t.mode); app.dessiner(); } montrer(); };
+            const grille = (mode) => {
+                const g = el('div', 'panneau-tonalites'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', mode === 'majeur' ? 'Majeures' : 'Mineures');
+                for (const signe of ['♯', '', '♭']) for (const lettre of 'CDEFGAB') {
+                    const t = TONALITES.find((x) => x.mode === mode && x.tonique === lettre + signe);
+                    if (!t) { g.append(el('span')); continue; }
+                    const b = el('button', 'panneau-segment', t.tonique + (mode === 'mineur' ? 'm' : '')), a = Math.abs(t.armure);
+                    b.append(el('small', '', a ? a + (t.armure > 0 ? '♯' : '♭') : '–')); b.dataset.valeur = `${t.armure}|${t.mode}`;
+                    b.title = `${nomFrancais(t)}, ${armureEnMots(t.armure)}`; b.setAttribute('aria-label', `${t.nomLong}, ${b.title}`);
+                    b.addEventListener('click', () => poser(t)); cases.push(b); g.append(b);
+                }
+                return g;
+            };
+            corps.append(el('p', 'panneau-aide', n > 1 ? `À partir de la mesure ${n}, jusqu'au prochain changement. Les notes ne bougent pas.` : 'Pour tout le morceau, jusqu\'au prochain changement. Les notes ne bougent pas.'),
+                resume, ligne('Majeures', grille('majeur')), ligne('Mineures', grille('mineur')), suite);
+            function montrer() {
+                const t = ici(), r = TONALITES.find((x) => x.armure === t.armure && x.mode !== t.mode), v = `${t.armure}|${t.mode}`;
+                resume.replaceChildren(el('strong', '', t.nomLong), ` (${nomFrancais(t)}) · ${armureEnMots(t.armure)}`);
+                for (const b of cases) { const a = b.dataset.valeur === v; b.classList.toggle('actif', a); b.setAttribute('aria-pressed', String(a)); }
+                // LA RELATIVE A LA MÊME ARMURE : c'est l'erreur de choix la plus courante, elle se corrige d'ici sans la chercher.
+                const relative = el('button', 'btn-neutre', `Relative : ${r.nomLong}`); relative.title = 'Mêmes altérations à la clé, autre note de repos'; relative.addEventListener('click', () => poser(r));
+                suite.replaceChildren(relative);
+                if (mesure > 0 && ed.partition.mesures[mesure].armure !== null) {
+                    const b = el('button', 'btn-neutre', 'Retirer ce changement'); b.title = 'La mesure reprend la tonalité d\'avant';
+                    b.addEventListener('click', () => { ed.retirerTonalite(mesure); app.dessiner(); montrer(); }); suite.append(b);
+                }
                 ctl.placer();
             }
             montrer();

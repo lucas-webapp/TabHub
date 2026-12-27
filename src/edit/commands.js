@@ -861,6 +861,13 @@ export class Editeur {
         //
         // ET ELLE FAIT GRANDIR LE MORCEAU quand elle arrive au bout (voir _avancerApresSaisie).
         if (!enchaine && this.avanceAuto) this._avancerApresSaisie();
+        // ON EST EN TRAIN DE RÉÉCRIRE (figure changée, puis case retapée) et la note suivante garde sa propre durée : on dit le geste fait pour ça, une fois.
+        const ici = this.evenementCourant();
+        if (existante && this._figureChangee === evenement && !this._vidageDit && ici !== evenement && ici?.notes.length && ici.duree.valeur !== evenement.duree.valeur) {
+            this._vidageDit = true;
+            this.derniereProposition = { texte: 'Pour réécrire la suite de la mesure, vide-la d\'abord (Maj+Suppr).', libelle: 'Vider la suite', faire: () => this.viderSuite() };
+        }
+        this._figureChangee = null;
         this._dernierChiffre = { temps: maintenant, cible, valeur: frette, apres: enchaine ? null : { ...this.curseur } };
         this._derniereEcrite = { cible, apres: { ...this.curseur } };
         this.prevenir('saisie');
@@ -987,6 +994,7 @@ export class Editeur {
         evenement.notes = evenement.notes.filter(n => n !== visee);
         if (!evenement.notes.length) evenement.silence = true;
         delete evenement.voulu;                 // c'était celui d'un silence, avant que la note s'y écrive
+        this._rembourserParLeVide(this.curseur.mesure, this.curseur.voix, evenement);
         // LE TEMPS LIBÉRÉ REJOINT LES SILENCES VOISINS, à chaque effacement (voir
         // _fusionnerSilences). La condition qui vivait ici — ne reconsolider que si PLUS AUCUN
         // évènement de la voix ne portait de note — était le défaut lui-même : une seule note
@@ -1009,6 +1017,74 @@ export class Editeur {
         return evenement.notes.length !== avant;
     }
 
+    /**
+     * UNE MESURE QUI DÉBORDE REPREND D'ABORD CE QU'ON EFFACE. La note en trop devenait un silence, et la mesure restait rouge d'autant : il fallait
+     * encore trouver comment retirer ce silence-là. Dans une mesure juste, rien ne change : la place reste, et la suite ne bouge pas.
+     */
+    _rembourserParLeVide(iMesure, iVoix, evenement) {
+        const voix = this.partition.mesures[iMesure].voix[iVoix], i = voix.evenements.indexOf(evenement), trop = this.ecartMesure(iMesure, iVoix);
+        if (i < 0 || trop <= 1e-9 || evenement.notes.length) return;
+        const reste = dureeEnNoires(evenement.duree) - trop;
+        voix.evenements.splice(i, 1, ...(reste > 1e-9 ? this._silences(voix, positionDe(voix, i), reste, iMesure) : []));
+        if (iMesure === this.curseur.mesure && iVoix === this.curseur.voix) this.curseur.evenement = Math.min(this.curseur.evenement, voix.evenements.length - 1);
+    }
+
+    /**
+     * REPRENDRE D'ICI : tout ce qui suit le curseur dans la mesure redevient du vide, et l'on réécrit comme sur une mesure neuve.
+     *
+     * CE QUI MANQUAIT (27/12 : « lorsque je fais des erreurs, il reste très compliqué de reprendre l'écriture d'une mesure sans tout casser »).
+     * Réécrire PAR-DESSUS garde les durées déjà là, ou pousse la suite dès qu'une figure est plus longue : chaque correction en appelait une autre.
+     * Le début de la mesure ne bouge pas, et une mesure qui débordait retombe juste.
+     */
+    viderSuite() {
+        const c = this.curseur, voix = this.voixCourante();
+        if (!voix?.evenements[c.evenement]) return false;
+        const pos = positionDe(voix, c.evenement) + (c.decalage || 0), libre = capaciteMesure(this.partition, c.mesure) - pos;
+        if (this.ecartMesure() <= 1e-9 && voix.evenements.slice(c.evenement).every(e => e.silence || !e.notes.length)) {
+            this.derniereErreur = 'Il n\'y a plus de note après le curseur dans cette mesure.';
+            return false;
+        }
+        this.memoriser();
+        const garde = voix.evenements.slice(0, c.evenement);
+        if (c.decalage > 1e-9) garde.push(...this._silences({ evenements: garde }, pos - c.decalage, c.decalage));
+        if (libre > 1e-9) garde.push(...(pos > 1e-9 ? this._silences({ evenements: garde }, pos, libre) : creerVoix(libre).evenements));
+        const combien = garde.length ? garde : creerVoix(capaciteMesure(this.partition, c.mesure)).evenements;
+        voix.evenements = combien;
+        let t = 0, i = 0;
+        while (i < combien.length - 1 && t + dureeEnNoires(combien[i].duree) <= pos + 1e-9) t += dureeEnNoires(combien[i++].duree);
+        c.evenement = i; c.decalage = 0;
+        this._dernierChiffre = null;
+        this.prevenir('edition');
+        return true;
+    }
+
+    /**
+     * LA BONNE CASE, SUR LA MAUVAISE CORDE. Retaper la case sur la bonne corde faisait un accord : il fallait effacer, puis réécrire. La note change
+     * de corde en gardant sa case, son rythme et ses effets. `refs` : les notes prises au lasso ; tout le groupe bouge, ou rien.
+     */
+    changerDeCorde(delta, refs = []) {
+        this.derniereErreur = null;
+        const c = this.curseur, n = this.partition.piste.accordage.cordes.length, notes = new Map();
+        const prendre = (e, note, r) => { if (e && note) notes.set(note, { e, r }); };
+        if (refs.length) for (const r of refs) prendre(this.partition.mesures[r.mesure]?.voix[r.voix]?.evenements[r.evenement], this.noteDe(r), r);
+        else prendre(this.evenementCourant(), this.noteCourante(), { mesure: c.mesure, voix: c.voix, evenement: c.evenement });
+        if (!notes.size || !n) return false;
+        for (const [note, { e }] of notes) {
+            const vers = note.corde + delta, occupee = e.notes.some(x => x.corde === vers && !notes.has(x));
+            if (vers < 0 || vers >= n || occupee) {
+                this.derniereErreur = occupee ? 'Il y a déjà une note sur cette corde, au même temps.' : `Pas de corde plus ${delta < 0 ? 'aiguë' : 'grave'} : rien n'a bougé.`;
+                return false;
+            }
+        }
+        this.memoriser();
+        for (const [note] of notes) { note.corde += delta; delete note.horsManche; delete note.hauteurVoulue; }
+        if (refs.length) this.derniereSelection = [...notes].map(([note, { r }]) => ({ mesure: r.mesure, voix: r.voix, evenement: r.evenement, corde: note.corde }));
+        else { c.corde += delta; this.derniereNoteSaisie = [...notes.keys()][0]; }
+        this._dernierChiffre = null;
+        this.prevenir(refs.length ? 'edition' : 'saisie');
+        return true;
+    }
+
     /** Efface tout l'évènement visé d'un coup, en gardant sa place : l'accord devient un silence. */
     effacerAccord() {
         const c = this.curseur;
@@ -1020,6 +1096,13 @@ export class Editeur {
      * s'effaçait ; au doigt, sans Retour arrière, c'était le seul bouton. On efface alors la note qu'on vient d'écrire.
      */
     effacerIci() {
+        // SUR UN SILENCE ÉCRIT, il n'y a pas de note à effacer, et la touche ne faisait rien, sans un mot. Le retirer fait avancer toute la suite : on le propose.
+        if (this._surSilence() && !this._derniereNote() && !this.evenementCourant().aRemplir
+            && this.voixCourante().evenements.slice(this.curseur.evenement + 1).some(e => e.notes.length)) {
+            this.derniereProposition = { texte: 'C\'est un silence. Le retirer fait avancer la suite de la mesure (Ctrl+Suppr).', libelle: 'Le retirer', faire: () => this.supprimerEvenement() };
+            this.prevenir('curseur');
+            return false;
+        }
         return !this.noteCourante() && this._derniereNote() ? this.effacerOuReculer() : this.effacerNote();
     }
 
@@ -1085,6 +1168,7 @@ export class Editeur {
 
         const curseurAvant = { ...this.curseur };
         this.memoriser();
+        const suites = this._suitesDe(cibles);
         this._enLot = true;
         let faits = 0;
         try {
@@ -1096,6 +1180,7 @@ export class Editeur {
                 if (faire(this, actions) !== false) faits++;
             }
         } finally { this._enLot = false; }
+        for (const s of suites) this._resserrer(s);
 
         // LA SÉLECTION SUIT SES NOTES. Les rangs ont bougé ; les rendre tels quels laisserait la
         // surbrillance sur des notes voisines, et le geste suivant frapperait à côté. On rend donc
@@ -1115,9 +1200,37 @@ export class Editeur {
         return faits > 0;
     }
 
+    /** Les cibles qui se SUIVENT dans une même voix, en groupes d'au moins deux, avec ce qu'il y avait dans la voix avant le geste. */
+    _suitesDe(cibles) {
+        const suites = [];
+        for (const c of cibles) {
+            const s = suites[suites.length - 1], i = c.voix.evenements.indexOf(c.evt);
+            if (s && s.voix === c.voix && s.fin + 1 === i) { s.evts.push(c.evt); s.fin = i; } else suites.push({ voix: c.voix, mesure: c.mesure, evts: [c.evt], fin: i, avant: new Set(c.voix.evenements) });
+        }
+        return suites.filter(s => s.evts.length > 1);
+    }
+
+    /**
+     * UN PASSAGE RACCOURCI D'UN GESTE RESTE D'UN SEUL TENANT. Quatre croches qu'on voulait doubles, prises au lasso, devenaient « double, silence, double,
+     * silence… » : chaque note rendait sa place derrière elle. Le vide né du geste passe APRÈS le groupe, et la suite de la mesure ne bouge pas.
+     */
+    _resserrer({ voix, evts, avant, mesure }) {
+        const l = voix.evenements, a = l.indexOf(evts[0]), z = l.indexOf(evts[evts.length - 1]), neuf = e => !avant.has(e) && (e.silence || !e.notes.length);
+        if (a < 0 || z < 0 || !l.slice(a, z).some(neuf)) return;
+        let fin = z + 1;
+        while (fin < l.length && neuf(l[fin])) fin++;
+        const vide = l.slice(a, fin).filter(neuf).reduce((t, e) => t + dureeEnNoires(e.duree), 0), garde = l.slice(a, fin).filter(e => !neuf(e));
+        const essai = { evenements: [...l.slice(0, a), ...garde, ...l.slice(fin)] }, silences = this._silences(essai, positionDe(essai, a + garde.length), vide, mesure);
+        if (Math.abs(silences.reduce((t, e) => t + dureeEnNoires(e.duree), 0) - vide) > 1e-6) return;
+        l.splice(a, fin - a, ...garde, ...silences);
+    }
+
     effacerNotes(refs) {
         if (!refs || !refs.length) return false;
         this.memoriser();
+        // LE CURSEUR VIENT AU DÉBUT DU TROU : on efface un passage pour le réécrire. Il restait où il était, et la reprise s'écrivait ailleurs.
+        const premier = refs.reduce((a, r) => (a.mesure - r.mesure || a.evenement - r.evenement) <= 0 ? a : r);
+        const voixDuTrou = this.partition.mesures[premier.mesure]?.voix[premier.voix], instant = voixDuTrou?.evenements[premier.evenement] ? positionDe(voixDuTrou, premier.evenement) : null;
         const voixTouchees = new Map();   // "mesure:voix" → la voix elle-même
         for (const r of refs) {
             const mesure = this.partition.mesures[r.mesure];
@@ -1127,8 +1240,11 @@ export class Editeur {
             const visee = this.noteDe(r);
             evenement.notes = evenement.notes.filter(n => n !== visee);
             if (!evenement.notes.length) evenement.silence = true;
-            voixTouchees.set(`${r.mesure}:${r.voix}`, { voix, mesure: r.mesure });
+            const cle = `${r.mesure}:${r.voix}`;
+            if (!voixTouchees.has(cle)) voixTouchees.set(cle, { voix, mesure: r.mesure, iVoix: r.voix, vides: new Set() });
+            if (!evenement.notes.length) voixTouchees.get(cle).vides.add(evenement);
         }
+        for (const { mesure, iVoix, vides } of voixTouchees.values()) for (const e of vides) this._rembourserParLeVide(mesure, iVoix, e);
         for (const { voix, mesure } of voixTouchees.values()) {
             // Le temps libéré rejoint les silences voisins, voix par voix (voir _fusionnerSilencesDe)
             // — sans quoi un lasso passé sur un passage entier le laissait criblé de petites figures,
@@ -1137,6 +1253,12 @@ export class Editeur {
             if (voix.evenements.every(e => e.silence || !e.notes.length)) {
                 voix.evenements = creerVoix(capaciteMesure(this.partition, mesure)).evenements;
             }
+        }
+        if (instant !== null) {
+            const l = voixDuTrou.evenements; let i = 0, t = 0;
+            while (i < l.length - 1 && t + dureeEnNoires(l[i].duree) <= instant + 1e-9) t += dureeEnNoires(l[i++].duree);
+            const dedans = instant - t > 1e-9 && !l[i].notes.length ? instant - t : 0;
+            this.curseur = { ...this.curseur, mesure: premier.mesure, voix: premier.voix, evenement: i, corde: premier.corde, decalage: dedans };
         }
         this._dernierChiffre = null;
         this.corrigerCurseur();
@@ -1597,6 +1719,7 @@ export class Editeur {
         }
         if (!this._essaierNouvelleDuree(duree)) return false;
         this.dureeCourante = { ...duree };
+        this._figureChangee = this.evenementCourant();
         this.prevenir('edition');
         return true;
     }
@@ -2233,9 +2356,12 @@ export class Editeur {
         if (!voix?.evenements[this.curseur.evenement]) return false;
         if (voix.evenements.length <= 1) return this.basculerSilence();
         this.memoriser();
-        const [enleve] = voix.evenements.splice(this.curseur.evenement, 1);
-        voix.evenements.push(...this._silences(
-            voix, positionDe(voix, voix.evenements.length), dureeEnNoires(enleve.duree)));
+        const trop = Math.max(0, this.ecartMesure());
+        const [enleve] = voix.evenements.splice(this.curseur.evenement, 1), l = voix.evenements;
+        // Le vide rendu rembourse d'abord ce qui débordait, puis se réunit à celui qui finit déjà la mesure : retirer deux notes laissait trois silences de suite.
+        let vide = Math.max(0, dureeEnNoires(enleve.duree) - trop);
+        while (vide > 1e-9 && l.length && !l[l.length - 1].notes.length && !l[l.length - 1].aRemplir) vide += dureeEnNoires(l.pop().duree);
+        if (vide > 1e-9) l.push(...this._silences(voix, positionDe(voix, l.length), vide));
         this.curseur.evenement = Math.min(this.curseur.evenement, voix.evenements.length - 1);
         this._dernierChiffre = null;
         this.prevenir('edition');
@@ -2910,6 +3036,16 @@ export class Editeur {
         m.armure = armure;
         m.mode = mode === 'mineur' ? 'mineur' : 'majeur';
         this.prevenir('edition');
+    }
+
+    /** Le changement de tonalité posé sur cette mesure disparaît : elle reprend celle d'avant. La première garde la sienne, qui vaut pour le morceau. */
+    retirerTonalite(index = this.curseur.mesure) {
+        const m = this.partition.mesures[index];
+        if (index < 1 || !m || m.armure === null) return false;
+        this.memoriser();
+        m.armure = null; m.mode = null;
+        this.prevenir('edition');
+        return true;
     }
 
     /**

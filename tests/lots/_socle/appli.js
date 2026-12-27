@@ -149,4 +149,11 @@ async function choisirSignature(page, { battements, unite, groupes }) {
     await p.locator('.panneau-ok').click(); await page.waitForTimeout(60);
 }
 
-module.exports = { choisirSignature, test, expect, ouvrir, prete, avecNuage, taper, taperPose, contenu, cases, controler, lieu };
+/** Choisit une tonalité dans son panneau (« armure|mode »), et le laisse ouvert ou le ferme. */
+async function choisirTonalite(page, valeur, { fermer = true } = {}) {
+    if (!(await page.locator('#panneau-tonalite').isVisible())) await page.locator('#btn-tonalite').click();
+    await page.locator(`#panneau-tonalite [data-valeur="${valeur}"]`).click();
+    if (fermer) await page.keyboard.press('Escape'); await page.waitForTimeout(60);
+}
+
+module.exports = { choisirTonalite, choisirSignature, test, expect, ouvrir, prete, avecNuage, taper, taperPose, contenu, cases, controler, lieu };

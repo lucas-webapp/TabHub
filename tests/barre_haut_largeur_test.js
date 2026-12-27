@@ -97,7 +97,7 @@ const TELEPHONES = [360, 375, 390, 414, 430];
 
         // --- 4. Le fond des menus déroulants survit à la flèche dessinée ----------------------------
         const menu = await page.evaluate(() => {
-            const s = getComputedStyle(document.querySelector('[data-groupe="ecriture"] select.champ'));
+            const s = getComputedStyle(document.querySelector('[data-groupe="ecriture"] .champ-tonalite'));
             const transparent = (c) => c === 'transparent' || /rgba\(0,\s*0,\s*0,\s*0\)/.test(c);
             return { apparence: s.appearance, aUneFleche: s.backgroundImage.startsWith('url('), fondPlein: !transparent(s.backgroundColor) };
         });
@@ -106,18 +106,17 @@ const TELEPHONES = [360, 375, 390, 414, 430];
         check(menu.apparence === 'none', 'et c\'est bien notre flèche, pas celle du navigateur (~20px de large)');
 
         // --- 5. Sur grand écran, RIEN de tout cela ne s'applique -------------------------------------
-        // Les règles vivent dans @media (max-width: 720px) : au-delà, le menu reprend l'apparence
-        // native du système, où la place ne manque pas. Un banc qui n'éprouverait que le téléphone
+        // Les règles vivent dans @media (max-width: 720px) : au-delà, la place ne manque pas. Un banc qui n'éprouverait que le téléphone
         // laisserait passer une règle échappée de son media query.
         await page.setViewportSize({ width: 1320, height: 880 });
         await page.waitForTimeout(200);
         const bureau = await page.evaluate(() => {
-            const s = getComputedStyle(document.querySelector('[data-groupe="ecriture"] select.champ'));
+            const s = getComputedStyle(document.querySelector('[data-groupe="ecriture"] .champ-tonalite'));
             const b = document.querySelector('[data-action="transposerBas"]').getBoundingClientRect();
             return { apparence: s.appearance, image: s.backgroundImage, largBemol: Math.round(b.width) };
         });
-        check(bureau.apparence !== 'none' && bureau.image === 'none',
-            'sur grand écran, le menu déroulant retrouve la flèche NATIVE du système');
+        // Un bouton depuis le 27/12 (la tonalité s'ouvre en panneau) : il n'a pas de flèche native, la nôtre doit donc rester sur grand écran aussi.
+        check(bureau.image.startsWith('url('), 'sur grand écran, la tonalité montre toujours qu\'elle s\'ouvre (sa flèche)');
         check(bureau.largBemol >= 34, 'et le bouton ♭ y garde une largeur confortable');
 
         // --- 6. LA BARRE EST CALÉE À GAUCHE, sur ordinateur aussi -----------------------------------

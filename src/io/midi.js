@@ -11,7 +11,7 @@
 // FORMAT 0 (une seule piste) : TabHub ne connaît qu'un instrument par fichier — inutile d'écrire
 // plusieurs pistes que rien, ici, ne distingue.
 
-import { aplatir, hauteurDeNote, hauteurSonnante, retardArpege, resonance, noteLiee, nbCordes, positionDebutMesure, signatureEffective, sectionsDe, creerPartition, creerMesure, creerVoix, creerEvenement, creerNote, normaliser,
+import { aplatir, hauteurDeNote, hauteurSonnante, retardArpege, resonance, tenueSonnante, noteLiee, nbCordes, positionDebutMesure, signatureEffective, sectionsDe, creerPartition, creerMesure, creerVoix, creerEvenement, creerNote, normaliser,
          grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne, parcoursDeLecture, longueurMesure } from '../model/score.js';
 import { grilleDesTemps, deduireSubdivisions, callerSurGrille, bordSuivant, figuresSurGrille,
          detecterSwing } from '../model/rythme.js';
@@ -153,9 +153,7 @@ export function genererMidi(partition, options = {}) {
             // Palm mute/staccato écourtent la note SONNANTE sans changer sa place — comme à la
             // lecture. La vitesse (« velocity ») restitue accent/note fantôme, les deux nuances que
             // la notation distingue explicitement ; le reste part sur une valeur moyenne neutre.
-            let sonnante = duree + resonance(partition, derniere, note, suivantMemeVoix);
-            if (evt.palmMute) sonnante = Math.min(sonnante, duree * 0.34);
-            if (evt.staccato) sonnante = Math.min(sonnante, duree * 0.5);
+            const sonnante = tenueSonnante(partition, evt, duree, duree + resonance(partition, derniere, note, suivantMemeVoix));
             let vitesse = evt.accent ? 116 : 88;
             if (note.harmonique || note.tapping) vitesse = Math.round(vitesse * 0.8);
             if (note.ghost) vitesse = 32;

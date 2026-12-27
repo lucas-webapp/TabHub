@@ -30,7 +30,7 @@ import { brancherOngletsReglages } from './ui/reglages.js';
 import { construirePave, construireDpadFlottant } from './ui/pave.js';
 import { demander, fermerDialogue } from './ui/dialogue.js';
 import { saisirSurPlace, fermerPanneau } from './ui/panneau.js';
-import { panneauTempo, panneauMetronome, panneauSignature, panneauNolet } from './ui/panneaux-musique.js';
+import { panneauTempo, panneauMetronome, panneauSignature, panneauTonalite, panneauNolet } from './ui/panneaux-musique.js';
 import { creerBibliotheque, creerRangement } from './io/bibliotheque.js';
 import { creerFenetreMorceaux } from './ui/morceaux.js';
 import * as Rythme from './ui/rythme.js';
@@ -456,6 +456,7 @@ class TabHubApp {
             // le demander — ici un panneau sous la note (voir ui/panneau.js#saisirSurPlace).
             demanderTexte: (options) => saisirSurPlace(this.ancreDeLaNote(), options),
             ouvrirSignature: (ancre) => panneauSignature(this, ancre),
+            ouvrirTonalite: (ancre) => panneauTonalite(this, ancre),
             // OUVRIR L'AIDE RYTHMIQUE, du même esprit que `demanderTexte` juste au-dessus : la table
             // des actions dit ce qu'elle veut (« ouvre l'aide, à partir de cette mesure »),
             // l'interface décide comment. Voir edit/raccourcis.js, action `aideRythme`.
@@ -465,6 +466,11 @@ class TabHubApp {
             // marquesApercu. Un bouton qui devrait savoir dessiner des rectangles sur la portée
             // n'aurait plus rien d'un bouton.
             apercuAction: (id) => this.montrerApercu(id),
+            // LE LASSO SERT AUSSI AUX BOUTONS. Seul le clavier recevait la sélection : encadrer quatre croches puis cliquer « double » changeait la note sous
+            // le curseur, et rien d'autre (27/12). Les mêmes fonctions que le clavier, données une seule fois.
+            aUneSelection: () => this.selectionNotes.size > 0,
+            effacerSelection: () => this.effacerSelection(),
+            notesSelectionnees: () => this.notesSelectionnees(),
         };
         this.rafraichirOutils = construireBarreOutils(this.el.barreOutils, this.editeur, crochetsUi);
         // Le pavé tactile partage EXACTEMENT les mêmes crochets que la barre d'outils : les deux
@@ -527,10 +533,7 @@ class TabHubApp {
             aUneSelection: () => this.selectionNotes.size > 0,
             // CE QUE LE LASSO A ATTRAPÉ, en repères que l'éditeur sait lire (voir
             // Editeur.repeterSurSelection). L'éditeur ne connaît ni le DOM ni le lasso : il demande.
-            notesSelectionnees: () => [...this.selectionNotes].map(cle => {
-                const [mesure, voix, evenement, corde, frette] = cle.split(':').map(Number);
-                return { mesure, voix, evenement, corde, frette };
-            }),
+            notesSelectionnees: () => this.notesSelectionnees(),
             effacerSelection: () => this.effacerSelection(),
         });
 
@@ -1124,7 +1127,7 @@ class TabHubApp {
             this.selectionNotes = new Set(this.editeur.derniereSelection
                 .map(r => `${r.mesure}:${r.voix}:${r.evenement}:${r.corde}${r.frette == null ? '' : ':' + r.frette}`));
             this.editeur.derniereSelection = null;
-        }
+        } else if (raison === 'document') this.selectionNotes.clear();      // un autre morceau : les notes choisies dans le précédent n'y désignent plus rien
         // LA DETTE S'ANNONCE ICI, ET NULLE PART AILLEURS.
         //
         // Un allongement ne se refuse plus : il décale, et la mesure devient trop longue (voir
@@ -5122,6 +5125,11 @@ class TabHubApp {
             { texte: auPiano && this.editeur.evenementCourant().notes.length > 1 ? `Supprimer ${nomDeHauteur(this.editeur.noteCourante().frette)}` : 'Supprimer', faire: action(() => this.editeur.effacerNote()) },
             ...(auPiano && this.editeur.evenementCourant().notes.length > 1 ? [{ texte: 'Supprimer l\'accord entier', faire: action(() => this.editeur.effacerAccord()) }] : []),
             { texte: 'Supprimer et décaler la suite', faire: action(() => this.editeur.supprimerEvenement()) },
+            { texte: 'Reprendre d\'ici (vider la suite de la mesure)', faire: action(() => this.editeur.viderSuite()) },
+            // LA MAUVAISE CORDE, l'erreur la plus courante sur une tablature : la note se déplace, avec sa case, au lieu d'être effacée et réécrite.
+            ...(!auPiano && this.editeur.noteCourante() ? [[-1, 'du dessus'], [1, 'du dessous']]
+                .filter(([d]) => { const c = this.editeur.curseur.corde + d; return c >= 0 && c < nbCordes(this.editeur.partition) && !this.editeur.evenementCourant().notes.some((n) => n.corde === c); })
+                .map(([d, ou]) => ({ texte: `Passer sur la corde ${ou}`, faire: action(() => this.editeur.changerDeCorde(d)) })) : []),
             null,
             { texte: 'Insérer une note à gauche', faire: action(() => this.editeur.insererAvant()) },
             { texte: 'Insérer une note à droite', faire: action(() => this.editeur.insererEvenement()) },
@@ -5464,7 +5472,16 @@ class TabHubApp {
         if (!cible) return null;
         const evenement = this.editeur.partition.mesures[cible.mesure]?.voix[cible.voix]?.evenements[cible.evenement];
         if (!evenement || evenement.silence || !evenement.notes.length) return null;
-        return cible;
+        // SUR LE CHIFFRE OU LA TÊTE, pas seulement à sa hauteur dans le temps. Encadrer un passage est un geste presque horizontal lui aussi : commencé
+        // au-dessus d'une note, il l'étirait, et une croche devenait une ronde (27/12).
+        const svg = this.el.feuille.querySelector('svg').getBoundingClientRect(), k = svg.width / this.page.largeur, ST = this.page.geo.ST ?? this.page.geo.S, S = this.page.geo.S;
+        const a = this.page.ancrages.evenements.find((x) => x.mesure === cible.mesure && x.evenement === cible.evenement && x.voix === cible.voix);
+        const x = (e.clientX - svg.left) / k, y = (e.clientY - svg.top) / k;
+        // Au doigt, on vise large ; à la souris, la marge s'arrête au bord du chiffre : un lasso part juste à côté de la première note.
+        const doigt = e.pointerType === 'touch', dx = Math.abs(x - a.x);
+        const surChiffre = a.yTab != null && evenement.notes.some((n) => Math.abs(y - a.yTab - n.corde * ST) < (doigt ? 0.7 : 0.55) * ST && dx < (doigt ? 1.3 : String(n.frette).length > 1 && !n.ghost ? 0.85 : 0.6) * ST);
+        const surTete = (a.tetes || []).some((t) => Math.abs(y - t.y) < S && dx < (doigt ? 1.6 : 0.9) * S);
+        return surChiffre || surTete ? cible : null;
     }
 
     /**
@@ -5622,6 +5639,14 @@ class TabHubApp {
         this.selectionNotes = nouvelle;
         this.el.zone.focus();
         this.dessiner();
+    }
+
+    /** Les notes prises au lasso, en repères que l'éditeur sait lire. */
+    notesSelectionnees() {
+        return [...this.selectionNotes].map((cle) => {
+            const [mesure, voix, evenement, corde, frette] = cle.split(':').map(Number);
+            return { mesure, voix, evenement, corde, frette };
+        });
     }
 
     /** Le repère d'une note choisie. Au clavier toutes les notes ont la corde 0 : sa hauteur s'ajoute, sinon un accord n'aurait qu'un repère. */
@@ -6991,9 +7016,15 @@ class TabHubApp {
         const ed = this.editeur;
         const dits = [];
 
+        // LA MESURE EST REDEVENUE JUSTE : l'avis de débordement resté à l'écran disait le contraire.
+        if (this._messageDette && !ed.derniereDette && !(ed.partition.mesures[this._messageDette.mesure] && ed.ecartMesure(this._messageDette.mesure, 0) > 1e-9)) {
+            if (this.el.message.textContent.startsWith(this._messageDette.debut)) this.el.message.classList.remove('visible');
+            this._messageDette = null;
+        }
         if (ed.derniereDette) {
             const d = ed.derniereDette;
             ed.derniereDette = null;
+            if (!d.voix) this._messageDette = { mesure: d.mesure, debut: `La mesure ${d.mesure + 1} déborde` };
             // L'ÉLISION EST FAITE ICI : « déborde de une noire » se lit mal, et un message qu'on
             // relit deux fois pour le comprendre a déjà raté son but. Toutes les durées nommées
             // commencent par « une », « un » ou « deux » (voir texteDeDuree), donc une seule règle —
@@ -7005,6 +7036,17 @@ class TabHubApp {
         }
 
         if (ed.dernierBilan) { dits.push(ed.dernierBilan); ed.dernierBilan = null; }
+
+        // UN GESTE QUI N'A PAS ABOUTI, ET CELUI QUI IRAIT AU BUT, en bouton : lire un raccourci ne suffit pas quand on a déjà la main sur la souris.
+        const p = ed.derniereProposition;
+        ed.derniereProposition = null;
+        if (p && !dits.length) {
+            this.message(p.texte, 7000, { libelle: p.libelle, faire: () => {
+                p.faire(); this.el.zone.focus();
+                if (ed.derniereErreur) { this.message(ed.derniereErreur); ed.derniereErreur = null; }
+            } });
+            return;
+        }
 
         if (ed.derniersLiensRetires) {
             const n = ed.derniersLiensRetires;

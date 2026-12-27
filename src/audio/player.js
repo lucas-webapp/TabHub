@@ -10,7 +10,7 @@
 // minuterie parallèle, il lit la position réelle du transport audio. Les deux ne peuvent pas diverger.
 
 import { midiVersNomTone } from '../model/theory.js';
-import { aplatir, hauteurDeNote, hauteurSonnante, retardArpege, resonance, noteLiee, nbCordes, dureeTotale, signatureEffective, capaciteMesure, longueurMesure, positionDebutMesure,
+import { aplatir, hauteurDeNote, hauteurSonnante, retardArpege, resonance, tenueSonnante, noteLiee, nbCordes, dureeTotale, signatureEffective, capaciteMesure, longueurMesure, positionDebutMesure,
          parcoursDeLecture, aDesReprises,
          grilleTernaire, sonneDepuisEcrit, ecritDepuisSonne } from '../model/score.js';
 import { departsDeGroupes, dureeEnNoires, uniteDeBattement, noiresParMesure } from '../model/duration.js';
@@ -99,10 +99,10 @@ const SAMPLER_TRIM_DB = 0;
  * de DÉPART. Le correctif tient donc aux deux : une enveloppe qui PORTE (voir plus bas) et un
  * recalage rapproché.
  *
- * -6 dB, entre les -9 de la doublure et le 0 de l'échantillonneur : un slide est un GESTE
- * expressif, un rien en avant lui va — pas au point de dominer le morceau.
+ * -8 dB, et un palier tenu à 0,3 : un rien devant une note simple, pour que le mouvement s'entende. À -6 et 0,42, MESURÉ le 27/12, une note vibrée ou
+ * poussée sortait 5 dB plus fort que sa voisine à l'attaque, et 13 dB plus fort ensuite.
  */
-const TRIM_BEND_DB = -6;
+const TRIM_BEND_DB = -8;
 /**
  * LA NOTE ÉTOUFFÉE (« ghost note », le × de la tablature) : un coup de médiator sur des cordes que la
  * main gauche assourdit. Elle n'a PAS DE HAUTEUR — c'est un bruit percussif, un « chick » sec, et
@@ -139,12 +139,13 @@ const surUnDepart = (departs, x) => !departs || departs.some((d) => Math.abs(d -
  * timbre est plus maigre et qui a effectivement besoin de ce rien en avant.
  */
 const TRIM_GLISSANDO_DB = 0;
-/** Fondu de sortie et queue laissée à l'échantillon : sans le fondu, couper un piano en pleine
- *  résonance fait un clic net ; sans la queue, la note s'arrête plus sèchement que ses voisines
- *  jouées par l'échantillonneur (qui, lui, a `release: 1`). */
 /** Un bend : l'attente avant de pousser, puis la montée, en fraction de la durée sonnante. */
 const BEND = [0.18, 0.42];
-const FONDU_GLISSANDO = 0.12, QUEUE_GLISSANDO = 0.35;
+/**
+ * L'EXTINCTION d'une note jouée par la voix glissante, en secondes : celle de l'échantillonneur (`release: 1`), qui commence à la FIN écrite de la note.
+ * Elle jouait à pleine force 0,35 s de plus : une note poussée, glissée ou vibrée couvrait le début de la suivante (MESURÉ : 21 dB au-dessus d'une simple).
+ */
+const EXTINCTION = 1;
 
 export class Lecteur {
     constructor() {
@@ -432,10 +433,10 @@ export class Lecteur {
         filtreBend.chain(volumeBend, Tone.Destination);
         this._creerVoixBend = () => new Tone.Synth({
             oscillator: { type: 'triangle' },
-            envelope: { attack: 0.005, decay: 0.9, sustain: 0.42, release: 0.9 },
+            envelope: { attack: 0.005, decay: 0.7, sustain: 0.3, release: 0.9 },
         }).connect(filtreBend);
         this.voixBend = this._creerVoixBend();
-        this._voixBend = [{ voix: this.voixBend, a: -Infinity }];
+        this._voixBend = [{ voix: this.voixBend, fin: -Infinity }];
 
         // LA VOIX GLISSANTE ÉCHANTILLONNÉE — le VRAI timbre de piano, qui glisse.
         //
@@ -468,6 +469,12 @@ export class Lecteur {
         // rattraper une onde pauvre. Un vrai piano n'a rien à rattraper, et le filtrer le rendrait
         // précisément plus sourd — le défaut signalé.
         this._sortieGlissando = new Tone.Volume(TRIM_GLISSANDO_DB).connect(Tone.Destination);
+        // LE P.M. EST PLUS SOURD, pas seulement plus court : la main posée au chevalet éteint les harmoniques. Écourtée sans plus, la note se confondait
+        // avec un staccato (27/12). Le même échantillon, passé dans un passe-bas ; et une voix de secours percussive tant que le piano n'est pas là.
+        this._sortiePalm = new Tone.Filter({ type: 'lowpass', frequency: 750, Q: 0.7 }).chain(new Tone.Volume(TRIM_GLISSANDO_DB), Tone.Destination);
+        this.voixPalm = new Tone.PolySynth(Tone.Synth, { oscillator: { type: 'triangle' }, envelope: { attack: 0.004, decay: 0.2, sustain: 0, release: 0.12 } });
+        this.voixPalm.maxPolyphony = 64;
+        this.voixPalm.chain(new Tone.Filter({ type: 'lowpass', frequency: 600, Q: 0.7 }), new Tone.Volume(TRIM_DB), Tone.Destination);
         // LES SOURCES EN COURS, pour pouvoir les taire. Un `ToneBufferSource` n'est pas une voix
         // persistante à relâcher mais un objet JETABLE, créé par note : sans ce registre, appuyer sur
         // Stop laisserait le glissando finir tout seul dans le silence (le défaut exact que le filet
@@ -764,10 +771,14 @@ export class Lecteur {
                 // code mort qui donne à croire qu'une note fantôme est encore une note jouée doucement.)
                 // Palm mute et staccato écourtent la note sans en changer la place : c'est bien ce que
                 // font ces deux gestes sur l'instrument.
-                let sonnante = duree + resonance(partition, derniere, note, suivantMemeVoix);
-                if (evenement.palmMute) sonnante = Math.min(sonnante, duree * 0.34);
-                if (evenement.staccato) sonnante = Math.min(sonnante, duree * 0.5);
+                const sonnante = tenueSonnante(partition, evenement, duree, duree + resonance(partition, derniere, note, suivantMemeVoix));
                 const retard = retardArpege(partition, evenement, note);
+                // POUSSÉE, PUIS GLISSÉE : le bend devient le premier palier du glissé. Il prenait toute la place, et la note d'arrivée, déjà absorbée,
+                // ne s'entendait jamais (27/12).
+                const pousseeEtGlissee = note.bend && etapes.length;
+                if (pousseeEtGlissee) etapes.unshift({ midi: midi + note.bend.demiTons, arriveeA: sonne(entree.duree * 0.45), montee: entree.duree * 0.3 });
+                // Dans un accord égrené, la note part en retard : ce qui doit tomber sur un temps se compte depuis ce départ-là.
+                if (retard) for (const p of etapes) p.arriveeA = Math.max(0.02, p.arriveeA - retard);
 
                 this._evenements.push({
                     debut: entree.debut + retard,
@@ -781,15 +792,14 @@ export class Lecteur {
                     // Le BEND voyage jusqu'à la programmation en DEMI-TONS, pas en nom de note : c'est
                     // d'une hauteur qui GLISSE qu'il s'agit, et une rampe se calcule en fréquence (voir
                     // la voix de bend, plus bas). `null` quand la note n'est pas bendée — le cas courant.
-                    bend: note.bend ? { midi, demiTons: note.bend.demiTons } : null,
+                    bend: note.bend && !pousseeEtGlissee ? { midi, demiTons: note.bend.demiTons } : null,
                     // Les paliers d'un slide, dans le même esprit que `bend` : une hauteur qui BOUGE ne
                     // se décrit pas par un nom de note. `null` quand la note ne glisse pas — le cas
-                    // courant. Un bend l'emporte sur un slide quand une note porte les deux (voir la
-                    // programmation plus bas) : c'est le geste le plus spécifique des deux, et les
-                    // combiner demanderait une rampe à deux dimensions que personne n'a demandée.
+                    // courant.
                     glisse: etapes.length ? { midi, etapes } : null,
                     // Le moment où la main se met à vibrer, en noires sonnées depuis l'attaque ; `null` sans vibrato.
-                    vibrato: vibreA == null ? null : { midi, depuis: sonne(vibreA) },
+                    vibrato: vibreA == null ? null : { midi, depuis: Math.max(0, sonne(vibreA) - retard) },
+                    palm: !!evenement.palmMute, midi,
                 });
             }
         });
@@ -834,6 +844,7 @@ export class Lecteur {
                     if (e.etouffee) this._jouerEtouffee(e, temps);
                     else if (e.bend) this._jouerBend(e, secondes, temps);
                     else if (e.glisse || e.vibrato) this._jouerSlide(e, ticksDuree, temps);
+                    else if (e.palm) this._jouerGlissando(e.midi, [], secondes, temps, e.velocite, e.note, true);
                     else this.synthe.triggerAttackRelease(e.note, secondes, temps, e.velocite);
                 }, `${Math.round((debutSonne + decalage) * PPQ)}i`);
             }
@@ -1302,7 +1313,7 @@ export class Lecteur {
             depuis: secondes * ATTENTE,
             a: secondes * (ATTENTE + MONTEE),
             midi: e.bend.midi + e.bend.demiTons,
-        }], secondes), secondes, temps, e.velocite, e.note);
+        }], secondes), secondes, temps, e.velocite, e.note, e.palm);
     }
 
     /**
@@ -1369,7 +1380,7 @@ export class Lecteur {
             paliers.push({ depuis: Math.max(0, arrivee - glissement), a: arrivee, midi: etape.midi });
             debutPalier = etape.arriveeA;
         }
-        this._jouerGlissando((e.glisse || e.vibrato).midi, this._vibrer(e, paliers, secondes), secondes, temps, e.velocite, e.note);
+        this._jouerGlissando((e.glisse || e.vibrato).midi, this._vibrer(e, paliers, secondes), secondes, temps, e.velocite, e.note, e.palm);
     }
 
     /**
@@ -1411,10 +1422,15 @@ export class Lecteur {
      * @param {number} temps         instant d'attaque, sur l'horloge audio.
      * @param {number} velocite
      * @param {string} note          le nom de la note, pour le tout dernier filet.
+     * @param {boolean} palm         main posée au chevalet : la même note, plus sourde (voir _sortiePalm).
      */
-    _jouerGlissando(midiDepart, paliers, secondes, temps, velocite, note) {
+    _jouerGlissando(midiDepart, paliers, secondes, temps, velocite, note, palm = false) {
         if (this._buffersPiano?.loaded) {
-            this._glissandoEchantillonne(midiDepart, paliers, secondes, temps, velocite);
+            this._glissandoEchantillonne(midiDepart, paliers, secondes, temps, velocite, palm);
+            return;
+        }
+        if (palm && !paliers.length && this.voixPalm) {
+            this.voixPalm.triggerAttackRelease(note, secondes, temps, velocite);
             return;
         }
         if (this.voixBend) {
@@ -1434,7 +1450,7 @@ export class Lecteur {
      * exactement ce que fait un échantillonneur pour toutes ses notes — jouer l'échantillon de do à
      * 1,06 pour obtenir un do dièse. Ici on ne fait que continuer de bouger ce taux pendant la note.
      */
-    _glissandoEchantillonne(midiDepart, paliers, secondes, temps, velocite) {
+    _glissandoEchantillonne(midiDepart, paliers, secondes, temps, velocite, palm = false) {
         const Tone = globalThis.Tone;
         const ech = echantillonLePlusProche(midiDepart);
         const taux = (midi) => Math.pow(2, (midi - ech.midi) / 12);
@@ -1442,10 +1458,10 @@ export class Lecteur {
         // UN OBJET PAR NOTE, et c'est la nature d'un lecteur de buffer : il ne se réattaque pas, il se
         // crée et se jette. La vélocité passe donc par un gain à soi (un `ToneBufferSource` n'en tient
         // pas compte, contrairement à `Sampler.triggerAttackRelease`).
-        const gain = new Tone.Gain(velocite).connect(this._sortieGlissando);
+        const gain = new Tone.Gain(velocite).connect(palm ? this._sortiePalm : this._sortieGlissando);
         const source = new Tone.ToneBufferSource({
             url: this._buffersPiano.get(ech.nom),
-            fadeOut: FONDU_GLISSANDO,
+            fadeOut: palm ? 0.2 : EXTINCTION,
             curve: 'exponential',
         }).connect(gain);
 
@@ -1468,9 +1484,7 @@ export class Lecteur {
             try { source.dispose(); gain.dispose(); } catch (e) { /* déjà jeté par _taireGlissandos */ }
         };
         source.start(temps);
-        // La queue laisse l'échantillon résonner comme le ferait l'échantillonneur (`release: 1`),
-        // et le fondu évite le clic d'un piano coupé net en pleine résonance.
-        source.stop(temps + secondes + QUEUE_GLISSANDO);
+        source.stop(temps + secondes);      // et l'extinction commence là (voir EXTINCTION)
     }
 
     /** LE REPLI, quand les échantillons ne sont pas là (hors ligne, réseau lent) : la même courbe,
@@ -1479,7 +1493,7 @@ export class Lecteur {
     _glissandoSynthetise(midiDepart, paliers, secondes, temps, velocite) {
         const freq = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
         const depart = freq(midiDepart);
-        const voix = this._voixGlissante(temps);
+        const voix = this._voixGlissante(temps, secondes);
         voix.frequency.cancelScheduledValues(temps);
         voix.frequency.setValueAtTime(depart, temps);
         let midiTenu = midiDepart;
@@ -1493,12 +1507,15 @@ export class Lecteur {
         voix.triggerAttackRelease(depart, secondes, temps, velocite);
     }
 
-    /** Une voix qui n'attaque pas déjà à cet instant ; six au plus, une par corde. La dernière est reprise s'il le faut vraiment. */
-    _voixGlissante(temps) {
-        let v = this._voixBend.find((x) => Math.abs(x.a - temps) > 0.002);
-        if (!v && this._voixBend.length < 6) this._voixBend.push(v = { voix: this._creerVoixBend(), a: 0 });
-        if (!v) v = this._voixBend[0];
-        v.a = temps;
+    /**
+     * Une voix dont la note précédente est FINIE ; douze au plus, puis la plus près de finir. Il suffisait qu'elle n'attaque pas au même instant : dans un
+     * accord égrené qui glisse, la deuxième corde, 45 ms plus tard, volait la voix de la première, qui se taisait (27/12).
+     */
+    _voixGlissante(temps, secondes) {
+        let v = this._voixBend.find((x) => x.fin <= temps + 0.02);
+        if (!v && this._voixBend.length < 12) this._voixBend.push(v = { voix: this._creerVoixBend() });
+        if (!v) v = this._voixBend.reduce((a, b) => (b.fin < a.fin ? b : a));
+        v.fin = temps + secondes;
         return v.voix;
     }
 
@@ -1617,6 +1634,7 @@ export class Lecteur {
         // de sonner après un arrêt ou une pause, seule au milieu du silence. Le métronome, MÊME sans
         // sustain (voir demarrer), reste un Tone.Synth du même genre : le même filet de sécurité.
         for (const v of this._voixBend || []) { try { v.voix.triggerRelease(); } catch (e) { /* rien en cours : sans objet */ } }
+        this.voixPalm?.releaseAll();
         try { this.metronome?.triggerRelease?.(); } catch (e) { /* rien en cours : sans objet */ }
         this._taireGlissandos();
         this.etat = 'pause';
@@ -1650,6 +1668,7 @@ export class Lecteur {
         // de sonner après un arrêt ou une pause, seule au milieu du silence. Le métronome, MÊME sans
         // sustain (voir demarrer), reste un Tone.Synth du même genre : le même filet de sécurité.
         for (const v of this._voixBend || []) { try { v.voix.triggerRelease(); } catch (e) { /* rien en cours : sans objet */ } }
+        this.voixPalm?.releaseAll();
         try { this.metronome?.triggerRelease?.(); } catch (e) { /* rien en cours : sans objet */ }
         if (!finDuMorceau) this._taireGlissandos();
         this.etat = 'arret';
@@ -1723,7 +1742,11 @@ export class Lecteur {
     }
 
     /** Une basse : sa corde la plus grave descend sous le ré grave d'une guitare désaccordée. */
-    regarderInstrument(partition) { this._surBasse = Math.min(99, ...(partition.piste?.accordage?.cordes || [])) < 36; }
+    regarderInstrument(partition) {
+        this._surBasse = Math.min(99, ...(partition.piste?.accordage?.cordes || [])) < 36;
+        // Le P.M. de secours garde des harmoniques à la basse, pour la même raison que la voix grave : un petit haut-parleur ne rend pas le fondamental.
+        this.voixPalm?.set({ oscillator: this._surBasse ? { type: 'custom', partials: [1, 0.55, 0.3, 0.15] } : { type: 'triangle' } });
+    }
 
     /** Note isolée, pour le retour sonore à la saisie. Silencieux tant que l'audio n'est pas armé. */
     apercu(midi, velocite = 0.7, { etouffee = false } = {}) {

@@ -478,9 +478,9 @@ const { check, exiger, plan, bilan } = creerHarnais('effets');
             await l.jouer(ed.partition, 0);
             await new Promise(r => setTimeout(r, 150));
             const registrePendant = l._glissandos.size;
-            // 1,2 s : le slide (2 croches = 500 ms) et sa queue (350 ms) sont finis depuis longtemps,
+            // 1,75 s : le slide (2 croches = 500 ms) et son extinction (1 s) sont finis,
             // la mesure (4 temps = 2 s à 120 BPM) court encore.
-            await new Promise(r => setTimeout(r, 1050));
+            await new Promise(r => setTimeout(r, 1600));
             const enLecture = l.etat;
             const registreApresLaNote = l._glissandos.size;
             l.arreter();

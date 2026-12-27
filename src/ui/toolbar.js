@@ -15,6 +15,7 @@ import { ACTIONS, toucheDe } from '../edit/raccourcis.js';
 import * as G from '../engine/glyphs.js';
 import { icone } from './icons.js';
 import { armureEffective, modeEffectif, signatureEffective } from '../model/score.js';
+import { tonaliteDe } from '../model/theory.js';
 
 /** Les signatures de la liste, par famille — la même pour la barre d'outils et le réglage « Nouveau morceau ». */
 export const FAMILLES_SIGNATURES = [
@@ -473,27 +474,14 @@ export function construireBarreOutils(hote, editeur, actionsFichier = {}) {
     // altérations à la clé, mais ne permettait pas de dire si le morceau était en do majeur ou en la
     // mineur — impossible de trancher (retour utilisateur). Les trente TONALITÉS sont donc listées une
     // à une, en notation internationale (voir theory.js, TONALITES) : choisir « Am » choisit pour de bon.
-    const selTonalite = document.createElement('select');
-    selTonalite.className = 'champ';
-    selTonalite.title = 'Tonalité de la mesure courante (armure + mode)';
-    selTonalite.setAttribute('aria-label', 'Tonalité');
-    gMesure.appendChild(selTonalite);
-    // Peuplée depuis la table du modèle, pour ne pas réécrire trente libellés ici. La valeur encode
-    // le COUPLE armure/mode (« -3|mineur ») : les deux sont indissociables, voir definirTonalite.
-    import('../model/theory.js').then(({ TONALITES }) => {
-        for (const t of TONALITES) {
-            const o = document.createElement('option');
-            o.value = `${t.armure}|${t.mode}`;
-            o.textContent = t.nom;
-            selTonalite.appendChild(o);
-        }
-        rafraichir();
-    });
-    selTonalite.addEventListener('change', () => {
-        const [armure, mode] = selTonalite.value.split('|');
-        editeur.definirTonalite(parseInt(armure, 10), mode);
-        actionsFichier.rendreLeFocus?.();
-    });
+    //
+    // EN PANNEAU ET NON PLUS EN LISTE (27/12 : « le choix de la tonalité est un peu brouillon »). Trente noms à la file, rangés par armure, commençaient
+    // par « C♭M, A♭m, G♭M » : il fallait tout parcourir. Le panneau les range par note (voir ui/panneaux-musique.js#panneauTonalite).
+    const btnTonalite = document.createElement('button');
+    btnTonalite.type = 'button'; btnTonalite.className = 'champ champ-signature champ-tonalite'; btnTonalite.id = 'btn-tonalite';
+    btnTonalite.setAttribute('aria-haspopup', 'dialog'); btnTonalite.setAttribute('aria-expanded', 'false');
+    btnTonalite.addEventListener('click', () => actionsFichier.ouvrirTonalite?.(btnTonalite));
+    gMesure.appendChild(btnTonalite);
 
     // LES ACTIONS DE CE CADRE (voir edit/raccourcis.js, groupe 'ecriture') — aujourd'hui le seul
     // « Ternaire ». Posées ICI, entre les deux listes et la transposition, et l'ordre porte le sens :
@@ -551,7 +539,10 @@ export function construireBarreOutils(hote, editeur, actionsFichier = {}) {
         // L'armure ET le mode EN VIGUEUR ici — hérités de la dernière mesure qui les a fixés, chacun
         // par sa propre remontée (voir armureEffective/modeEffectif) : une mesure peut fort bien tenir
         // son armure d'un endroit et son mode d'un autre, si le morceau n'a changé que l'un des deux.
-        selTonalite.value = `${armureEffective(editeur.partition, editeur.curseur.mesure)}|${modeEffectif(editeur.partition, editeur.curseur.mesure)}`;
+        const t = tonaliteDe(armureEffective(editeur.partition, editeur.curseur.mesure), modeEffectif(editeur.partition, editeur.curseur.mesure));
+        btnTonalite.textContent = t.nom;
+        btnTonalite.title = `Tonalité de la mesure courante : ${t.nomLong}`;
+        btnTonalite.setAttribute('aria-label', `Tonalité : ${t.nomLong}`);
     });
 
     // LES DEUX BOUTONS REPLIÉS REJOIGNENT LEUR CADRE, maintenant que tous existent (voir

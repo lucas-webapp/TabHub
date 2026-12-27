@@ -1,5 +1,5 @@
 // LOT 1 — ÉCRITURE, seconde partie : chaque bouton, chaque geste de structure, et l'annulation exacte (E5, E6, E7).
-const { test, expect, taper, controler, contenu, choisirSignature } = require('../_socle/appli');
+const { test, expect, taper, controler, contenu, choisirSignature, choisirTonalite } = require('../_socle/appli');
 const { ouvrirMorceau, CORDES } = require('../_socle/corpus');
 
 const sain = async (page, ou, o) => expect(await controler(page, o), ou).toEqual([]);
@@ -60,7 +60,7 @@ test.describe('E6 — les mesures', () => {
     });
     test('supprimer la première mesure garde signature et tonalité @unique', async ({ appli: page }) => {
         await ouvrirMorceau(page, 'reprises');
-        await choisirSignature(page, { battements: 3, unite: 4 }); await page.locator('select[aria-label="Tonalité"]').selectOption('2|majeur');
+        await choisirSignature(page, { battements: 3, unite: 4 }); await choisirTonalite(page, '2|majeur');
         await page.evaluate(() => window.app.editeur.placerCurseur(0, 0, 0, 0)); await taper(page, 'Alt+Backspace');
         const m = (await contenu(page)).mesures[0]; expect({ s: m.signature, a: m.armure }).toEqual({ s: { battements: 3, unite: 4 }, a: 2 });
     });
@@ -82,8 +82,9 @@ test.describe('E6 — les mesures', () => {
         expect((await contenu(page)).mesures[2].signature).toEqual({ battements: +s.split('/')[0], unite: +s.split('/')[1] });
     });
     test('la tonalité ne change aucune hauteur @unique', async ({ appli: page }) => {
-        for (const nom of ['melodie', 'piano', 'extremes']) { await ouvrirMorceau(page, nom); const h = await hauteurs(page), sel = page.locator('select[aria-label="Tonalité"]');
-            for (const v of await sel.locator('option').evaluateAll((l) => l.map((o) => o.value))) { await sel.selectOption(v); expect(await hauteurs(page), `${nom} en ${v}`).toEqual(h); } await sain(page, nom); }
+        for (const nom of ['melodie', 'piano', 'extremes']) { await ouvrirMorceau(page, nom); const h = await hauteurs(page); await page.locator('#btn-tonalite').click();
+            const toutes = await page.locator('#panneau-tonalite [data-valeur]').evaluateAll((l) => l.map((b) => b.dataset.valeur)); expect(new Set(toutes).size).toBe(30);
+            for (const v of toutes) { await choisirTonalite(page, v, { fermer: false }); expect(await hauteurs(page), `${nom} en ${v}`).toEqual(h); expect(await page.evaluate(() => { const m = window.app.editeur.partition.mesures[0]; return `${m.armure}|${m.mode}`; })).toBe(v); } await page.keyboard.press('Escape'); await sain(page, nom); }
     });
 });
 

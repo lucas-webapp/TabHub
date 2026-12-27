@@ -2278,6 +2278,7 @@ body.depot::after { content: 'Lâche tes fichiers pour les importer'; position: 
     font-weight: 800; font-size: var(--fs-lg, 20px); color: var(--accent); background: rgba(0, 0, 0, .6); border: 2px dashed var(--accent); border-radius: 14px; }
 /* La liste des signatures ne prend pas la largeur de sa plus longue entrée : au téléphone, elle poussait la barre hors de l'écran. */
 [data-groupe="ecriture"] .champ-signature { width: 70px; }
+[data-groupe="ecriture"] .champ-tonalite { width: 66px; }
 @media (max-width: 480px) { [data-groupe="ecriture"] .champ-signature { width: 52px; } }
 
 /* ============================================================
@@ -2313,6 +2314,10 @@ body.depot::after { content: 'Lâche tes fichiers pour les importer'; position: 
 .panneau-choix { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
 .panneau-choix-2 { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
 .panneau-signatures { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); }
+.panneau-tonalites { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.panneau-tonalites .panneau-segment { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 3px 0; line-height: 1.15; }
+.panneau-tonalites small { font-size: 10px; font-weight: 500; opacity: .65; }
+.panneau-tonalite-ici { margin: 0; font-size: var(--fs-sm); line-height: 1.4; }
 .panneau-decoupages { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 .panneau-segment { min-height: var(--h-bouton); padding: 0 6px; border: 1px solid var(--btn-neutral-border); border-radius: 8px; background: var(--fond-bouton-sombre); color: var(--text-main); font: 600 var(--fs-sm) var(--font); cursor: pointer; font-variant-numeric: tabular-nums; }
 .panneau-segment:hover { background: var(--fond-bouton-sombre-survol); }

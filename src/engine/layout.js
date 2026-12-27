@@ -373,6 +373,31 @@ function libelleEcart(ecart) {
     const corps = `${entier || (frac ? '' : '0')}${frac}`;
     return `${signe}${corps} ♩`;
 }
+/**
+ * LES BENDS D'UN ÉVÈNEMENT : une flèche par corde poussée, et son amplitude AU-DESSUS de la tablature. ½, full, 1½ : les trois qu'un guitariste écrit
+ * (voir Editeur.bendSuivant) ; la pointe et non le seul texte, c'est la convention de gravure.
+ *
+ * TOUTES LES FLÈCHES MONTENT À LA MÊME HAUTEUR, quelle que soit la corde. Elles avaient toutes la même longueur : sur une corde grave, « full » s'écrivait
+ * au milieu des cordes, barré par l'une d'elles (27/12). Deux cordes poussées ensemble partagent leur étiquette, qui s'imprimait deux fois.
+ * Un seul segment « C » : le PDF ne sait lire que M/L/C/Z (voir render/pdf.js).
+ */
+const LIBELLES_BEND = { 1: '½', 2: 'full', 3: '1½' };
+function poserBends(out, pose, x, yTab, S, tailleChiffre) {
+    const poussees = pose.notes.filter(n => n.yTab != null && n.note.bend && !n.note.ghost);
+    if (!poussees.length) return;
+    const basse = Math.max(...poussees.map(n => n.yTab)), demi = Math.max(...pose.notes.filter(n => n.yTab <= basse).map(n => n.demiLargeurTab));
+    const xB = x + demi + 0.7 * S, yB = yTab - tailleChiffre * 1.9, f = (v) => v.toFixed(2);
+    for (const n of poussees) {
+        const xA = x + n.demiLargeurTab + 0.2 * S, yA = n.yTab - tailleChiffre * 0.1, yM = yA - tailleChiffre * 0.9;
+        // La courbe part de la case et rejoint la verticale ; le reste est droit, pour longer les chiffres des autres cordes sans les toucher.
+        out.push(courbe(`M ${f(xA)} ${f(yA)} C ${f(xA + 0.6 * (xB - xA))} ${f(yA)} ${f(xB)} ${f(yA - 0.3 * tailleChiffre)} ${f(xB)} ${f(yM)} L ${f(xB)} ${f(yB + 0.3 * S)}`, G.EPAISSEURS.liaison * S, 'discret'));
+    }
+    const demiPointe = 0.22 * S;
+    out.push(poly([[xB, yB], [xB - demiPointe, yB + 0.4 * S], [xB + demiPointe, yB + 0.4 * S]], 'discret'));
+    const libelles = [...new Set(poussees.map(n => LIBELLES_BEND[n.note.bend.demiTons] || 'full'))];
+    out.push(texte(xB, yB - 0.3 * S, libelles.join(' / '), { taille: S * 0.95, police: 'sans-serif', poids: '600', ancre: 'milieu', couleur: 'discret' }));
+}
+
 /** Une ondulation de `a` à `b` : verticale pour l'accord égrené, horizontale pour le vibrato. `pas` est la longueur d'une vague. */
 function onde(a, b, fixe, amplitude, pas, verticale) {
     const n = Math.max(2, Math.round(Math.abs(b - a) / (pas / 2))), d = (b - a) / n;
@@ -708,10 +733,10 @@ function ecartPorteeTabRequis(partition, clef, S, ecartDefaut) {
             }
         }
     }
-    // UN ÉTAGE PAR SIGNE posé entre la portée et la tablature (vibrato et tapping sur l'un, « laisser sonner » sur l'autre) : sans lui
+    // UN ÉTAGE PAR SIGNE posé entre la portée et la tablature (vibrato et tapping sur l'un, « laisser sonner » et P.M. sur les autres) : sans lui
     // ils mordraient sur les hampes de la portée. Rien de tout ça dans le morceau : l'écart ne bouge pas.
     const evs = partition.mesures.flatMap(m => m.voix.flatMap(v => v.evenements));
-    ecartDefaut += (evs.some(e => e.notes.some(n => n.vibrato || n.tapping)) ? 0.8 : 0) + (evs.some(e => e.laisserSonner) ? 1.1 : 0);
+    ecartDefaut += (evs.some(e => e.notes.some(n => n.vibrato || n.tapping)) ? 0.8 : 0) + (evs.some(e => e.laisserSonner) ? 1.1 : 0) + (evs.some(e => e.palmMute) ? 0.6 : 0);
     if (!trouve) return ecartDefaut;
     // Position (en « pas ») de la 5e ligne, la plus basse de la portée — celle sous laquelle
     // commencent les lignes supplémentaires. `clef.ligne` compte les lignes depuis le HAUT (0..4).
@@ -1520,7 +1545,7 @@ function poserMesurePiano(out, ancrages, partition, m, ctx) {
         poserNolets(out, poses, groupes, S, staff.yPortee, m.signature);
         poserLiaisons(out, poses, S, undefined);
         // Voir son pendant guitare/basse. `ST` absent : un grand-portée n'a pas de tablature.
-        reporterLiaison(out, ctx, iVoix, m.index, poses, S, undefined, !!ctx.coupeApres);
+        reporterLiaison(out, partition, ctx, iVoix, m.index, poses, S, undefined, !!ctx.coupeApres);
     });
     if (texteNumero) degagerNumero(texteNumero, out, debutMusique, ctx.releve, S);
     ctx.releve.haut = Math.min(ctx.releve.haut, etendueVerticale(out, debutMusique).haut);
@@ -2194,10 +2219,10 @@ function poserMesure(out, ancrages, partition, m, ctx) {
         poserHampes(out, poses, groupes, S);
         poserArticulations(out, poses, S);
         poserNolets(out, poses, groupes, S, yPortee, m.signature);
-        poserLiaisons(out, poses, S, ST, yTab);
+        poserLiaisons(out, poses, S, ST);
         // LA LIAISON QUI FRANCHIT LA BARRE — refermée ici si la mesure précédente en a laissé une,
         // reportée à la suivante si celle-ci en laisse une (voir reporterLiaison).
-        reporterLiaison(out, ctx, iVoix, m.index, poses, S, ST, !!ctx.coupeApres);
+        reporterLiaison(out, partition, ctx, iVoix, m.index, poses, S, ST, !!ctx.coupeApres);
         toutesPoses.push(poses);
     });
     // APRÈS TOUTES LES VOIX : ces signes cherchent une place libre, il faut donc que tout le reste soit déjà posé.
@@ -2282,6 +2307,18 @@ function poserSignesDeJeu(out, poses, { S, yTab, depuis, dejaCommence, continueA
             const y = placeLibreAuDessus(out, depuis, xA, xB, yBas, 0.6 * S, S) - 0.3 * S;
             out.push(courbe(onde(xA, xB, y, 0.22 * S, 1.1 * S, false), 0.17 * S));
         }
+    }
+    // PALM MUTE : « P.M. », puis un pointillé sur toute la plage qui le porte (un P.M. par note serait illisible). AU-DESSUS DE LA TABLATURE, comme dans les
+    // éditions imprimées : posé au-dessus de sa note, il était barré par une corde dès qu'elle était grave, donc presque toujours (27/12).
+    for (let i = 0; i < poses.length; i++) {
+        if (!poses[i].ref.palmMute) continue;
+        let j = i;
+        while (j + 1 < poses.length && poses[j + 1].ref.palmMute) j++;
+        const xA = poses[i].x - 0.5 * S, fin = poses[j].x + 0.6 * S, xB = j > i ? Math.max(fin, xA + 2.9 * S) : xA + 2.2 * S;
+        const y = placeLibreAuDessus(out, depuis, xA, xB, yBas, 0.95 * S, S);
+        out.push(texte(xA, y, 'P.M.', { taille: S * 1.05, police: 'serif', italique: true, poids: '600', ancre: 'debut' }));
+        if (j > i) out.push({ ...ligne(xA + 2.4 * S, y - 0.3 * S, xB, y - 0.3 * S, G.EPAISSEURS.liaison * S), pointille: [2.2, 2.2] });
+        i = j;
     }
     for (let i = 0; i < poses.length; i++) {
         if (!poses[i].ref.laisserSonner) continue;
@@ -2455,36 +2492,13 @@ function poserEvenement(out, partition, evenement, ctx) {
                 const xC = x + cote * (demiLargeur - 0.05 * tailleChiffre), xO = xC - cote * chevron * 0.75, dy = tailleChiffre * 0.3;
                 out.push(courbe(`M ${xO.toFixed(2)} ${(yLigne - dy).toFixed(2)} L ${xC.toFixed(2)} ${yLigne.toFixed(2)} L ${xO.toFixed(2)} ${(yLigne + dy).toFixed(2)}`, 0.13 * S));
             }
-            if (note.bend) {
-                // Les trois amplitudes qu'un guitariste écrit, dans la notation qu'il lit : ½, full,
-                // 1½ (voir Editeur.bendSuivant, qui les fait circuler). Une version antérieure n'en
-                // distinguait que deux (« full » dès deux demi-tons), donc un bend d'un ton et demi
-                // s'affichait comme un ton entier — deux gestes différents sous une même étiquette.
-                //
-                // La flèche montante (et non le seul texte) : c'est la convention de gravure réelle
-                // d'un bend — cf. la capture de référence fournie par l'utilisateur, où l'amplitude
-                // surmonte une pointe de flèche plutôt que de flotter seule. Un seul segment « C »,
-                // comme arcLiaison ci-dessus : jsPDF#analyserChemin ne sait lire que M/L/C/Z — un
-                // « Q » y ressortirait silencieusement vide, et le PDF ne serait plus ce qu'on voit.
-                const LIBELLES_BEND = { 1: '½', 2: 'full', 3: '1½' };
-                const xA = x + demiLargeur + 0.2 * S, yA = yLigne - tailleChiffre * 0.1;
-                const xB = xA + 0.5 * S, yB = yLigne - tailleChiffre * 1.9;
-                out.push(courbe(
-                    `M ${xA.toFixed(2)} ${yA.toFixed(2)} C ${(xA + 0.1 * S).toFixed(2)} ${(yA + (yB - yA) * 0.4).toFixed(2)} ${(xB - 0.05 * S).toFixed(2)} ${(yA + (yB - yA) * 0.85).toFixed(2)} ${xB.toFixed(2)} ${yB.toFixed(2)}`,
-                    G.EPAISSEURS.liaison * S, 'discret',
-                ));
-                const demiPointe = 0.22 * S, hautPointe = 0.4 * S;
-                out.push(poly([[xB, yB], [xB - demiPointe, yB + hautPointe], [xB + demiPointe, yB + hautPointe]], 'discret'));
-                out.push(texte(xB, yB - 0.3 * S, LIBELLES_BEND[note.bend.demiTons] || 'full', {
-                    taille: S * 0.95, police: 'sans-serif', poids: '600', ancre: 'milieu', couleur: 'discret',
-                }));
-            }
             pose.notes.push({ note, yTab: ligneTab(note, yTab, ST), demiLargeurTab: demiLargeur });
         } else {
             pose.notes.push({ note });
         }
     }
 
+    poserBends(out, pose, x, yTab, S, tailleChiffre);
     if (evenement.arpege && ctx.cordes > 0 && pose.notes.length > 1) {
         const ys = pose.notes.map(n => n.yTab), demi = Math.max(...pose.notes.map(n => n.demiLargeurTab));
         poserArpege(out, x - demi - 0.45 * S, Math.min(...ys) - 0.42 * ST, Math.max(...ys) + 0.42 * ST, evenement.arpege, S);
@@ -2935,6 +2949,17 @@ function poserNolets(out, poses, groupes, S, yPortee, signature) {
  * seul l'arc de liaison sur la PORTÉE (déjà générique, indépendant de ST) reste tracé.
  */
 /**
+ * UN ACCORD QUI GLISSE N'ÉCRIT « sl. » ET SON ARC QU'UNE FOIS, au-dessus de sa note la plus haute ; chaque corde garde son trait oblique. Trois « sl. »
+ * et trois arcs empilés entre les cordes ne se lisaient plus (27/12). La portée et la tablature ont chacune leur note du haut.
+ */
+const SIGLE_PARTOUT = { tab: true, portee: true };
+function siglesDeGlisse(paires) {
+    const l = paires.filter(([na]) => na.note.lien === 'slide'), haut = (cle) => l.reduce((m, [na]) => (na[cle] != null && (!m || na[cle] < m[cle]) ? na : m), null);
+    const tab = haut('yTab'), portee = haut('yPortee');
+    return (na) => (na.note.lien === 'slide' ? { tab: na === tab, portee: na === portee } : SIGLE_PARTOUT);
+}
+
+/**
  * UNE liaison entre deux poses — l'arc de tenue, le trait de slide, la lettre du hammer/pull.
  *
  * EXTRAITE DE `poserLiaisons` pour être appelée DEUX FOIS : depuis la boucle d'une mesure, et depuis
@@ -2947,7 +2972,7 @@ function poserNolets(out, poses, groupes, S, yPortee, signature) {
  * Rien de son contenu n'a changé en devenant une fonction : les coordonnées sont celles des deux
  * poses, qui vivent déjà dans le même repère de page d'un bout à l'autre d'un système.
  */
-function poserUneLiaison(out, a, na, b, nb, S, ST) {
+function poserUneLiaison(out, a, na, b, nb, S, ST, sigle = SIGLE_PARTOUT) {
     // UN SLIDE NE S'ÉCRIT PAS COMME UNE LIAISON (retour utilisateur : « le slide n'a pas
     // marché sur ma partition, entre le 6 et 8 de la troisième corde »). Il ne s'agissait pas
     // du son — le glissando s'entendait déjà (voir audio/player.js#_jouerSlide) — mais du
@@ -3008,13 +3033,16 @@ function poserUneLiaison(out, a, na, b, nb, S, ST) {
             // bords INTÉRIEURS, ceux que le trait oblique relie). Un premier essai les
             // utilisait, et l'arc se réduisait à une petite bosse coincée entre « 8 » et
             // « 10 » — il ne groupait visiblement rien, ce qui est tout son rôle.
+            if (sigle.tab) {
             const xArcA = a.x - na.demiLargeurTab, xArcB = b.x + nb.demiLargeurTab;
             const yArc = na.yTab - ST * 0.8;
             out.push(courbe(arcLiaison(xArcA, yArc, xArcB, nb.yTab - ST * 0.8, -1, 0.42 * S),
                 G.EPAISSEURS.liaison * S));
-            out.push(texte((xArcA + xArcB) / 2, yArc - ST * 0.95, 'sl.', {
-                taille: S * 1.05, police: 'serif', poids: '600', italique: true,
-            }));
+            const xMot = (xArcA + xArcB) / 2, yMot = yArc - 0.95 * S;
+            // Au milieu des cordes, le mot masque celle qu'il croise, comme les chiffres : une lettre barrée ne se lit pas.
+            if (na.note.corde > 1) out.push(rect(xMot - 0.8 * S, yMot - 0.85 * S, 1.6 * S, 0.95 * S, 'papier'));
+            out.push(texte(xMot, yMot, 'sl.', { taille: S * 1.05, police: 'serif', poids: '600', italique: true }));
+            }
         } else {
             // Sur la tablature : l'arc relie les deux chiffres, en passant SOUS eux.
             const yT = na.yTab + ST * 0.42;
@@ -3054,7 +3082,9 @@ function poserUneLiaison(out, a, na, b, nb, S, ST) {
             // prend le point le plus haut des deux notes, tête ou hampe selon le sens.
             const sommetDe = (p, n) => (p.sensHampe < 0 && p.yHampe != null
                 ? Math.min(p.yHampe, n.yPortee) : n.yPortee);
-            const hautArc = Math.min(sommetDe(a, na), sommetDe(b, nb)) - 0.7 * S;
+            if (!sigle.portee) return;
+            // Le point le plus haut des deux ACCORDS, notes immobiles comprises.
+            const hautArc = Math.min(...a.notes.filter(n => n.yPortee != null).map(n => sommetDe(a, n)), ...b.notes.filter(n => n.yPortee != null).map(n => sommetDe(b, n))) - 0.7 * S;
             // Et l'arc enjambe les deux TÊTES, comme sur la tablature il enjambe les deux
             // chiffres : un arc pincé entre elles ne grouperait rien.
             out.push(courbe(arcLiaison(a.x - dA, hautArc, b.x + dB, hautArc, -1, 0.42 * S),
@@ -3122,28 +3152,34 @@ function demiArc(out, x, y, sens, vers, borne, S) {
 }
 
 /**
- * CHAQUE SURFACE PORTE SES PROPRES ÉTIQUETTES, comme à l'intérieur d'une mesure (voir
- * poserUneLiaison) : « H »/« P » sont une notation de TABLATURE et ne s'écrivent pas sur la portée,
- * « sl. » est une indication de jeu et s'écrit sur les deux. Et elles ne s'écrivent QU'AU DÉPART :
- * c'est là que le geste commence, et les répéter en début de ligne les ferait lire comme un second
- * hammer-on.
+ * LE GLISSÉ COUPÉ PAR LE SAUT DE LIGNE garde son trait oblique, de part et d'autre : sans lui, il se lisait comme une note tenue (l'arc est le même). `vers`
+ * vaut +1 au départ, -1 à l'arrivée ; « sl. » et l'arc ne s'écrivent que pour la corde du haut (voir siglesDeGlisse), et le mot au départ seulement.
  */
-function etiquettesDe(lien) {
-    return { portee: lien === 'slide' ? 'sl.' : '',
-             tab: { hammer: 'H', pull: 'P', slide: 'sl.', tie: '' }[lien] ?? '' };
+function poserDemiGlisse(out, p, n, vers, monte, sigle, borne, S, ST) {
+    const poser = (y, demi, surPortee, avecSigle) => {
+        const x = p.x + vers * (demi + 0.2 * S), bout = vers > 0 ? Math.min(x + 1.8 * S, borne - 0.3 * S) : Math.max(x - 1.8 * S, borne + 0.3 * S);
+        if ((bout - x) * vers < 0.5 * S) return;
+        // Sur la portée, le trait part de la tête (ou y arrive) ; sur la tablature, les deux cases sont à la même hauteur et il croise sa corde.
+        const pente = monte ? -1 : 1, yPres = surPortee ? y : y - vers * pente * 0.3 * ST, yLoin = surPortee ? y + vers * pente * 0.7 * S : y + vers * pente * 0.3 * ST;
+        out.push(ligne(x, yPres, bout, yLoin, G.EPAISSEURS.glisse * S));
+        if (!avecSigle) return;
+        // Au-dessus de tout l'accord, hampe comprise, comme le glissé entier.
+        const haut = surPortee ? Math.min(...p.notes.filter(k => k.yPortee != null).map(k => k.yPortee), p.sensHampe < 0 && p.yHampe != null ? p.yHampe : Infinity) - 0.7 * S : y - 0.8 * ST;
+        const cx = demiArc(out, p.x - vers * demi, haut, -1, vers, borne, S);
+        if (vers > 0 && cx != null) out.push(texte(cx, haut - 0.95 * S, 'sl.', { taille: S * 1.05, police: 'serif', poids: '600', italique: true }));
+    };
+    if (n.yPortee != null) poser(n.yPortee, (p.demiTete ?? 0.59) * S, true, sigle.portee);
+    if (n.yTab != null && ST != null) poser(n.yTab, n.demiLargeurTab, false, sigle.tab);
 }
 
 /** Le demi-arc de DÉPART, tracé dans la mesure qui part — avec son étiquette. */
 function poserDemiLiaisonDepart(out, a, na, S, ST, xFinSysteme) {
-    const { portee, tab } = etiquettesDe(na.note.lien);
+    // « H » et « P » sont une notation de TABLATURE, et ne s'écrivent qu'AU DÉPART : répétés en tête de ligne, ils se liraient comme un second geste.
+    const tab = { hammer: 'H', pull: 'P' }[na.note.lien];
     if (na.yPortee != null) {
         const dA = (a.demiTete ?? 0.59) * S;
         const sens = a.sensHampe < 0 ? 1 : -1;
-        const cx = demiArc(out, a.x + dA, na.yPortee + sens * 0.55 * S, sens, 1, xFinSysteme, S);
-        if (portee && cx != null) {
-            out.push(texte(cx, na.yPortee + sens * 1.6 * S, portee,
-                { taille: S * 1.05, police: 'serif', poids: '600', italique: true }));
-        }
+        demiArc(out, a.x + dA, na.yPortee + sens * 0.55 * S, sens, 1, xFinSysteme, S);
     }
     if (na.yTab != null && ST != null) {
         const cx = demiArc(out, a.x + na.demiLargeurTab, na.yTab + ST * 0.42, 1, 1, xFinSysteme, S);
@@ -3173,7 +3209,7 @@ function poserDemiLiaisonArrivee(out, d, nb, S, ST, xDebutSysteme) {
  * puis laisser en attente ce que celle-ci laisse ouvert. `coupe` dit qu'un saut de ligne sépare
  * cette mesure de la suivante — l'information vient du découpage en systèmes, décidé avant la pose.
  */
-function reporterLiaison(out, ctx, iVoix, iMesure, poses, S, ST, coupe) {
+function reporterLiaison(out, partition, ctx, iVoix, iMesure, poses, S, ST, coupe) {
     const attentes = ctx.liaisons;
     if (!attentes) return;
     const attente = attentes.get(iVoix);
@@ -3181,10 +3217,10 @@ function reporterLiaison(out, ctx, iVoix, iMesure, poses, S, ST, coupe) {
     // 1. Refermer.
     if (attente && attente.mesure === iMesure - 1 && poses.length) {
         const d = poses[0];
-        for (const na of attente.nas) {
-            const nb = arriveeParmi(na, d.notes, ST);
-            if (!nb) continue;
-            if (attente.iSys === ctx.iSys) poserUneLiaison(out, attente.pose, na, d, nb, S, ST);
+        const paires = attente.nas.map(na => [na, arriveeParmi(na, d.notes, ST)]).filter(([, nb]) => nb), sigle = siglesDeGlisse(paires);
+        for (const [na, nb] of paires) {
+            if (attente.iSys === ctx.iSys) poserUneLiaison(out, attente.pose, na, d, nb, S, ST, sigle(na));
+            else if (na.note.lien === 'slide') poserDemiGlisse(out, d, nb, -1, attente.monte(na.note, nb.note), sigle(na), ctx.xDebutSysteme ?? -Infinity, S, ST);
             else poserDemiLiaisonArrivee(out, d, nb, S, ST, ctx.xDebutSysteme ?? -Infinity);
         }
     }
@@ -3193,8 +3229,16 @@ function reporterLiaison(out, ctx, iVoix, iMesure, poses, S, ST, coupe) {
     // TOUTES les notes liées de l'accord, pas la première : un accord tenu par-dessus la barre n'avait qu'un arc.
     const nas = (derniere?.notes || []).filter(n => n.note.lien);
     if (!nas.length) return;
-    if (coupe) for (const na of nas) poserDemiLiaisonDepart(out, derniere, na, S, ST, ctx.xFinSysteme ?? Infinity);
-    attentes.set(iVoix, { mesure: iMesure, iSys: ctx.iSys, pose: derniere, nas });
+    // Le sens d'un glissé se lit sur sa note d'arrivée, qui n'est pas encore posée : on la prend dans le morceau.
+    const suite = partition.mesures[iMesure + 1]?.voix[iVoix]?.evenements[0]?.notes || [], monte = (n, vers) => (ST == null ? vers.frette > n.frette : (vers.frette ?? 0) > (n.frette ?? 0));
+    if (coupe) {
+        const paires = nas.map(na => [na, noteLiee(na.note, suite, ST == null)]), sigle = siglesDeGlisse(paires.filter(([, nb]) => nb));
+        for (const [na, nb] of paires) {
+            if (na.note.lien !== 'slide') poserDemiLiaisonDepart(out, derniere, na, S, ST, ctx.xFinSysteme ?? Infinity);
+            else if (nb) poserDemiGlisse(out, derniere, na, 1, monte(na.note, nb), sigle(na), ctx.xFinSysteme ?? Infinity, S, ST);
+        }
+    }
+    attentes.set(iVoix, { mesure: iMesure, iSys: ctx.iSys, pose: derniere, nas, monte });
 }
 
 /** La pose où arrive une liaison (voir model/score.js#noteLiee). `ST` absent : pas de tablature, donc un clavier — ou l'aide rythmique, à une note. */
@@ -3203,34 +3247,10 @@ function arriveeParmi(na, notes, ST) {
     return liee ? notes.find(n => n.note === liee) : null;
 }
 
-function poserLiaisons(out, poses, S, ST, yTab) {
+function poserLiaisons(out, poses, S, ST) {
     for (let i = 0; i < poses.length - 1; i++) {
         const a = poses[i], b = poses[i + 1];
-        for (const na of a.notes) {
-            if (!na.note.lien) continue;
-            const nb = arriveeParmi(na, b.notes, ST);
-            if (!nb) continue;
-            poserUneLiaison(out, a, na, b, nb, S, ST);
-        }
-    }
-
-    if (ST == null) return;
-
-    // Palm mute : « P.M. » suivi d'un trait pointillé au-dessus de la tablature, sur toute la plage
-    // d'évènements consécutifs qui le portent — un P.M. par note serait illisible.
-    let debut = null;
-    for (let i = 0; i <= poses.length; i++) {
-        const actif = i < poses.length && poses[i].ref.palmMute;
-        if (actif && debut === null) debut = i;
-        if (!actif && debut !== null) {
-            const a = poses[debut], b = poses[i - 1];
-            // Une plage faite QUE de silences n'a aucune note pour dire à quelle hauteur écrire : la première corde sert de repli.
-            // Sans lui le signe partait à une hauteur infinie, invisible, avec une erreur dans la console.
-            const yNotes = poses.slice(debut, i).flatMap(p => p.notes.map(n => n.yTab));
-            const yPM = (yNotes.length ? Math.min(...yNotes) : yTab) - ST * 0.85;
-            out.push(texte(a.x - 0.4 * S, yPM, 'P.M.', { taille: S * 1.05, police: 'serif', italique: true, poids: '600', ancre: 'debut' }));
-            if (b.x > a.x + 2 * S) out.push({ ...ligne(a.x + 2.4 * S, yPM - S * 0.3, b.x + 0.6 * S, yPM - S * 0.3, G.EPAISSEURS.liaison * S), pointille: [2.2, 2.2] });
-            debut = null;
-        }
+        const paires = a.notes.filter(n => n.note.lien).map(na => [na, arriveeParmi(na, b.notes, ST)]).filter(([, nb]) => nb), sigle = siglesDeGlisse(paires);
+        for (const [na, nb] of paires) poserUneLiaison(out, a, na, b, nb, S, ST, sigle(na));
     }
 }

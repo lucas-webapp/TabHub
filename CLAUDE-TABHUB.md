@@ -37,6 +37,9 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 - **FAIT (25/12, sa plainte : « impossible de recopier une tablature ») : la saisie réparée**, sur `main` depuis le 25/12 (`12479ed`, avec le triolet). Règles : `README.md`
   « Recopier une partition… » ; tests `recopie.spec.js` (lot 1) et « la partition recopiée s'entend » (lot 2). Leçon : les tests d'avant écrivaient des mesures pleines de notes, jamais une
   ligne avec des silences pointés. **À lui faire vérifier** : la même recopie sur son appareil, et le son de la basse sur son téléphone.
+- **FAIT (27/12, ses trois remarques) : reprendre après une erreur, panneau de la tonalité, quatorze effets vérifiés** (geste, notation, son). Règles et défauts corrigés : `README.md`,
+  dernière section. Tests : `reprise.spec.js` et `effets.spec.js` (lots 1, 2, 3), « A13 » de `panneaux.spec.js` ; la planche de tous les effets est dans `_socle/gravure.js`.
+  Reste connu : `R` sur un silence trop court suivi de notes garde ce silence ; un clic droit abandonne le lasso ; le MIDI n'écrit pas les mouvements de hauteur (à proposer).
 - **27/12, vidéo de l'utilisateur** : il tapait sur une version d'avant le 25/12, restée ouverte. Corrigé d'après ses gestes : flèche, silences choisis, repère de corde, pause d'une mesure
   vide, annonce de nouvelle version (`README.md`, « Recopier une partition… »). **GitHub Pages publie la branche `claude/tabhub-travail-Claude`, PAS `main`** (déploiements vus par l'API) :
   un push sur la branche de travail est donc une mise en ligne. À trancher avec lui.

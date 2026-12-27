@@ -280,7 +280,7 @@ const { check, exiger, plan, bilan } = creerHarnais('export MusicXML');
                 nHarmonies: q('harmony').length,
                 mots: q('words').map(w => w.textContent),
                 nuance: q('dynamics > *').map(d => d.tagName),
-                fantome: q('notehead[parentheses="yes"]').length,
+                fantome: q('notehead').filter(x => x.textContent.trim() === 'x').length,
                 accent: q('articulations accent').length,
                 staccato: q('articulations staccato').length,
                 // silences
@@ -322,7 +322,7 @@ const { check, exiger, plan, bilan } = creerHarnais('export MusicXML');
         check(musique.nuance.join(',') === 'mf',
             `la nuance part comme un élément de \`<dynamics>\`, pas comme les deux lettres « mf » (lu : ${musique.nuance.join(',')})`);
         check(musique.fantome === 2 && musique.accent === 1 && musique.staccato === 1,
-            `NOTE FANTÔME SUR LES DEUX PORTÉES, ACCENT ET STACCATO SUR UNE SEULE, et la distinction se défend : une tête entre parenthèses est la NOTE elle-même (elle se lit en tablature comme sur la portée), un accent est un SIGNE posé au-dessus — écrit une fois par portée, il s'affiche deux fois (lu : ${musique.fantome} fantômes / ${musique.accent} accent / ${musique.staccato} staccato)`);
+            `NOTE FANTÔME SUR LES DEUX PORTÉES, ACCENT ET STACCATO SUR UNE SEULE, et la distinction se défend : une tête en croix est la NOTE elle-même (elle se lit en tablature comme sur la portée), un accent est un SIGNE posé au-dessus — écrit une fois par portée, il s'affiche deux fois (lu : ${musique.fantome} fantômes / ${musique.accent} accent / ${musique.staccato} staccato)`);
         check(musique.silences >= 6,
             `les silences sont des \`<rest>\` explicites, y compris celui qui COMPLÈTE une mesure plus courte que sa capacité : sans lui le lecteur décale la suite du morceau (lu : ${musique.silences})`);
 
