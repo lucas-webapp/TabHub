@@ -8,6 +8,21 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 ## Suite à faire (lue par `/reprise` — à réécrire à la fin de CHAQUE demande)
 
+- **À FAIRE EN PREMIER (demandé le 27/12, « Après /clear et /reprise ») : les Réglages.** Rien n'est commencé, sauf la lecture ci-dessous. Ses mots :
+  « 1. Ajouter des paramètres très utiles pour tabhub (par exemple distance interligne, paramètres exports PDF comme sur harmohub, etc...). Je pense qu'on peut en
+  mettre d'autres, je te laisse choisir. 2. Travaille le design des paramètres, ça n'est pas parfait (regarde sur trainhub c'est un peu mieux rangé). 3. Enlève les
+  paramètres inutiles. 4. range mieux les paramètres, au plus logique. »
+  - **Aujourd'hui** : `index.html` `#fenetre-reglages` (vers l. 371), `src/ui/reglages.js`, `style.css` vers l. 1023, `main.js#remplirReglages`. Sept onglets : Instrument, Son, Affichage,
+    Nouveau, Fichiers, Apparence, Avancé (précision). Mal rangés : « Avancer après chaque case » et le pavé tactile dans Affichage ; Apparence, une page pour deux lignes.
+  - **TrainHub** (`/home/user/trainhub`, lecture seule ; `style.css` l. 3257 à 3300, `script.js` l. 18600 à 18995) : dans une page, plusieurs CARTES avec petit titre en capitales et note ;
+    chaque ligne a un nom ET une explication dessous ; choix courts en boutons côte à côte (`settings-seg`), pastilles de couleur. C'est ce rangement en cartes qui manque ici.
+  - **HarmoHub** (`git show origin/claude/harmohub-travail-Claude:index.html`, l. 363 à 620, lecture seule) : la fenêtre d'export choisit CE QUI FIGURE sur le PDF, puis les tailles, puis la
+    page (orientation, saut par partie). L'export d'ici (`#fenetre-pdf`, `src/io/pdf.js` : `BORNES_PDF`, `JEUX_MARGES`, `FORMATS` ; `tabhub.pdf`) n'a que six réglages de taille, en portrait seulement.
+  - **Pistes, à trancher en travaillant** : à l'écran, espacement entre les lignes (`ecartSystemes`, 3,2) et entre portée et tablature, taille des chiffres, numéros de mesure ;
+    au PDF, paysage, portée + tablature ou l'une des deux, diagrammes, titre, tempo, numéros de mesure et de page ; écran qui reste allumé pendant la lecture ; aperçu sonore à la frappe.
+  - **Garder** : les réglages de taille du PDF vivent dans l'aperçu, là où on les VOIT (un renvoi depuis les Réglages suffit) ; la mise en page par défaut ne bouge pas ; un réglage retiré
+    ne perd pas la valeur déjà retenue sur l'appareil. Lui dire ce qui a été retiré, et pourquoi. Bancs à suivre : `grep -l "reglages" tests/*.js tests/lots/*/*.js`.
+  - Commiter en local, puis DEMANDER avant de pousser : pousser sur la branche de travail met en ligne.
 - **FAIT (25/12, à sa demande « Je veux 2, 4 et 5 »)** : effets de guitare, diagrammes d'accords, hors connexion, accords de piano note par note, et **import Guitar Pro et MusicXML**
   (`README.md`, deux dernières sections ; bancs `effets`, `diagrammes`, `hors_connexion`, `import_fichiers`). **À lui faire vérifier** : un vrai fichier de Guitar Pro (rien de tel ici),
   et l'ouverture sans réseau sur iPhone. Non demandés, donc non faits : (1) boucle qui accélère, écran qui ne s'éteint pas ; (3) vrai son de guitare et de basse.
