@@ -40,6 +40,8 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 - **27/12, vidéo de l'utilisateur** : il tapait sur une version d'avant le 25/12, restée ouverte. Corrigé d'après ses gestes : flèche, silences choisis, repère de corde, pause d'une mesure
   vide, annonce de nouvelle version (`README.md`, « Recopier une partition… »). **GitHub Pages publie la branche `claude/tabhub-travail-Claude`, PAS `main`** (déploiements vus par l'API) :
   un push sur la branche de travail est donc une mise en ligne. À trancher avec lui.
+  Mis en ligne et sur `main` le 27/12 (accord « Mettre en ligne si vert », valable pour cette livraison seulement). Campagne : lots 1 à 7 et 100 bancs. Trois rouges expliqués : `precision_lecture`
+  et `performance` sous la charge des lots en parallèle (3 verts sur 3 au calme), et S1 du son, qui prenait l'aperçu de la dernière frappe pour une attaque (déjà vrai avant ; le test attend).
 - **FAIT (24/12, à sa demande) : cinq popovers** à la manière de TrainHub : tempo (et tempo tapé), métronome, signature et découpage, questions sur place, effets en tête
   du clic droit. `ui/panneau.js` (mécanique), `ui/panneaux-musique.js` (contenus), `README.md` « Les panneaux posés à côté de leur bouton ». Tests : lot 3,
   `panneaux.spec.js`. Trouvé en passant : la première note pouvait resonner après la fin (`arreter` déprogramme maintenant l'horloge). `saisir` (fenêtre) ne sert plus qu'aux noms de dossiers et de morceaux. **À lui faire vérifier** : la feuille du bas sur iPhone, clavier ouvert.

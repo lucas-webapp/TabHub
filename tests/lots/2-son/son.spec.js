@@ -33,6 +33,8 @@ test.describe('S1 — la partition recopiée au clavier s\'entend', () => {
         test.setTimeout(120_000); await pret(page, null, { piano });
         await page.evaluate(() => { const e = window.app.editeur; e.nouveau('basse4'); e.definirTempo(100); });
         await recopier(page);
+        // L'aperçu de la dernière note tapée résonne encore : sans attendre qu'il s'éteigne, il est pris pour une attaque de la lecture (une fois sur deux, 27/12).
+        await page.waitForTimeout(1500);
         const a = attendu('recopie'); S.toutEntendu(await S.ecouterLecture(page, a.duree * a.spn + 1), a, { piano, ...GRAVE_ET_BREF });
     });
     test('une basse s\'entend sur un petit haut-parleur, même sans le piano @unique', async ({ page }) => {
