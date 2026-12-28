@@ -10,6 +10,9 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 - **FAIT (28/12, « allongé, il vaut mieux garder les flèches transparentes d'avant »)** : téléphone couché, la croix transparente d'origine est revenue sur la partition ; ma colonne opaque du
   27/12 et la réduction de la musique qui allait avec sont retirées. **Ne pas les reproposer.**
+  Campagne : 102 bancs (« performance » rouge deux fois sous charge, vert trois fois seul), lots 1, 3, 6 et 7 au téléphone (254 verts), six sabotages attrapés, ordinateur et tablette
+  inchangés sur 28 captures. Lots 2, 4 et 5 pas rejoués. Publication : GitHub peut étiqueter un déploiement avec le commit d'AVANT quand il part trop vite après l'envoi ; ce qui fait foi
+  est le commit lu dans le journal du travail « build » (`gh api repos/…/actions/jobs/<id>/logs`).
 - **FAIT (27/12, « J'aime bien le principe. Cependant… »)** : logo du métronome de TrainHub et HarmoHub, partout ; légendes qui répétaient le dessin, le bouton ou la partition retirées.
   Gardés exprès : les noms des cinq boutons, des effets, des gestes de mesure, et « Lire / Écrire ». Règles : `README.md`, dernière section.
   **À lui faire vérifier** sur son iPhone : l'encoche en mode couché, et s'il manque un mot ou s'il en reste un de trop.
