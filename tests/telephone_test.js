@@ -4,7 +4,7 @@
 // CE QU'IL PROTÈGE :
 //   1. tout se comprend et rien n'est dit deux fois, rien ne sort de l'écran, et le popover ne cache jamais la note dont il parle ;
 //   2. rien ne se perd par erreur : toucher n'écrit pas, « Lire » ne modifie rien, ce qui efface propose « Annuler » — et n'annule que CE geste ;
-//   3. couché, les flèches sont à part, sous l'autre pouce, et restent là quand un popover s'ouvre — sans coûter une mesure par ligne ;
+//   3. couché, la croix transparente d'origine flotte sur la partition, reste là quand un popover s'ouvre, et ne couvre jamais la case où l'on écrit ;
 //   4. l'ordinateur, la fenêtre étroite à la souris et la tablette gardent leur palette.
 // Les robots et les écrans extrêmes sont dans tests/lots/6-tactile/telephone.spec.js.
 const creerHarnais = require('./_harness.js');
@@ -183,25 +183,31 @@ const ESSAIS = {
         const [z, t] = [await page.locator('#zone-partition').boundingBox(), await page.locator('#telephone').boundingBox()]; check(t.x >= z.x + z.width - 1 && z.height > 240, 'couché, les outils passent à droite et la musique garde sa hauteur');
         check(await page.evaluate(() => { const b = document.querySelector('.tel-outil.ouvert').getBoundingClientRect(), t = document.getElementById('tel-tiroir'); return Math.abs(t.getBoundingClientRect().x + parseFloat(t.style.getPropertyValue('--fleche')) - b.x - b.width / 2) < 1.5 && document.documentElement.scrollWidth <= innerWidth; }), 'la pointe suit son bouton, et rien ne fait défiler la page en largeur'); await fermer();
     },
-    /** COUCHÉ : les flèches à part, sous le pouce gauche. */
+    /** COUCHÉ : la croix transparente d'origine, posée sur la partition (« allongé, il vaut mieux garder les flèches transparentes d'avant »). */
     async couche() {
         const { page, erreurs, fermer } = await ouvrirApp({ viewport: COUCHE, hasTouch: true, isMobile: true }); await morceau(page);
-        const place = () => page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), z = r('#zone-partition'), t = r('#telephone'); return { dehors: !document.querySelector('#pave-tactile .dpad-flottant'), l: ['haut', 'gauche', 'droite', 'bas'].map((f) => { const q = r('.dpad-' + f), e = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return { x: Math.round(q.x), y: Math.round(q.y), l: Math.round(q.width), h: Math.round(q.height), ok: q.right <= z.left + 1 && q.width >= 40 && q.height >= 44 && !!e?.closest('.dpad-' + f) }; }), droite: t.left >= z.right - 1 }; });
-        const repos = await place(); check(repos.dehors && repos.droite && repos.l.every((x) => x.ok), `les quatre flèches sont à gauche de la musique, les outils à droite (${JSON.stringify(repos.l)})`);
+        const place = () => page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), z = r('#zone-partition'), t = r('#telephone'), c = r('#dpad-flottant'); return { chez: document.getElementById('dpad-flottant').parentElement.className, coin: [c.left - z.left, z.bottom - c.bottom].map(Math.round), droite: t.left >= z.right - 1, large: Math.round(z.width),
+            l: ['haut', 'gauche', 'droite', 'bas'].map((f) => { const b = document.querySelector('.dpad-' + f), q = b.getBoundingClientRect(), s = getComputedStyle(b), touche = (x, y) => document.elementFromPoint(x, y)?.closest('.dpad-' + f) === b, X = q.x + q.width / 2, Y = q.y + q.height / 2; return { l: q.width, h: q.height, fond: s.backgroundColor, image: s.backgroundImage, clip: s.backgroundClip, bord: s.borderTopWidth, doigt: touche(X, Y) && touche({ gauche: q.left - 6, droite: q.right + 6 }[f] ?? X, { haut: q.top - 6, bas: q.bottom + 6 }[f] ?? Y) }; }) }; });
+        const repos = await place(); check(repos.chez === 'zone-conteneur' && repos.coin.join() === '14,14' && repos.droite, `la croix est revenue sur la partition, dans son coin, les outils à droite (${repos.chez}, ${repos.coin})`);
+        check(repos.l.every((x) => x.l === 30 && x.h === 30 && x.fond === 'rgba(128, 128, 128, 0.45)' && x.image === 'none' && x.clip === 'content-box' && x.bord === '0px'), 'transparente comme avant : quatre petits carrés gris, sans cadre ni panneau ' + JSON.stringify(repos.l[0]));
+        check(repos.l.every((x) => x.doigt), 'et chaque flèche répond aussi 6 px autour d\'elle : 30 px, c\'est peu pour un doigt');
         for (const cle of ['duree', 'effets', 'mesure', 'reperes', 'morceau']) { await tiroir(page, cle); const p = await place(); check(JSON.stringify(p) === JSON.stringify(repos), `« ${cle} » ouvert : elles n'ont pas bougé et se touchent toujours`); }
         // Ce que cela permet : le même effet sur quatre notes de suite, sans refermer le popover.
         await page.evaluate(() => { const ed = window.app.editeur; ed.placerCurseur(1, 0, 0, 0); }); await tiroir(page, 'effets');
         for (let i = 0; i < 4; i++) { await caseDe(page, 'palmMute').tap(); await page.locator('.dpad-droite').tap(); }
         check(await page.evaluate(() => window.app.editeur.partition.mesures[1].voix[0].evenements.map((e) => +!!e.palmMute).join('')) === '11110000' && await page.locator('#tel-tiroir').isVisible(), 'un palm mute sur quatre notes de suite, le popover toujours ouvert');
         await page.evaluate(() => window.app.telephone.fermer()); const c = await curseur(page); await page.locator('.dpad-bas').tap(); check((await curseur(page)).corde === c.corde + 1, 'et elles déplacent bien le curseur');
-        // Une ligne montre toujours ses deux mesures de huit croches, comme avant cette colonne ; la taille choisie par l'utilisateur n'est pas touchée.
-        const lignes = () => page.evaluate(() => { const a = window.app, s = a.page.ancrages.systemes[1]; return [s.derniereMesure - s.premiereMesure + 1, a.telephone.echelle(a.interligne), a.interligne]; });
-        const [n, e, taille] = await lignes(); check(n === 2 && e < 1 && e >= 0.8 && taille === 9, `deux mesures par ligne malgré la colonne (${n}, échelle ${e.toFixed(2)})`);
-        await page.setViewportSize({ width: 740, height: 360 }); await page.waitForTimeout(400); check((await lignes())[1] === 1, 'et la musique ne rapetisse pas là où cela n\'y gagnerait rien');
-        await page.setViewportSize({ width: 659, height: 393 }); await page.waitForTimeout(400); check(await page.evaluate(() => { const z = document.getElementById('zone-partition'); return z.scrollWidth <= z.clientWidth; }) && (await lignes())[1] > 0.9, 'iPhone couché, barres du navigateur montrées : une mesure de huit croches tient sans dépasser');
+        const lignes = () => page.evaluate(() => { const a = window.app, s = a.page.ancrages.systemes[1]; return [s.derniereMesure - s.premiereMesure + 1, a.page.geo.S]; });
+        check((await lignes()).join() === '2,9' && repos.large >= 560, `la musique garde sa taille, sa largeur (${repos.large} px) et deux mesures par ligne`);
+        // PETIT TÉLÉPHONE COUCHÉ : « ► » couvrait la première note d'une ligne sur les cordes graves.
+        await page.setViewportSize({ width: 667, height: 375 }); await page.waitForTimeout(400);
+        const dessous = await page.evaluate(async () => { const a = window.app, d = []; for (let m = 0; m < 6; m++) for (const c of [3, 4, 5]) { a.editeur.placerCurseur(m, 0, c, 0); a.suivreLeCurseur(); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+            const s = document.querySelector('#feuille svg').getBoundingClientRect(), z = a.el.zone.getBoundingClientRect(), x = a.page.ancrages.evenements.find((q) => q.mesure === m && q.evenement === 0 && q.voix === 0), X = s.x + x.x, Y = s.y + x.yTab + c * (a.page.geo.ST ?? a.page.geo.S);
+            if (Y < z.top || Y > z.bottom || [...document.querySelectorAll('#dpad-flottant button')].some((b) => { const q = b.getBoundingClientRect(); return X > q.left - 4 && X < q.right + 4 && Y > q.top - 4 && Y < q.bottom + 4; })) d.push(`m${m + 1} corde ${c + 1}`); } return d; });
+        check(dessous.length === 0, `petit téléphone couché : la case où l'on écrit n'est jamais sous une flèche ${dessous}`);
         await page.setViewportSize(COUCHE); await page.waitForTimeout(400); await page.locator('[data-mode="lire"]').tap(); await page.waitForTimeout(150);
-        check(await page.locator('#dpad-flottant').isHidden() && (await page.locator('#zone-partition').boundingBox()).width === 844 && (await lignes())[1] === 1, '« Lire » range aussi les flèches, et la musique prend toute la largeur');
-        await page.locator('[data-mode="ecrire"]').tap(); await page.setViewportSize(DROIT); await page.waitForTimeout(400); check(await page.locator('#pave-tactile .dpad-flottant .dpad-bas').isVisible() && (await lignes())[1] === 1, 'redressé, elles reviennent à côté des chiffres');
+        check(await page.locator('#dpad-flottant').isHidden() && (await page.locator('#zone-partition').boundingBox()).width === 844, '« Lire » range aussi les flèches, et la musique prend toute la largeur');
+        await page.locator('[data-mode="ecrire"]').tap(); await page.setViewportSize(DROIT); await page.waitForTimeout(400); check(await page.locator('#pave-tactile .dpad-flottant .dpad-bas').isVisible() && await page.locator('.dpad-bas').evaluate((b) => b.getBoundingClientRect().width >= 40 && b.getBoundingClientRect().height >= 44), 'redressé, elles reviennent à côté des chiffres, en grandes touches');
         await morceau(page, 'piano'); await page.setViewportSize(COUCHE); await page.waitForTimeout(400); check(await page.locator('.dpad-gauche').isVisible() && await page.locator('.dpad-haut').isHidden() && await page.locator('.tel-clavier').isVisible(), 'au piano, gauche et droite seulement : il n\'y a pas de corde');
         check(erreurs.length === 0, 'aucune erreur ' + erreurs.join(' / ')); await fermer();
         // L'ENCOCHE d'un iPhone couché : 47 px de chaque côté, 21 en bas, imposés au moteur.
@@ -222,7 +228,7 @@ const ESSAIS = {
     },
 };
 (async () => {
-    const seuls = process.argv.slice(2), noms = Object.keys(ESSAIS).filter((n) => !seuls.length || seuls.includes(n)); if (!seuls.length) plan(125);
+    const seuls = process.argv.slice(2), noms = Object.keys(ESSAIS).filter((n) => !seuls.length || seuls.includes(n)); if (!seuls.length) plan(126);
     // Deux navigateurs à la fois : la campagne en lance déjà trois en parallèle.
     const file = [...noms], suite = async () => { while (file.length) { const n = file.shift(); try { await ESSAIS[n](); } catch (e) { check(false, `« ${n} » s'est arrêté : ${e.message.split('\n').slice(0, 3).join(' ')}`); } } };
     await Promise.all([suite(), suite()]); bilan();

@@ -582,7 +582,7 @@ class TabHubApp {
         const largeur = Math.max(280, this.el.zone.clientWidth - (this.telephone?.actif() ? 8 : 48));
         try {
             this.page = mettreEnPage(this.editeur.partition, {
-                S: this.interligne * (this.telephone?.echelle(this.interligne) ?? 1),   // téléphone couché : voir ui/telephone.js#echelle
+                S: this.interligne,
                 largeurPage: largeur,
                 // Sur les plus petits écrans (320 px), la marge droite ordinaire faisait dépasser la feuille de 14 px.
                 ...(largeur < 320 ? { margeDroite: 6 } : {}),
@@ -1092,14 +1092,16 @@ class TabHubApp {
         const hautEcran = rz.top - rf.top;
         const basEcran = hautEcran + zone.clientHeight;
         const marge = this.page.geo.S * (this.telephone?.actif() ? 1 : 3);
+        const { S, ST = S } = this.page.geo, c = this.editeur.curseur;
+        const yCase = (a.yTab != null ? a.yTab + c.corde * ST : (c.voix && systeme.yPorteeFa) || a.yPortee + 2 * S) - systeme.y;
         if (systeme.y < hautEcran + marge || systeme.y + systeme.hauteur > basEcran - marge) {
             // AU TÉLÉPHONE, la partition se partage l'écran avec un popover : le système se pose au milieu de ce qui reste, et s'il est plus haut
             // que la place, c'est son BAS qu'on montre — la tablature, où l'on écrit — sans jamais perdre la case du curseur.
-            const reste = zone.clientHeight - systeme.hauteur, { S, ST = S } = this.page.geo, c = this.editeur.curseur;
-            const yCase = (a.yTab != null ? a.yTab + c.corde * ST : (c.voix && systeme.yPorteeFa) || a.yPortee + 2 * S) - systeme.y;
+            const reste = zone.clientHeight - systeme.hauteur;
             const decalage = !this.telephone?.actif() ? zone.clientHeight * 0.3 : reste < 16 ? Math.max(reste - 8, 2 * S - yCase) : Math.min(zone.clientHeight * 0.3, reste / 2);
             zone.scrollTop += systeme.y - hautEcran - decalage;
         }
+        this.telephone?.degagerDesFleches(a.x, systeme.y + yCase);
     }
 
     /** Garde la zone en cours de lecture visible, sans la recentrer à chaque image (ça donnerait le mal de mer). */

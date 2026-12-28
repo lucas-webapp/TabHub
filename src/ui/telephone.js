@@ -28,7 +28,7 @@ import { INSTRUMENTS } from '../model/instruments.js';
 export const REQUETE_TELEPHONE = '(pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 500px) and (max-width: 959px)';
 export const estTelephone = () => window.matchMedia?.(REQUETE_TELEPHONE).matches ?? false;
 
-/** COUCHÉ, la croix des flèches quitte le pavé pour une colonne à gauche, sous l'autre pouce. La même condition que dans telephone.css. */
+/** COUCHÉ, la croix des flèches quitte le pavé et flotte sur la partition. La même condition que dans telephone.css. */
 const COUCHE = '(max-height: 500px) and (min-width: 560px)';
 
 /** Ces dessins-là sont ceux de la partition : leur nom n'apprend rien. */
@@ -352,30 +352,30 @@ export function creerTelephone(app, crochets) {
     }
 
     /**
-     * LES FLÈCHES SE POSENT LÀ OÙ EST LE POUCE. Debout, dans le pavé, à côté des chiffres. COUCHÉ, à part (question de l'utilisateur : « garder les
-     * touches de contrôle à part ? Est-ce plus logique ? » — oui) : une colonne à gauche, sous l'autre pouce. On se déplace d'une main et l'on écrit de
-     * l'autre, et elles RESTENT quand un popover s'ouvre : dans le pavé, il les emportait avec lui, et poser le même effet sur trois notes demandait
-     * six allers-retours. Le même nœud change de place : ni copie, ni second jeu de gestes.
+     * OÙ SONT LES FLÈCHES. Debout, dans le pavé, à côté des chiffres. COUCHÉ, la croix TRANSPARENTE d'origine, posée sur la partition : une colonne
+     * opaque à gauche a été essayée et refusée (retour utilisateur : « allongé, il vaut mieux garder les flèches transparentes d'avant »). Elle ne coûte
+     * rien à la musique et reste là quand un popover s'ouvre. Le même nœud change de place : ni copie, ni second jeu de gestes.
      */
     const couche = window.matchMedia?.(COUCHE);
     function poserLesFleches() {
-        if (actif && couche?.matches) { if (croix.nextElementSibling !== bloc) bloc.before(croix); return; }
-        const hote = actif ? pave : maisonDeLaCroix; if (croix.parentElement !== hote) hote.append(croix);
+        const hote = actif && !couche?.matches ? pave : maisonDeLaCroix; if (croix.parentElement !== hote) hote.append(croix);
     }
     couche?.addEventListener?.('change', poserLesFleches);
+    /**
+     * LA CASE OÙ L'ON ÉCRIT NE RESTE PAS SOUS UNE FLÈCHE : sur un petit téléphone couché, « ► » couvrait la première note d'une ligne sur les cordes graves.
+     * La partition remonte alors juste assez ; les flèches, elles, ne bougent jamais. (x, y) : la case, dans le repère de la feuille.
+     */
+    function degagerDesFleches(x, y) {
+        if (!actif || !app.paveActif || croix.parentElement !== maisonDeLaCroix) return;
+        const f = app.el.feuille.getBoundingClientRect(), X = f.left + x, Y = f.top + y;
+        for (const b of croix.children) {
+            const r = b.getBoundingClientRect();
+            if (r.width && X > r.left - 7 && X < r.right + 7 && Y > r.top - 9 && Y < r.bottom + 9) { app.el.zone.scrollTop += Y - r.top + 10; return; }
+        }
+    }
     // ◄ et ►, « Effets » ouvert, vont de NOTE en NOTE : la suivante est souvent sur la corde d'à côté, et le popover s'éteignait. ▲ et ▼, elles, choisissent
     // une corde exprès (dans un accord) : on n'y touche pas.
     croix.addEventListener('click', (e) => { if (ouvert === 'effets' && e.target.closest('.dpad-gauche, .dpad-droite')) rejoindreLaNote(); });
-    /**
-     * CE QUE CETTE COLONNE PREND, LA MUSIQUE LE REND EN TAILLE, PAS EN MESURES : une ligne qui en montrait deux n'en montrait plus qu'une. Deux mesures de
-     * huit croches demandent 59 interlignes, une seule 35 : quand il en manque un peu, la musique rapetisse juste de ce qu'il faut. Entre les deux elle ne
-     * bouge pas — la réduire n'y ferait gagner aucune mesure, et coûterait la lisibilité. Jamais sous 80 %.
-     */
-    function echelle(interligne) {
-        if (croix.parentElement !== document.body || !croix.offsetWidth) return 1;
-        const place = app.el.zone.clientWidth / interligne, deux = place / 59;
-        return deux >= 0.8 ? Math.min(1, deux) : Math.max(0.8, Math.min(1, place / 35));
-    }
 
     /** Un téléphone qu'on tourne reste un téléphone ; une fenêtre qu'on élargit cesse de l'être, et tout reprend sa place. */
     function appliquer() {
@@ -389,5 +389,5 @@ export function creerTelephone(app, crochets) {
     window.addEventListener('resize', () => { if (ouvert) requestAnimationFrame(montrerBoutons); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ouvert && !document.querySelector('.panneau')) fermer(); });
     appliquer();
-    return { rafraichir, echelle, apresToucher: () => { if (ouvert === 'effets') rejoindreLaNote(); }, ouvrir, fermer, ouvert: () => ouvert, actif: () => actif, enLecture: () => actif && !app.paveActif, ecrire: () => changerDeMode('ecrire') };
+    return { rafraichir, degagerDesFleches, apresToucher: () => { if (ouvert === 'effets') rejoindreLaNote(); }, ouvrir, fermer, ouvert: () => ouvert, actif: () => actif, enLecture: () => actif && !app.paveActif, ecrire: () => changerDeMode('ecrire') };
 }

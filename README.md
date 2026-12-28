@@ -2201,10 +2201,11 @@ tablette gardent la palette, comparés au pixel près avec la version d'avant (4
 
 À savoir :
 
-- La croix de déplacement est le MÊME élément qu'ailleurs, déplacé : dans le pavé debout, dans une colonne à gauche couché, sur la partition quand l'écran s'élargit (`poserLesFleches`).
-- **Couché, les flèches sont à part**, sous le pouce gauche : l'autre main écrit, et elles restent quand un popover s'ouvre. ◄ et ► y vont de note en note quand « Effets » est ouvert.
-  La colonne coûte de la largeur : `echelle` réduit la musique (jamais sous 80 %) seulement là où cela garde deux mesures par ligne, ou une seule entière. La taille choisie par l'utilisateur n'est pas touchée.
-- L'encoche : `env(safe-area-inset-*)` sur la barre du haut, les flèches, les outils et, en lecture, la partition. Le banc l'impose au moteur (`Emulation.setSafeAreaInsetsOverride`).
+- La croix de déplacement est le MÊME élément qu'ailleurs (`poserLesFleches`) : dans le pavé debout ; **couché, la croix transparente d'origine, sur la partition**. Une colonne opaque à
+  gauche a été essayée et refusée (« allongé, il vaut mieux garder les flèches transparentes d'avant ») : ne pas y revenir. Son aspect est celui de `style.css`, seule la zone de toucher
+  déborde de 7 px, invisible. Elle reste quand un popover s'ouvre, et `degagerDesFleches` remonte la partition quand la case où l'on écrit passerait dessous.
+- « Effets » ouvert, ◄ et ► vont de note en note.
+- L'encoche : `env(safe-area-inset-*)` sur la barre du haut, les outils et la partition. Le banc l'impose au moteur (`Emulation.setSafeAreaInsetsOverride`).
 - Le logo du métronome est celui de TrainHub, repris par HarmoHub : `ui/icons.js` et `index.html`, à changer ensemble.
 - « Effets » ouvert sur une corde vide rejoint la note la plus proche du même instant : le doigt tombe souvent une corde à côté.
 - Un système plus haut que la place qui reste montre son bas, la tablature, mais jamais sans la case du curseur (`suivreLeCurseur`).
