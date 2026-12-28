@@ -8,6 +8,9 @@ Importé par `CLAUDE.md` quand la session s'ouvre sur ce dépôt. Session ouvert
 
 ## Suite à faire (lue par `/reprise` — à réécrire à la fin de CHAQUE demande)
 
+- **FAIT (28/12, « Il y a un problème de présentation des effets sur ordi », « Je n'arrive pas non plus à ouvrir les paramètres »)** : son navigateur avait gardé une page d'avant le 27/12
+  16 h et y faisait tourner le code du jour. Reproduit à l'identique, puis corrigé : `src/version.js` (la page se remplace seule) et `sw.js` (`no-cache`). **À CHAQUE LIVRAISON : changer
+  les `?v=` d'`index.html` ET `VERSION` de `src/version.js`.** **À lui faire vérifier** : que son ordinateur est revenu à la normale (il est sans doute sur Safari, pas essayé ici).
 - **FAIT (28/12, « allongé, il vaut mieux garder les flèches transparentes d'avant »)** : téléphone couché, la croix transparente d'origine est revenue sur la partition ; ma colonne opaque du
   27/12 et la réduction de la musique qui allait avec sont retirées. **Ne pas les reproposer.**
   Campagne : 102 bancs (« performance » rouge deux fois sous charge, vert trois fois seul), lots 1, 3, 6 et 7 au téléphone (254 verts), six sabotages attrapés, ordinateur et tablette
@@ -193,7 +196,7 @@ ne rien réinstaller. Sans accès à un vrai Firebase : les bancs utilisent des 
 - Le **vrai Firestore** : règles de sécurité, domaines autorisés, fenêtre Google sur Safari — les faux reproduisent les refus de *format*, pas d'*autorisation*.
 - Que l'utilisateur est **connecté** dans son appli du Dock, et ce que son nuage contient réellement (il a peut-être des « Sans titre » hérités).
 - Le verre sur un vrai Safari / iPhone (rendu vu seulement dans Chromium) et sa performance sur un vieux téléphone.
-- Après une mise à jour poussée, l'appli du Dock peut montrer l'ancienne version : la fermer et la rouvrir (le `?v=` de `style.css` n'est pas incrémenté dans ce dépôt).
+- Après une mise à jour poussée, l'appli du Dock peut montrer l'ancienne version : la fermer et la rouvrir (depuis le 28/12, `src/version.js` recharge une page dépassée).
 
 ## Économie de contexte
 

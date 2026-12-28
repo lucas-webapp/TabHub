@@ -8,10 +8,10 @@ const { check, exiger, plan, bilan } = creerHarnais('hors connexion');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 (async () => {
-    plan(16);
+    plan(24);
     const racine = path.join(__dirname, '..'), dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'tabhub-hc-'));
     for (const f of ['index.html', 'sw.js', 'style.css', 'verre.css', 'verre-surfaces.css', 'telephone.css', 'verre.js', 'firebase-config.js', 'manifest.json', 'icons', 'vendor', 'src']) fs.cpSync(path.join(racine, f), path.join(dossier, f), { recursive: true });
-    let mode = 'normal'; const demandes = [];
+    let mode = 'normal', reserve = 'no-store', vieille = 0; const demandes = [];   // `vieille` : combien de fois encore servir la page d'avant
     const serveur = http.createServer((q, r) => {
         const nom = decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html'), f = path.join(dossier, nom);
         demandes.push(nom);
@@ -19,7 +19,11 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
         if (mode === 'muet') return;                                     // un réseau qui accepte la connexion et ne répond jamais
         if (mode === 'panne') { r.writeHead(503); return r.end('panne'); }
         if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
-        r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(r);
+        let corps = fs.readFileSync(f);
+        if (nom.endsWith('/index.html') && vieille > 0) { vieille--; corps = Buffer.from(String(corps).replace(/\?v=\d+/g, '?v=202612271430').replace('id="fenetre-reglages"', 'id="fenetre-d-avant"')); }
+        const marque = `"${require('crypto').createHash('md5').update(corps).digest('hex')}"`, entetes = { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': reserve, etag: marque };
+        if (q.headers['if-none-match'] === marque) { r.writeHead(304, entetes); return r.end(); }
+        r.writeHead(200, entetes); r.end(corps);
     });
     await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
     const adresse = `http://localhost:${serveur.address().port}/`;
@@ -70,6 +74,36 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
         mode = 'coupe'; await page.goto(adresse + 'index.html', { waitUntil: 'commit' }); mode = 'normal'; demandes.length = 0; fs.appendFileSync(main, '\nwindow.versionNeuve = 2;\n');
         await page.waitForFunction(() => window.app?.page && window.versionNeuve); check(await page.evaluate(() => window.versionNeuve) === 1, 'ouverte sur la copie, la page y prend tous ses fichiers même si le réseau revient en route');
         await ouvrir(); await page.waitForTimeout(100); check(await page.evaluate(() => window.versionNeuve) === 2, 'et la suivante reprend le réseau');
+
+        // --- LA RÉSERVE DU NAVIGATEUR : GitHub y laisse chaque fichier dix minutes ------------------------------------------
+        // Un navigateur à part : filtrer des adresses (`route`) coupe cette réserve, et le contrôle ne prouverait rien.
+        reserve = 'max-age=600'; const sansFiltre = await chargerPlaywright().chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost'] });
+        try {
+            const q = await sansFiltre.newPage(), aller = async () => { await q.goto(adresse + 'index.html', { waitUntil: 'domcontentloaded' }); await q.waitForFunction(() => window.app?.page, null, { timeout: 15000 }); };
+            await aller(); demandes.length = 0; await aller(); check(!demandes.includes('/src/ui/icons.js'), 'la réserve joue bien ici : sans la copie de l\'application, un module n\'est pas redemandé');
+            await q.evaluate(() => localStorage.setItem('tabhub.horsConnexion', '1')); await aller(); await q.waitForFunction(() => /prêt/.test(document.getElementById('etat-hors-connexion').textContent)); await aller();
+            // Une vraie livraison : la page et son numéro, src/version.js, et un module dont l'adresse, elle, ne change pas.
+            const version = path.join(dossier, 'src/version.js'), numero = /VERSION = '(\w+)'/.exec(fs.readFileSync(version, 'utf8'))[1], avant = [html, version].map((x) => [x, fs.readFileSync(x, 'utf8')]);
+            for (const [x, t] of avant) fs.writeFileSync(x, t.replaceAll(numero, '203001010000')); fs.appendFileSync(path.join(dossier, 'src/ui/icons.js'), '\nwindow.moduleNeuf = 1;\n');
+            await aller(); await q.waitForFunction(() => window.moduleNeuf, null, { timeout: 8000 }).catch(() => {}); await q.waitForFunction(() => window.app?.page, null, { timeout: 8000 }).catch(() => {});
+            const vu = await q.evaluate(() => [/v=(\w+)/.exec(document.querySelector('script[src*="src/main.js"]').src)[1], window.moduleNeuf, !!window.app?.page].join()); check(vu === '203001010000,1,true', `livrée dans les dix minutes : la page ET les modules sont les nouveaux, pas ceux de la réserve (${vu})`);
+            for (const [x, t] of avant) fs.writeFileSync(x, t);
+        } finally { await sansFiltre.close(); }
+
+        // --- UNE VIEILLE PAGE AVEC LE CODE DU JOUR (28/12 : les boutons du téléphone sur l'ordinateur, les Réglages qui n'ouvrent plus) ------
+        const numeros = [...fs.readFileSync(path.join(racine, 'index.html'), 'utf8').matchAll(/\.(?:css|js)\?v=(\w+)/g)].map((m) => m[1]), ecrit = /VERSION = '(\w+)'/.exec(fs.readFileSync(path.join(racine, 'src/version.js'), 'utf8'))[1];
+        check(numeros.length >= 5 && numeros.every((n) => n === ecrit), `les « ?v= » d'index.html et src/version.js portent le même numéro (${[...new Set(numeros)]} / ${ecrit})`);
+        const vieux = async (nom, options, fois) => {
+            const c = await navigateur.newContext(options); await c.route(/gstatic|googleapis|tonejs/, (r) => r.abort()); const p = await c.newPage(); vieille = fois; demandes.length = 0;
+            await p.goto(adresse + 'index.html', { waitUntil: 'commit' }); await p.waitForFunction(() => window.app?.page, null, { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(600);
+            const r = await p.evaluate(() => ({ app: !!window.app?.page, v: /v=(\w+)/.exec(document.querySelector('script[src*="src/main.js"]').src)[1], tel: [...document.querySelectorAll('.tel-outil, .tel-segment')].filter((x) => x.checkVisibility()).length }));
+            await p.locator('#btn-reglages').click({ timeout: 3000 }).catch(() => {}); r.reglages = await p.locator('#fenetre-reglages').isVisible(); r.pages = demandes.filter((d) => d === '/index.html').length; vieille = 0; await c.close(); return r;
+        };
+        const ordi = await vieux('ordinateur', { viewport: { width: 1440, height: 900 } }, 1);
+        check(ordi.app && ordi.v === ecrit, `la vieille page se remplace toute seule (${ordi.v})`); check(ordi.tel === 0, `aucun bouton du téléphone sur l'ordinateur (${ordi.tel})`); check(ordi.reglages, 'et les Réglages s\'ouvrent');
+        const tetue = await vieux('têtue', { viewport: { width: 1440, height: 900 } }, 99);
+        check(tetue.pages >= 2 && tetue.pages <= 4, `un serveur qui s'obstine à donner la vieille page : on n'essaie qu'une fois, sans tourner en rond (${tetue.pages} demandes)`);
+        const sans = await vieux('normale', { viewport: { width: 1440, height: 900 } }, 0); check(sans.app && sans.pages === 1, `page à jour : aucun rechargement (${sans.pages} demande)`);
 
         // --- Les copies des autres applications ne sont pas à nous ----------------------------------------------------------
         await page.evaluate(async () => { await caches.open('trainhub-v1'); await caches.open('tabhub-appli-v0'); });

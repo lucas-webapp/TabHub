@@ -2134,7 +2134,11 @@ Une ligne de basse de six mesures (doubles, silences pointés, notes étouffées
 - **Le grave du son de secours** (piano pas encore chargé) a ses harmoniques, sur une basse seulement : un mi de basse était 20 dB trop faible sur un petit haut-parleur.
 - **Le crochet d'une note isolée** tombait sur la note d'après : sa hampe se retourne vers le bas, et aucune note ne bouge (la tête de lecture garde sa vitesse).
 - **Une nouvelle version en ligne se signale** au retour sur la fenêtre, avec « Recharger » (`main.js#surveillerVersion`). TabHub, installée, reste ouverte des jours : la vidéo
-  du 27/12 montrait encore les défauts corrigés le 25. **Le `?v=` de `main.js` dans `index.html` doit donc changer à chaque livraison.**
+  du 27/12 montrait encore les défauts corrigés le 25. **Les `?v=` d'`index.html` et `VERSION` de `src/version.js` doivent donc changer ENSEMBLE à chaque livraison** (le banc
+  `hors_connexion` vérifie qu'ils sont égaux).
+- **Une page d'une autre livraison ne démarre pas, elle se recharge** (`src/version.js`, 28/12). Un ordinateur avait ressorti la page de l'avant-veille et pris le code du jour : boutons du
+  téléphone à l'écran, Réglages qui n'ouvraient plus. Un essai par minute au plus, puis on démarre quand même. `sw.js` demande de son côté chaque fichier en `no-cache` : la réserve du
+  navigateur (dix minutes chez GitHub) mélangeait aussi une page neuve et de vieux modules. Piège du banc : `route()` de Playwright coupe cette réserve, d'où son navigateur à part.
 
 ## Reprendre après une erreur, choisir la tonalité, les effets vérifiés (27/12)
 

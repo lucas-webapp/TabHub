@@ -19,6 +19,7 @@
 //     dépendre de la longueur du morceau. Une partition de 150 mesures se redessine alors aussi vite
 //     qu'une de dix, et c'est la seule des trois approches qui tienne quand le morceau s'allonge.
 
+import './version.js';                                     // AVANT TOUT : une page d'une autre livraison se recharge au lieu de démarrer
 import { stockageInterdit } from './io/stockage.js';      // EN PREMIER : voir l'en-tête de ce module
 import { Editeur } from './edit/commands.js';
 import { brancherClavier } from './edit/keyboard.js';

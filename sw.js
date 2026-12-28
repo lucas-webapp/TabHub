@@ -17,6 +17,13 @@ const ACCUEIL = new URL('index.html', self.registration.scope).href;
 /** Au-delà, un réseau qui ne répond pas vaut une absence de réseau : on ouvre la copie. */
 const PATIENCE = 6000;
 
+/**
+ * Le réseau, et pas la réserve du navigateur : GitHub y laisse chaque fichier dix minutes, et un onglet rouvert ressort sa page sans rien demander. On
+ * avait alors une vieille page avec le code du jour. `no-cache` fait vérifier : le serveur répond « inchangé » en quelques octets.
+ */
+const auReseau = (requete, ouverture) => fetch(requete.url, { credentials: 'same-origin', redirect: ouverture ? 'manual' : 'follow',
+    cache: ['reload', 'no-store'].includes(requete.cache) ? requete.cache : 'no-cache' });
+
 /** Une page ouverte depuis la copie y prend TOUS ses fichiers : la moitié de la nouvelle version et la moitié de l'ancienne ne marchent pas ensemble. */
 const surCopie = new Set();
 
@@ -35,7 +42,7 @@ const copieDe = async (url) => (await caches.open(COPIE)).match(cleDe(url));
 async function servirIci(evenement, url) {
     const ouverture = evenement.request.mode === 'navigate';
     if (!ouverture && surCopie.has(evenement.clientId)) { const c = await copieDe(url); if (c) return c; }
-    const reseau = fetch(evenement.request).then((r) => { evenement.waitUntil(garder(url, r).catch(() => {})); return r; });
+    const reseau = auReseau(evenement.request, ouverture).then((r) => { evenement.waitUntil(garder(url, r).catch(() => {})); return r; });
     const rendre = async () => {
         const c = await copieDe(url);
         if (c && ouverture) surCopie.add(evenement.resultingClientId);
@@ -88,7 +95,7 @@ self.addEventListener('message', (e) => {
             try {
                 if (HOTES_FIXES.includes(url.hostname)) { await servirFixe(url).catch(() => {}); return true; }     // la doublure sonore suffit sans lui
                 if (!estIci(url) || surCopie.has(e.source.id)) return true;
-                if (!(await boite.match(cleDe(url))) || !e.data.suivi) await garder(url, await fetch(adresse));
+                if (!(await boite.match(cleDe(url))) || !e.data.suivi) await garder(url, await fetch(adresse, { cache: 'no-cache' }));
                 return !!(await boite.match(cleDe(url)));
             } catch (err) { return !!(await boite.match(cleDe(url)).catch(() => null)); }
         }));
